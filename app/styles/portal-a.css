@@ -1,0 +1,569 @@
+/*
+ * Unit 17 R3 portal, part A: overview (P01, P02) with prefix po-, projects,
+ * project and milestone review (P03 to P05) with prefix pp-. Ported from the
+ * board HTML in design/redesign/html onto the role tokens in tokens.css.
+ */
+
+:root,
+:root[data-theme="light"] {
+  --pp-hex-todo-fill: var(--panel);
+  --pp-hex-todo-stroke: var(--rule-strong);
+  --pp-toast-link: var(--d-blue);
+}
+
+/* Dark board: the not-yet-started hex is a light hex; the inverted toast is
+   light, so its Undo uses the primary blue to keep AA contrast. */
+:root[data-theme="dark"] {
+  --pp-hex-todo-fill: var(--ink);
+  --pp-hex-todo-stroke: var(--placeholder);
+  --pp-toast-link: var(--primary);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --pp-hex-todo-fill: var(--ink);
+    --pp-hex-todo-stroke: var(--placeholder);
+    --pp-toast-link: var(--primary);
+  }
+}
+
+/* ── Shared: hex marker, milestone track ──────────────────────────────── */
+
+.pp-hex {
+  flex: none;
+}
+
+.pp-hex--green path {
+  fill: var(--green-text);
+  stroke: var(--green-text);
+}
+
+.pp-hex--gold path {
+  fill: var(--gold);
+  stroke: var(--ink);
+}
+
+.pp-hex--todo path {
+  fill: var(--pp-hex-todo-fill);
+  stroke: var(--pp-hex-todo-stroke);
+}
+
+.pp-track {
+  display: grid;
+  grid-template-columns: repeat(var(--pp-steps, 4), minmax(0, 1fr));
+  gap: 16px 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pp-track__step {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.pp-track__mark {
+  display: flex;
+  align-items: center;
+}
+
+.pp-track__line {
+  flex: 1;
+  height: 2px;
+  background: var(--rule-strong);
+}
+
+.pp-track__line--done {
+  background: var(--green-text);
+}
+
+.pp-track__title {
+  margin: 0;
+  padding-right: 12px;
+  font-weight: 600;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.pp-track__caption {
+  margin: 0;
+  padding-right: 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.pp-track__caption--strong {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+/* ── Overview (P01, P02) ──────────────────────────────────────────────── */
+
+.po-page,
+.pp-page {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.po-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 24px;
+}
+
+.po-hello,
+.pp-title {
+  font-size: 30px;
+  line-height: 1.15;
+}
+
+.po-summary,
+.pp-sub {
+  margin: 4px 0 0;
+  font-size: 15px;
+  color: var(--muted);
+}
+
+.po-last {
+  flex: none;
+}
+
+.po-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.po-col,
+.pp-col {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  min-width: 0;
+}
+
+.po-move__head,
+.pp-review__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.po-move__title,
+.pp-review__title {
+  margin: 0;
+  font-weight: 600;
+  font-size: 17px;
+  line-height: 1.4;
+}
+
+.po-move__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.po-move__item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 16px;
+  align-items: center;
+  padding: 18px 20px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.po-move__item:last-child {
+  border-bottom: 0;
+}
+
+.po-move__what {
+  margin: 0;
+  font-weight: 600;
+  font-size: 15px;
+}
+
+.po-move__why {
+  margin: 0;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.po-move__actions,
+.po-state__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.po-state {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 28px;
+}
+
+.po-state > .pp-hex {
+  width: 20px;
+  height: 22px;
+  margin-top: 2px;
+}
+
+.po-state--stack {
+  flex-direction: column;
+  gap: 10px;
+}
+
+.po-state__title {
+  margin: 0;
+  font-weight: 600;
+  font-size: 17px;
+  line-height: 1.5;
+}
+
+.po-state__text {
+  margin: 4px 0 0;
+  font-size: 15px;
+  color: var(--ink-2);
+}
+
+.po-state--stack .po-state__text {
+  margin: 0;
+}
+
+.po-project {
+  padding: 24px;
+}
+
+.po-project__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 16px;
+}
+
+.po-project__name {
+  margin: 0;
+  font-weight: 600;
+  font-size: 17px;
+}
+
+.po-project__link {
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.po-project__meta {
+  margin: 2px 0 0;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.po-project__track {
+  margin-top: 24px;
+}
+
+.po-activity {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+}
+
+.po-activity__item {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  gap: 12px;
+}
+
+.po-activity__item p {
+  margin: 0;
+}
+
+.po-activity__item .lbl {
+  line-height: 1.55;
+}
+
+/* Signed in, not linked to a client (layout). */
+.po-nolink {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 96px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 24px;
+}
+
+.po-nolink > img {
+  width: 40px;
+  height: auto;
+}
+
+.po-nolink .po-state {
+  width: 100%;
+  align-items: flex-start;
+}
+
+/* ── Projects (P03) ───────────────────────────────────────────────────── */
+
+.pp-crumb {
+  margin-bottom: 10px;
+}
+
+.pp-head .pp-title {
+  margin: 0;
+}
+
+.pp-projects__name {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.pp-projects__name:hover {
+  color: var(--ink);
+}
+
+.pp-projects td .lbl {
+  margin: 0;
+}
+
+.pp-projects__next {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+/* ── Project (P04) and milestone review (P05) ─────────────────────────── */
+
+.pp-track-panel {
+  padding: 24px;
+}
+
+.pp-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.pp-grid--single {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 760px;
+}
+
+.pp-review {
+  overflow: hidden;
+  border-color: var(--rule-emphasis);
+  scroll-margin-top: 24px;
+}
+
+.pp-review--approved {
+  border-color: var(--green-text);
+}
+
+.pp-review__body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px;
+}
+
+.pp-review__text {
+  margin: 0;
+  font-size: 15px;
+  color: var(--ink-2);
+}
+
+.pp-review__done {
+  margin: 0;
+  font-weight: 600;
+  font-size: 15px;
+  color: var(--green-text);
+}
+
+.pp-review__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.pp-review .notice {
+  margin: 0;
+}
+
+.pp-review .help {
+  margin: 0;
+}
+
+.pp-ms {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pp-ms__row {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) 160px;
+  gap: 14px;
+  align-items: start;
+  padding: 16px 0;
+  border-top: 1px solid var(--rule);
+}
+
+.pp-ms__row > .pp-hex {
+  margin-top: 2px;
+}
+
+.pp-ms__title {
+  margin: 0;
+  font-weight: 600;
+}
+
+.pp-ms__desc {
+  margin: 2px 0 0;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+
+.pp-ms__status {
+  text-align: right;
+}
+
+.pp-deliv__open {
+  font-weight: 600;
+}
+
+.pp-about {
+  margin: 0;
+  font-size: 15px;
+  color: var(--ink-2);
+}
+
+/* Undo toast (P05). Fixed, so it is not a flex child of the column. */
+.pp-toast-region {
+  position: fixed;
+  z-index: 40;
+  left: 50%;
+  bottom: 24px;
+  width: min(760px, calc(100vw - 40px));
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.pp-toast {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: var(--radius-panel);
+  background: var(--ink);
+  color: var(--ground);
+  box-shadow: var(--shadow-pop);
+  pointer-events: auto;
+}
+
+.pp-toast p {
+  margin: 0;
+  font-size: 14px;
+}
+
+.pp-toast__undo,
+.pp-toast__undo:hover {
+  padding: 0 6px;
+  background: transparent;
+  color: var(--pp-toast-link);
+}
+
+/* ── Phone layer ──────────────────────────────────────────────────────── */
+
+@media (max-width: 767px) {
+  .po-hello,
+  .pp-title {
+    font-size: 38px;
+    line-height: 1.05;
+  }
+
+  .po-head {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .po-last {
+    margin-top: 16px;
+  }
+
+  .po-grid,
+  .pp-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .po-move__item {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .po-activity__item {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .po-project__head {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .pp-track {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pp-track__line {
+    display: none;
+  }
+
+  .pp-ms__row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pp-ms__status {
+    text-align: right;
+  }
+
+  .pp-ms__status .pill {
+    align-self: auto;
+  }
+
+  .pp-toast-region {
+    bottom: 84px;
+  }
+
+  .pp-toast {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .po-nolink {
+    padding: 48px 20px;
+  }
+}
+
+/* Panel and card headings are body type on the boards; globals.css sets
+   h1 to h3 in the display face, so reset them here. */
+.po-page h2,
+.pp-page h2,
+.po-nolink h1 {
+  font-family: var(--font-body);
+  font-stretch: normal;
+  letter-spacing: normal;
+}

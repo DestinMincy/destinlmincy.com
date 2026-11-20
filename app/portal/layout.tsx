@@ -1,3 +1,4 @@
+import { SignOutButton } from "@clerk/nextjs";
 import { auth, currentUser } from "@clerk/nextjs/server";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -10,13 +11,20 @@ import { getAdminUser } from "@/lib/auth/require-admin";
 import { countPortalPaymentsDue } from "@/lib/portal/queries";
 import { site } from "@/lib/site";
 
+import "@/app/styles/portal-a.css";
+
+/** Signed in, but no portal to show (P02): one panel under the logo. */
 function PortalNotice({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="pt-notice">
+    <main id="main" className="po-nolink">
       <img src="/img/brand/dlm-logo--hex.png" alt="Destin L Mincy" width="40" height="40" />
-      <h1 className="disp pt-notice__title">{title}</h1>
-      {children}
-    </div>
+      <section className="panel po-state po-state--stack" aria-labelledby="po-nolink-title">
+        <h1 className="po-state__title" id="po-nolink-title">
+          {title}
+        </h1>
+        {children}
+      </section>
+    </main>
   );
 }
 
@@ -41,24 +49,38 @@ export default async function PortalLayout({
     if (admin) {
       return (
         <PortalNotice title="You are signed in as an admin">
-          <p className="lede">
+          <p className="po-state__text">
             This account is not attached to a client relationship, so there is
             no portal to show. Manage clients from the admin console.
           </p>
-          <Link href="/admin" className="btn btn--primary">
-            Go to admin
-          </Link>
+          <div className="po-state__actions">
+            <Link href="/admin" className="btn btn--primary btn--sm">
+              Go to admin
+            </Link>
+          </div>
         </PortalNotice>
       );
     }
 
+    const signedInAs = (await currentUser())?.primaryEmailAddress?.emailAddress;
+
     return (
-      <PortalNotice title="No client relationship on file">
-        <p className="lede">
-          This account is not linked to a client relationship yet. Email{" "}
-          <a href={`mailto:${site.email}`}>{site.email}</a> and we will get
-          you connected.
+      <PortalNotice title="We couldn’t find your account.">
+        <p className="po-state__text">
+          {signedInAs ? `You’re signed in as ${signedInAs}, but no` : "No"} client
+          is linked to that email. Sign in with the email on your proposal, or ask
+          Destin to add this one.
         </p>
+        <div className="po-state__actions">
+          <SignOutButton redirectUrl="/sign-in">
+            <button type="button" className="btn btn--secondary btn--sm">
+              Use another email
+            </button>
+          </SignOutButton>
+          <a className="btn btn--quiet btn--sm" href={`mailto:${site.email}`}>
+            Email Destin
+          </a>
+        </div>
       </PortalNotice>
     );
   }

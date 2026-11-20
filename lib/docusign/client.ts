@@ -196,6 +196,11 @@ export function buildEnvelopeDefinition(
     name: options.signerName,
     recipientId: "1",
     routingOrder: "1",
+    // Makes the signer embeddable, so the portal's "Review and sign" can open
+    // a recipient view (createClientSigningView). SIGN_AT_DOCUSIGN keeps
+    // DocuSign's own signing email working as before.
+    clientUserId: options.contractId,
+    embeddedRecipientStartURL: "SIGN_AT_DOCUSIGN",
     tabs: {
       signHereTabs: [
         {
@@ -286,6 +291,46 @@ export async function sendEnvelopeForSigning(
     envelopeId: result.envelopeId ?? "",
     status: result.status ?? "sent",
   };
+}
+
+export type ClientSigningViewResult =
+  | { status: "ok"; url: string }
+  /**
+   * The envelope's client signer has no clientUserId: it was sent before
+   * embedded signing existed, so it can only be signed from DocuSign's email.
+   */
+  | { status: "not-embeddable" };
+
+/**
+ * Creates a one-time DocuSign signing URL for the envelope's client signer
+ * (recipientId "1"). The recipient's own name, email and clientUserId are read
+ * from DocuSign, so the view always matches the recipient that was sent.
+ */
+export async function createClientSigningView(
+  envelopeId: string,
+  returnUrl: string,
+): Promise<ClientSigningViewResult> {
+  const { client, accountId } = await getDocuSignApiClient();
+  const envelopesApi = new (loadDocuSign().EnvelopesApi)(client);
+
+  const recipients = await envelopesApi.listRecipients(accountId, envelopeId, {});
+  const signer = recipients.signers?.find((s) => s.recipientId === "1");
+  if (!signer?.clientUserId || !signer.email || !signer.name) {
+    return { status: "not-embeddable" };
+  }
+
+  const view = await envelopesApi.createRecipientView(accountId, envelopeId, {
+    recipientViewRequest: {
+      returnUrl,
+      authenticationMethod: "none",
+      email: signer.email,
+      userName: signer.name,
+      clientUserId: signer.clientUserId,
+      recipientId: "1",
+    },
+  });
+  if (!view.url) throw new Error("DocuSign returned no signing URL.");
+  return { status: "ok", url: view.url };
 }
 
 /**

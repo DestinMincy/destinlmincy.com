@@ -1,0 +1,199 @@
+/*
+ * Unit 17 R3 portal pages P06 Contracts (pc-), P07 Payments (pay-) and
+ * P08 Subscriptions (psub-). Values ported from design/redesign/html/P06 to
+ * P08. Colors only through role tokens. Phone layer: max-width 767px.
+ */
+
+/* ── Shared page frame (each page keeps its own prefix) ───────────────── */
+
+.pc-page,
+.pay-page,
+.psub-page {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  min-width: 0;
+}
+
+.pc-page > *,
+.pay-page > *,
+.psub-page > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.pc-title,
+.pay-title,
+.psub-title {
+  font-size: 30px;
+  line-height: 1.15;
+}
+
+.pay-intro,
+.psub-intro {
+  margin: 4px 0 0;
+  font-size: 15px;
+  color: var(--muted);
+}
+
+.pc-page p,
+.pay-page p,
+.psub-page p {
+  margin: 0;
+}
+
+/* ── P06 Contracts ────────────────────────────────────────────────────── */
+
+.pc-download {
+  font-weight: 600;
+}
+
+/* ── P07 Payments ─────────────────────────────────────────────────────── */
+
+.pay-due {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 20px 24px;
+  border-color: var(--rule-emphasis);
+}
+
+.pay-due__text {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.pay-due__hex {
+  flex: none;
+}
+
+.pay-due__hex path {
+  fill: var(--gold);
+  stroke: var(--ink);
+  stroke-width: 1.4;
+}
+
+.pay-due__title {
+  font-weight: 600;
+}
+
+.pay-due__note {
+  font-size: 14px;
+}
+
+.pay-totals {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.pay-total {
+  padding: 18px;
+}
+
+.pay-total__value {
+  font-weight: 600;
+  font-size: 22px;
+  overflow-wrap: anywhere;
+}
+
+/* ── P08 Subscriptions ────────────────────────────────────────────────── */
+
+.psub-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 24px;
+}
+
+.psub-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 24px;
+  min-width: 0;
+}
+
+.psub-card__head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.psub-card__title {
+  margin: 0;
+  font-family: var(--font-body);
+  font-stretch: normal;
+  letter-spacing: normal;
+  line-height: 1.4;
+  font-weight: 600;
+  font-size: 18px;
+}
+
+.psub-card__desc {
+  font-size: 15px;
+  color: var(--ink-2);
+}
+
+.psub-dl {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  gap: 10px 16px;
+  margin: 0;
+  font-size: 15px;
+}
+
+.psub-dl dt {
+  color: var(--muted);
+}
+
+.psub-dl dd {
+  margin: 0;
+}
+
+.psub-alert {
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: var(--red-soft);
+  color: var(--red-ink);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.psub-empty {
+  padding: 24px;
+  font-size: 15px;
+  color: var(--ink-2);
+}
+
+/* ── Phone layer ──────────────────────────────────────────────────────── */
+
+@media (max-width: 767px) {
+  .pc-title,
+  .pay-title,
+  .psub-title {
+    font-size: 38px;
+    line-height: 1.05;
+  }
+
+  .pay-due {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .pay-totals,
+  .psub-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .psub-card__head {
+    flex-wrap: wrap;
+  }
+
+  /* Document name and its version sit on one line in the phone card. */
+  .pc-table td:first-child {
+    flex-wrap: wrap;
+  }
+}

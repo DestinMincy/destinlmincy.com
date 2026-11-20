@@ -222,8 +222,8 @@ async function main() {
         clientRelationshipId: laurel.id,
         applicationSiteId: laurelSite.id,
         serviceType: "MAINTENANCE",
-        status: "ACTIVE",
-        currentPeriodEndsAt: d("2026-12-01"),
+        status: "PAST_DUE",
+        currentPeriodEndsAt: d("2026-11-01"),
       },
     ],
   });
@@ -267,6 +267,37 @@ async function main() {
       signedS3Bucket: "visual",
       createdAt: d("2026-09-28"),
       updatedAt: d("2026-10-03"),
+    },
+  });
+
+  // P06: an addendum out for Sam’s signature. P07: the refresh paid in full.
+  await prisma.contract.create({
+    data: {
+      clientRelationshipId: laurel.id,
+      contractTemplateVersionId: template.versions[0].id,
+      fieldValues: { projectName: "Hosting and care addendum" },
+      status: "SENT_FOR_SIGNING",
+      signerEmail: "sam@laurelbakery.test",
+      docusignEnvelopeId: "env-visual-addendum",
+      docusignStatus: "sent",
+      s3Key: "contracts/visual/addendum.pdf",
+      s3Bucket: "visual",
+      createdAt: d("2026-11-16"),
+    },
+  });
+  const refresh = await prisma.project.findFirstOrThrow({ where: { clientRelationshipId: laurel.id, name: "Website refresh" } });
+  await prisma.paymentGate.create({
+    data: {
+      clientRelationshipId: laurel.id,
+      projectId: refresh.id,
+      label: "Full payment",
+      paymentType: "FULL_UPFRONT",
+      amount: "1800.00",
+      status: "PAID",
+      requiredBeforeWork: true,
+      dueDate: d("2026-03-14"),
+      stripeUrl: "https://buy.stripe.com/visual_full",
+      updatedAt: d("2026-03-14"),
     },
   });
 

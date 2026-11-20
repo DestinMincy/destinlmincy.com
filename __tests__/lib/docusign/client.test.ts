@@ -54,6 +54,14 @@ test("the envelope routes the client signer before the admin countersigner", () 
 });
 
 
+test("the client signer is embeddable but still gets DocuSign's email", () => {
+  const [client, admin] = buildEnvelopeDefinition(OPTIONS).recipients?.signers ?? [];
+
+  assert.ok(client.clientUserId, "portal Review and sign needs a clientUserId");
+  assert.equal(client.embeddedRecipientStartURL, "SIGN_AT_DOCUSIGN");
+  assert.equal(admin.clientUserId, undefined, "the admin countersigns from email");
+});
+
 // ── Contract id custom field (recovery support) ──────────────────────────────
 
 test("the envelope carries the contract id as a custom field", () => {

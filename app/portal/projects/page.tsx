@@ -3,19 +3,33 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
-import { ProjectStatusBadge } from "@/components/admin/ClientWorkStatusBadge";
+import {
+  countApproved,
+  formatShortDate,
+  isClientReview,
+  isMilestoneDone,
+  siteTypeLabel,
+} from "@/components/portal/project/format";
 import { findClientMembershipByClerkUserId } from "@/lib/auth/client-membership";
-import { listPortalProjects } from "@/lib/portal/queries";
+import { listPortalProjectSummaries } from "@/lib/portal/queries";
+
+import "@/app/styles/portal-a.css";
 
 export const metadata: Metadata = {
   title: "Projects",
 };
 
-const targetDateFormatter = new Intl.DateTimeFormat("en-US", {
-  month: "short",
-  day: "numeric",
-  year: "numeric",
-});
+/** Client-facing project status pills (P03). */
+const PROJECT_PILL: Record<string, { label: string; tone: string }> = {
+  PLANNED: { label: "Planned", tone: "pill--neutral" },
+  ACTIVE: { label: "Active", tone: "pill--blue" },
+  IN_PROGRESS: { label: "In progress", tone: "pill--blue" },
+  ON_HOLD: { label: "On hold", tone: "pill--neutral" },
+  PAUSED: { label: "Paused", tone: "pill--neutral" },
+  COMPLETE: { label: "Complete", tone: "pill--ok" },
+  COMPLETED: { label: "Complete", tone: "pill--ok" },
+  ARCHIVED: { label: "Archived", tone: "pill--neutral" },
+};
 
 export default async function PortalProjectsPage() {
   const { userId } = await auth();
@@ -24,51 +38,78 @@ export default async function PortalProjectsPage() {
   const membership = await findClientMembershipByClerkUserId(userId);
   if (!membership) return null;
 
-  const projects = await listPortalProjects(membership.clientRelationshipId);
+  const projects = await listPortalProjectSummaries(membership.clientRelationshipId);
 
   return (
-    <div className="container section section--tight admin-screen">
-      <header className="admin-head">
-        <div>
-          <p className="eyebrow">Projects</p>
-          <h1 className="admin-title">Your projects</h1>
-        </div>
+    <div className="pp-page">
+      <header className="pp-head">
+        <h1 className="disp pp-title">Projects</h1>
       </header>
 
       {projects.length === 0 ? (
-        <div className="admin-panel admin-empty">
-          <p className="admin-empty__note">No active projects at the moment.</p>
+        <div className="panel panel__body">
+          <p className="muted">No active projects at the moment.</p>
         </div>
       ) : (
-        <ul className="portal-work-list admin-panel">
-          {projects.map((project) => (
-            <li key={project.id}>
-              <div>
-                <Link
-                  href={`/portal/projects/${project.id}`}
-                  style={{ fontWeight: 750, textDecoration: "none", color: "var(--text)" }}
-                >
-                  {project.name}
-                </Link>
-                {project.clientDescription ? (
-                  <p>{project.clientDescription}</p>
-                ) : null}
-                <ProjectStatusBadge
-                  status={
-                    project.status as Parameters<
-                      typeof ProjectStatusBadge
-                    >[0]["status"]
-                  }
-                />
-              </div>
-              {project.targetDate ? (
-                <span style={{ whiteSpace: "nowrap" }}>
-                  Target {targetDateFormatter.format(project.targetDate)}
-                </span>
-              ) : null}
-            </li>
-          ))}
-        </ul>
+        <div className="panel panel--clip">
+          <table className="tbl pp-projects">
+            <thead>
+              <tr>
+                <th scope="col">Project</th>
+                <th scope="col">Status</th>
+                <th scope="col">Progress</th>
+                <th scope="col">Next milestone</th>
+                <th scope="col">Target</th>
+              </tr>
+            </thead>
+            <tbody>
+              {projects.map((project) => {
+                const pill = PROJECT_PILL[project.status] ?? {
+                  label: project.status,
+                  tone: "pill--neutral",
+                };
+                const type = siteTypeLabel(project.siteType);
+                const total = project.milestones.length;
+                const next = project.milestones.find((m) => !isMilestoneDone(m.status));
+                return (
+                  <tr key={project.id}>
+                    <td data-label="Project">
+                      <div>
+                        <Link className="pp-projects__name" href={`/portal/projects/${project.id}`}>
+                          {project.name}
+                        </Link>
+                        {type ? <p className="lbl">{type}</p> : null}
+                      </div>
+                    </td>
+                    <td data-label="Status">
+                      <span className={`pill ${pill.tone}`}>{pill.label}</span>
+                    </td>
+                    <td data-label="Progress">
+                      {total > 0 ? `${countApproved(project.milestones)} of ${total} approved` : "None"}
+                    </td>
+                    <td data-label="Next milestone">
+                      {next ? (
+                        <span className="pp-projects__next">
+                          {next.title}
+                          {isClientReview(next) ? (
+                            <span className="pill pill--gold">Your review</span>
+                          ) : null}
+                        </span>
+                      ) : (
+                        "None"
+                      )}
+                    </td>
+                    <td data-label="Target">
+                      {project.targetDate ? (
+                        <span className="tab">{formatShortDate(project.targetDate)}</span>
+                      ) : null}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
     </div>
   );

@@ -33,6 +33,18 @@ export const ROUTES: VisualRoute[] = [
   { name: "P01-overview", path: "/portal", role: "client" },
   { name: "P03-projects", path: "/portal/projects", role: "client" },
   { name: "P04-project", path: "/portal/projects/{project}", role: "client" },
+  {
+    // P05: the review card with "What should change?" open. Nothing is sent.
+    name: "P05-review",
+    path: "/portal/projects/{project}",
+    role: "client",
+    prepare: async (page) => {
+      await page.getByRole("button", { name: "Request changes" }).click();
+      await page
+        .getByLabel("What should change?")
+        .fill("The pickup time column should show the day too, not just the hour.");
+    },
+  },
   { name: "P06-contracts", path: "/portal/contracts", role: "client" },
   { name: "P07-payments", path: "/portal/payments", role: "client" },
   { name: "P08-subscriptions", path: "/portal/subscriptions", role: "client" },

@@ -1,16 +1,31 @@
-import { auth } from "@clerk/nextjs/server";
+import { auth, currentUser } from "@clerk/nextjs/server";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 
-import { findClientMembershipByClerkUserId } from "@/lib/auth/client-membership";
 import {
-  getPortalActionItems,
-  listPortalContracts,
-  listPortalPaymentGates,
-  listPortalProjects,
-  listPortalSubscriptions,
-} from "@/lib/portal/queries";
+  ActivityPanel,
+  CaughtUpPanel,
+  OverviewErrorPanel,
+  PaymentsSummaryPanel,
+  ProjectProgressPanel,
+  WelcomePanel,
+  YourMovePanel,
+} from "@/components/portal/overview/OverviewPanels";
+import {
+  activeProjects,
+  buildActivity,
+  buildMoves,
+  formatLastUpdate,
+  greeting,
+  lastUpdateFromDestin,
+  milestoneInProgress,
+  movesSummary,
+} from "@/components/portal/overview/model";
+import { findClientMembershipByClerkUserId } from "@/lib/auth/client-membership";
+import { getPortalOverview, type PortalOverview } from "@/lib/portal/queries";
+import { site } from "@/lib/site";
+
+import "@/app/styles/portal-a.css";
 
 export const metadata: Metadata = {
   title: "Client Portal",
@@ -29,79 +44,82 @@ export default async function PortalPage() {
     return null; // layout handles the no-membership state
   }
 
-  const { clientRelationshipId, clientRelationshipName } = membership;
+  const { clientRelationshipId } = membership;
 
-  const [actionItems, contracts, payments, subscriptions, projects] =
-    await Promise.all([
-      getPortalActionItems(clientRelationshipId),
-      listPortalContracts(clientRelationshipId),
-      listPortalPaymentGates(clientRelationshipId),
-      listPortalSubscriptions(clientRelationshipId),
-      listPortalProjects(clientRelationshipId),
-    ]);
+  const [user, overview] = await Promise.all([
+    currentUser().catch(() => null),
+    getPortalOverview(clientRelationshipId).catch((error: unknown): PortalOverview | null => {
+      // The error state (P02): the page still renders, with a way to retry.
+      console.error("Failed to load the portal overview", error);
+      return null;
+    }),
+  ]);
 
-  const hasPendingPayments = actionItems.pendingPayments > 0;
-  const hasActionItems = hasPendingPayments;
+  const now = new Date();
+  const firstName = user?.firstName?.trim();
+  const hello = firstName ? `${greeting(now.getHours())}, ${firstName}.` : `${greeting(now.getHours())}.`;
+
+  if (!overview) {
+    return (
+      <div className="po-page">
+        <header className="po-head">
+          <h1 className="disp po-hello">{hello}</h1>
+        </header>
+        <OverviewErrorPanel email={site.email} />
+      </div>
+    );
+  }
+
+  const moves = buildMoves(overview);
+  const projects = activeProjects(overview);
+  const activity = buildActivity(overview, userId);
+  const lastUpdate = lastUpdateFromDestin(overview);
+  const firstVisit =
+    overview.projects.length === 0 &&
+    overview.gates.length === 0 &&
+    overview.completedContracts.length === 0;
+  const hasSide = overview.gates.length > 0 || activity.length > 0;
+
+  const main = (
+    <>
+      {moves.length > 0 ? (
+        <YourMovePanel moves={moves} />
+      ) : firstVisit ? (
+        <WelcomePanel />
+      ) : (
+        <CaughtUpPanel workingOn={milestoneInProgress(projects)} />
+      )}
+      {projects.map((project) => (
+        <ProjectProgressPanel key={project.id} project={project} />
+      ))}
+    </>
+  );
 
   return (
-    <div className="container section section--tight admin-screen">
-      <header className="admin-head">
+    <div className="po-page">
+      <header className="po-head">
         <div>
-          <p className="eyebrow">Overview</p>
-          <h1 className="admin-title">Welcome back</h1>
-          <p className="admin-head__meta">{clientRelationshipName}</p>
+          <h1 className="disp po-hello">{hello}</h1>
+          <p className="po-summary">{movesSummary(moves.length)}</p>
         </div>
+        {lastUpdate ? (
+          <p className="lbl po-last">
+            Last update from Destin: {formatLastUpdate(lastUpdate, now)}
+          </p>
+        ) : null}
       </header>
 
-      {hasActionItems ? (
-        <section
-          className="admin-panel portal-action-panel"
-          aria-labelledby="portal-actions-heading"
-        >
-          <h2 className="admin-panel__title" id="portal-actions-heading">
-            Needs your attention
-          </h2>
-          <ul className="portal-work-list">
-            {hasPendingPayments ? (
-              <li>
-                <div>
-                  <strong>Payment required</strong>
-                  <span>
-                    {actionItems.pendingPayments === 1
-                      ? "1 payment is waiting"
-                      : `${actionItems.pendingPayments} payments are waiting`}
-                  </span>
-                </div>
-                <Link
-                  href="/portal/payments"
-                  className="button button--primary button--compact"
-                >
-                  View payments
-                </Link>
-              </li>
-            ) : null}
-          </ul>
-        </section>
-      ) : null}
-
-      <div className="portal-stat-grid">
-        <Link href="/portal/contracts" className="portal-stat">
-          <span className="portal-stat__count">{contracts.length}</span>
-          <span className="portal-stat__label">Contracts</span>
-        </Link>
-        <Link href="/portal/payments" className="portal-stat">
-          <span className="portal-stat__count">{payments.length}</span>
-          <span className="portal-stat__label">Payments</span>
-        </Link>
-        <Link href="/portal/subscriptions" className="portal-stat">
-          <span className="portal-stat__count">{subscriptions.length}</span>
-          <span className="portal-stat__label">Subscriptions</span>
-        </Link>
-        <Link href="/portal/projects" className="portal-stat">
-          <span className="portal-stat__count">{projects.length}</span>
-          <span className="portal-stat__label">Projects</span>
-        </Link>
-      </div>
+      {hasSide ? (
+        <div className="po-grid">
+          <div className="po-col">{main}</div>
+          <div className="po-col">
+            {overview.gates.length > 0 ? <PaymentsSummaryPanel gates={overview.gates} /> : null}
+            {activity.length > 0 ? <ActivityPanel items={activity} /> : null}
+          </div>
+        </div>
+      ) : (
+        <div className="po-col">{main}</div>
+      )}
     </div>
   );
 }

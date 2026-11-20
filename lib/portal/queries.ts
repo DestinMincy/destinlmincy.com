@@ -185,6 +185,8 @@ export interface PortalMilestone {
   targetDate: Date | null;
   approvalRequired: boolean;
   clientFacingUpdate: string | null;
+  /** Last change to the milestone (stands in for "ready since"). */
+  updatedAt: Date;
   approvals: PortalApproval[];
   deliverables: PortalDeliverable[];
 }
@@ -193,12 +195,28 @@ export interface PortalDeliverable {
   id: string;
   label: string;
   url: string | null;
+  /** DeliverableType: LINK, DOCUMENT, VIDEO or OTHER. */
+  type: string;
+  createdAt: Date;
 }
 
 export interface PortalProjectDetail extends PortalProject {
+  /** startDate, else the older startsAt column. */
+  startDate: Date | null;
+  clientFacingDescription: string | null;
+  /** ApplicationSiteType of the linked application or site, if any. */
+  siteType: string | null;
   milestones: PortalMilestone[];
   deliverables: PortalDeliverable[];
 }
+
+const PORTAL_DELIVERABLE_SELECT = {
+  id: true,
+  label: true,
+  url: true,
+  type: true,
+  createdAt: true,
+} as const;
 
 export async function getPortalProjectDetail(
   projectId: string,
@@ -212,6 +230,10 @@ export async function getPortalProjectDetail(
       status: true,
       targetDate: true,
       clientDescription: true,
+      startDate: true,
+      startsAt: true,
+      clientFacingDescription: true,
+      applicationSite: { select: { type: true } },
       milestones: {
         orderBy: { createdAt: "asc" },
         select: {
@@ -221,6 +243,7 @@ export async function getPortalProjectDetail(
           targetDate: true,
           approvalRequired: true,
           clientFacingUpdate: true,
+          updatedAt: true,
           approvals: {
             orderBy: { createdAt: "desc" },
             select: {
@@ -233,28 +256,198 @@ export async function getPortalProjectDetail(
           },
           deliverables: {
             where: { visibility: "CLIENT" },
-            select: {
-              id: true,
-              label: true,
-              url: true,
-            },
+            select: PORTAL_DELIVERABLE_SELECT,
           },
         },
       },
       deliverables: {
         where: { visibility: "CLIENT" },
-        select: {
-          id: true,
-          label: true,
-          url: true,
-        },
+        select: PORTAL_DELIVERABLE_SELECT,
       },
     },
   });
 
   if (!project) return null;
 
-  return project;
+  const { applicationSite, startsAt, ...rest } = project;
+  return {
+    ...rest,
+    startDate: project.startDate ?? startsAt,
+    siteType: applicationSite?.type ?? null,
+  };
+}
+
+// ------------------------------------------------------------------
+// Unit 17 R3 (P01 to P05): project summaries and the overview feed
+// ------------------------------------------------------------------
+
+export interface PortalSummaryMilestone {
+  id: string;
+  title: string;
+  status: string;
+  approvalRequired: boolean;
+  targetDate: Date | null;
+  /** Last change to the milestone (stands in for "ready since"). */
+  updatedAt: Date;
+  /** When the latest APPROVED decision was recorded, if any. */
+  approvedAt: Date | null;
+}
+
+export interface PortalProjectSummary {
+  id: string;
+  name: string;
+  status: string;
+  targetDate: Date | null;
+  /** ApplicationSiteType of the linked application or site, if any. */
+  siteType: string | null;
+  milestones: PortalSummaryMilestone[];
+}
+
+/** Client-visible (not archived) projects with their milestones in order. */
+export async function listPortalProjectSummaries(
+  clientRelationshipId: string,
+): Promise<PortalProjectSummary[]> {
+  const rows = await prisma.project.findMany({
+    where: { clientRelationshipId, status: { not: "ARCHIVED" } },
+    orderBy: { createdAt: "asc" },
+    select: {
+      id: true,
+      name: true,
+      status: true,
+      targetDate: true,
+      applicationSite: { select: { type: true } },
+      milestones: {
+        orderBy: { createdAt: "asc" },
+        select: {
+          id: true,
+          title: true,
+          status: true,
+          approvalRequired: true,
+          targetDate: true,
+          updatedAt: true,
+          approvals: {
+            where: { action: "APPROVED" },
+            orderBy: { createdAt: "desc" },
+            take: 1,
+            select: { createdAt: true },
+          },
+        },
+      },
+    },
+  });
+  return rows.map(({ applicationSite, milestones, ...rest }) => ({
+    ...rest,
+    siteType: applicationSite?.type ?? null,
+    milestones: milestones.map(({ approvals, ...m }) => ({
+      ...m,
+      approvedAt: approvals[0]?.createdAt ?? null,
+    })),
+  }));
+}
+
+export interface PortalOverviewGate {
+  id: string;
+  label: string;
+  status: string;
+  amount: string | null;
+  currency: string;
+  dueDate: Date | null;
+  createdAt: Date;
+  /** Last change to the gate. There is no paidAt, so PAID rows use this. */
+  updatedAt: Date;
+  /** Stripe link to pay. Only while the gate is ATTACHED. */
+  payUrl: string | null;
+}
+
+export interface PortalOverviewApproval {
+  id: string;
+  milestoneTitle: string;
+  actorClerkUserId: string;
+  actorName: string | null;
+  createdAt: Date;
+}
+
+export interface PortalOverviewContract {
+  id: string;
+  templateName: string;
+  /** Last change to the row; for a COMPLETE contract, when it completed. */
+  updatedAt: Date;
+}
+
+export interface PortalOverview {
+  projects: PortalProjectSummary[];
+  gates: PortalOverviewGate[];
+  /** Recent APPROVED milestone decisions, newest first. */
+  approvals: PortalOverviewApproval[];
+  /** COMPLETE contracts, newest first. */
+  completedContracts: PortalOverviewContract[];
+}
+
+/** Everything the portal overview (P01) reads, scoped to one relationship. */
+export async function getPortalOverview(
+  clientRelationshipId: string,
+): Promise<PortalOverview> {
+  const [projects, gates, approvals, contracts] = await Promise.all([
+    listPortalProjectSummaries(clientRelationshipId),
+    prisma.paymentGate.findMany({
+      where: { clientRelationshipId },
+      // Payment schedule order: by due date, undated gates last.
+      orderBy: [{ dueDate: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }],
+      select: {
+        id: true,
+        label: true,
+        status: true,
+        amount: true,
+        currency: true,
+        dueDate: true,
+        createdAt: true,
+        updatedAt: true,
+        stripeUrl: true,
+      },
+    }),
+    prisma.milestoneApproval.findMany({
+      where: { clientRelationshipId, action: "APPROVED" },
+      orderBy: { createdAt: "desc" },
+      take: 10,
+      select: {
+        id: true,
+        actorClerkUserId: true,
+        actorName: true,
+        createdAt: true,
+        milestone: { select: { title: true } },
+      },
+    }),
+    prisma.contract.findMany({
+      where: { clientRelationshipId, status: "COMPLETE" },
+      orderBy: { updatedAt: "desc" },
+      take: 10,
+      select: {
+        id: true,
+        updatedAt: true,
+        templateVersion: {
+          select: { contractTemplate: { select: { name: true } } },
+        },
+      },
+    }),
+  ]);
+
+  return {
+    projects,
+    gates: gates.map(({ stripeUrl, amount, ...g }) => ({
+      ...g,
+      amount: amount === null ? null : amount.toString(),
+      payUrl: g.status === "ATTACHED" ? stripeUrl : null,
+    })),
+    approvals: approvals.map(({ milestone, ...a }) => ({
+      ...a,
+      milestoneTitle: milestone.title,
+    })),
+    completedContracts: contracts.map((c) => ({
+      id: c.id,
+      templateName: c.templateVersion?.contractTemplate?.name ?? "Contract",
+      updatedAt: c.updatedAt,
+    })),
+  };
 }
 
 // ------------------------------------------------------------------
@@ -284,4 +477,155 @@ export async function getPortalActionItems(
     where: { clientRelationshipId, status: "PENDING" },
   });
   return { pendingPayments };
+}
+
+// ------------------------------------------------------------------
+// Unit 17 R3 (P06 to P08): page rows for contracts, payments, subscriptions
+// ------------------------------------------------------------------
+
+export interface PortalContractRow {
+  id: string;
+  templateName: string;
+  /** The template version the contract was generated from, when known. */
+  versionNumber: number | null;
+  status: string;
+  createdAt: Date;
+  /**
+   * Last change to the row. No signed timestamp is stored, so for a COMPLETE
+   * contract this stands in as the signed date (completion is the last write).
+   */
+  updatedAt: Date;
+  hasGeneratedPdf: boolean;
+  hasSignedPdf: boolean;
+}
+
+export async function listPortalContractRows(
+  clientRelationshipId: string,
+): Promise<PortalContractRow[]> {
+  const rows = await prisma.contract.findMany({
+    where: { clientRelationshipId },
+    orderBy: { createdAt: "desc" },
+    select: {
+      id: true,
+      status: true,
+      createdAt: true,
+      updatedAt: true,
+      s3Key: true,
+      signedS3Key: true,
+      templateVersion: {
+        select: {
+          versionNumber: true,
+          contractTemplate: { select: { name: true } },
+        },
+      },
+    },
+  });
+  // As in listPortalContracts: only whether a document exists is exposed.
+  return rows.map((r) => ({
+    id: r.id,
+    templateName: r.templateVersion?.contractTemplate?.name ?? "Unknown",
+    versionNumber: r.templateVersion?.versionNumber ?? null,
+    status: r.status,
+    createdAt: r.createdAt,
+    updatedAt: r.updatedAt,
+    hasGeneratedPdf: r.s3Key !== null,
+    hasSignedPdf: r.signedS3Key !== null,
+  }));
+}
+
+export interface PortalPaymentRow {
+  id: string;
+  label: string;
+  status: string;
+  amount: string | null;
+  currency: string;
+  dueDate: Date | null;
+  /** Last change to the gate. There is no paidAt, so PAID rows show this. */
+  updatedAt: Date;
+  projectName: string | null;
+  /** Stripe link to pay. Only while the gate is ATTACHED. */
+  payUrl: string | null;
+  /** Stripe hosted invoice (carries the receipt). Only once the gate is PAID. */
+  receiptUrl: string | null;
+  /** Title of an APPROVED milestone whose payment dependency is this gate. */
+  releasedByMilestone: string | null;
+}
+
+export async function listPortalPaymentRows(
+  clientRelationshipId: string,
+): Promise<PortalPaymentRow[]> {
+  const [rows, approved] = await Promise.all([
+    prisma.paymentGate.findMany({
+      where: { clientRelationshipId },
+      // Schedule order: dated gates first by due date, then undated ones.
+      orderBy: [
+        { dueDate: { sort: "asc", nulls: "last" } },
+        { createdAt: "asc" },
+      ],
+      select: {
+        id: true,
+        label: true,
+        status: true,
+        amount: true,
+        currency: true,
+        dueDate: true,
+        updatedAt: true,
+        stripeUrl: true,
+        project: { select: { name: true } },
+      },
+    }),
+    prisma.milestone.findMany({
+      where: {
+        clientRelationshipId,
+        status: "APPROVED",
+        paymentDependencyId: { not: null },
+      },
+      orderBy: { updatedAt: "asc" },
+      select: { title: true, paymentDependencyId: true },
+    }),
+  ]);
+  const releasedBy = new Map<string, string>();
+  for (const m of approved) {
+    if (m.paymentDependencyId) releasedBy.set(m.paymentDependencyId, m.title);
+  }
+  return rows.map((r) => ({
+    id: r.id,
+    label: r.label,
+    status: r.status,
+    amount: r.amount === null ? null : r.amount.toString(),
+    currency: r.currency,
+    dueDate: r.dueDate,
+    updatedAt: r.updatedAt,
+    projectName: r.project?.name ?? null,
+    payUrl: r.status === "ATTACHED" ? r.stripeUrl : null,
+    receiptUrl: r.status === "PAID" ? r.stripeUrl : null,
+    releasedByMilestone: releasedBy.get(r.id) ?? null,
+  }));
+}
+
+export interface PortalSubscriptionRow extends PortalSubscription {
+  /** What the service covers: the application/site name, else the project. */
+  coversName: string | null;
+}
+
+export async function listPortalSubscriptionRows(
+  clientRelationshipId: string,
+): Promise<PortalSubscriptionRow[]> {
+  const rows = await prisma.subscriptionReference.findMany({
+    where: { clientRelationshipId },
+    orderBy: { createdAt: "asc" },
+    select: {
+      id: true,
+      serviceType: true,
+      status: true,
+      currentPeriodEndsAt: true,
+      entitlementKey: true,
+      applicationSite: { select: { name: true } },
+      project: { select: { name: true } },
+    },
+  });
+  return rows.map(({ applicationSite, project, ...rest }) => ({
+    ...rest,
+    coversName: applicationSite?.name ?? project?.name ?? null,
+  }));
 }

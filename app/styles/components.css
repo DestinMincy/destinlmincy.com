@@ -304,8 +304,12 @@ video {
 
 .panel__title {
   margin: 0;
+  font-family: var(--font-body);
+  font-stretch: normal;
+  letter-spacing: 0;
   font-weight: 600;
   font-size: 16px;
+  color: var(--ink);
 }
 
 .panel__body {

@@ -1,0 +1,198 @@
+import {
+  formatMoney,
+  formatShortDate,
+  isClientReview,
+} from "@/components/portal/project/format";
+import type { PortalOverview, PortalProjectSummary } from "@/lib/portal/queries";
+
+/**
+ * Pure derivations for the portal overview (P01, P02). Everything here is
+ * built from stored rows and their real timestamps; nothing is invented.
+ */
+
+export type Move =
+  | {
+      kind: "review";
+      milestoneId: string;
+      title: string;
+      projectId: string;
+      projectName: string;
+      /** 1-based position of the milestone in its project. */
+      number: number;
+      readySince: Date;
+    }
+  | {
+      kind: "pay";
+      gateId: string;
+      label: string;
+      amount: string | null;
+      dueDate: Date | null;
+      payUrl: string;
+    };
+
+/**
+ * What the client can act on right now: milestones waiting on their approval,
+ * then invoices with a Stripe link attached.
+ */
+export function buildMoves(overview: PortalOverview): Move[] {
+  const moves: Move[] = [];
+  for (const project of overview.projects) {
+    project.milestones.forEach((m, index) => {
+      if (!isClientReview(m)) return;
+      moves.push({
+        kind: "review",
+        milestoneId: m.id,
+        title: m.title,
+        projectId: project.id,
+        projectName: project.name,
+        number: index + 1,
+        readySince: m.updatedAt,
+      });
+    });
+  }
+  for (const gate of overview.gates) {
+    if (gate.status !== "ATTACHED" || !gate.payUrl) continue;
+    moves.push({
+      kind: "pay",
+      gateId: gate.id,
+      label: gate.label,
+      amount: formatMoney(gate.amount, gate.currency),
+      dueDate: gate.dueDate,
+      payUrl: gate.payUrl,
+    });
+  }
+  return moves;
+}
+
+export function greeting(hour: number): string {
+  if (hour < 12) return "Good morning";
+  if (hour < 18) return "Good afternoon";
+  return "Good evening";
+}
+
+const COUNT_WORDS = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
+
+/** "Two things need you. Everything else is on track." */
+export function movesSummary(count: number): string {
+  if (count === 0) return "Nothing needs you right now.";
+  const word = COUNT_WORDS[count] ?? String(count);
+  return count === 1
+    ? `${word} thing needs you. Everything else is on track.`
+    : `${word} things need you. Everything else is on track.`;
+}
+
+const FINISHED_PROJECT = new Set(["COMPLETE", "COMPLETED", "ARCHIVED"]);
+
+/** Projects still under way, shown with their hex track. */
+export function activeProjects(overview: PortalOverview): PortalProjectSummary[] {
+  return overview.projects.filter((p) => !FINISHED_PROJECT.has(p.status));
+}
+
+/** The milestone Destin is working on now, for the caught-up card. */
+export function milestoneInProgress(projects: PortalProjectSummary[]): string | null {
+  for (const project of projects) {
+    const m = project.milestones.find((x) => x.status === "IN_PROGRESS");
+    if (m) return m.title;
+  }
+  return null;
+}
+
+export interface ActivityItem {
+  id: string;
+  at: Date;
+  text: string;
+}
+
+/**
+ * Recent activity, newest first: milestones marked ready for review,
+ * invoices sent, payments received, milestone approvals and signed contracts.
+ */
+export function buildActivity(
+  overview: PortalOverview,
+  clerkUserId: string,
+  limit = 5,
+): ActivityItem[] {
+  const items: ActivityItem[] = [];
+  for (const project of overview.projects) {
+    for (const m of project.milestones) {
+      if (m.status !== "READY_FOR_REVIEW") continue;
+      items.push({
+        id: `ready-${m.id}`,
+        at: m.updatedAt,
+        text: `Destin marked “${m.title}” ready for your review.`,
+      });
+    }
+  }
+  for (const gate of overview.gates) {
+    if (gate.status === "ATTACHED") {
+      items.push({ id: `sent-${gate.id}`, at: gate.createdAt, text: `${gate.label} invoice sent.` });
+    } else if (gate.status === "PAID") {
+      items.push({
+        id: `paid-${gate.id}`,
+        at: gate.updatedAt,
+        text: `${gate.label} received. Thank you.`,
+      });
+    }
+  }
+  for (const a of overview.approvals) {
+    const who = a.actorClerkUserId === clerkUserId ? "You" : a.actorName;
+    items.push({
+      id: `approved-${a.id}`,
+      at: a.createdAt,
+      text: who
+        ? `${who} approved “${a.milestoneTitle}”.`
+        : `“${a.milestoneTitle}” approved.`,
+    });
+  }
+  for (const c of overview.completedContracts) {
+    items.push({
+      id: `signed-${c.id}`,
+      at: c.updatedAt,
+      text: `${c.templateName} signed by both.`,
+    });
+  }
+  return items.sort((a, b) => b.at.getTime() - a.at.getTime()).slice(0, limit);
+}
+
+/**
+ * The latest thing Destin did that the client can see: a milestone marked
+ * ready for review or an invoice sent.
+ */
+export function lastUpdateFromDestin(overview: PortalOverview): Date | null {
+  let latest: Date | null = null;
+  const consider = (at: Date) => {
+    if (!latest || at > latest) latest = at;
+  };
+  for (const project of overview.projects) {
+    for (const m of project.milestones) {
+      if (m.status === "READY_FOR_REVIEW") consider(m.updatedAt);
+    }
+  }
+  for (const gate of overview.gates) {
+    if (gate.status === "ATTACHED") consider(gate.createdAt);
+  }
+  return latest;
+}
+
+const clock = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" });
+
+function sameDay(a: Date, b: Date): boolean {
+  return (
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate()
+  );
+}
+
+/** "today, 2:14 p.m.", "yesterday, 9:05 a.m." or "Nov 13". */
+export function formatLastUpdate(at: Date, now: Date): string {
+  const time = clock
+    .format(at)
+    .replace(/\s*AM$/u, " a.m.")
+    .replace(/\s*PM$/u, " p.m.");
+  if (sameDay(at, now)) return `today, ${time}`;
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (sameDay(at, yesterday)) return `yesterday, ${time}`;
+  return formatShortDate(at);
+}
