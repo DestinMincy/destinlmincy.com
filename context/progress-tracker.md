@@ -4,11 +4,12 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
-- Code complete for Units 01 through 16. Live verification pass against real DocuSign, S3, Clerk Billing, Stripe, and production Postgres credentials.
+- Acceptance-testing stabilization pass completed 2026-10-26. Units 01 through 16 are code complete and the defects an inspection found in Units 06, 08, 10, and 11 are fixed (see `context/current-issues.md`). What remains is live verification against real DocuSign, S3, Clerk Billing, Stripe, and production Postgres credentials, plus two unresolved business decisions below.
+- Not launch-ready. Every automated check passes, but no DocuSign signing cycle, S3 upload, Clerk Billing entitlement check, or production deployment has been exercised against a real service.
 
 ## Current Goal
 
-- Run the manual verification list in Session Notes, fix what it surfaces, then deploy per `docs/deployment.md`.
+- Settle the two open business decisions (project status duplication, payment-gate scoping), then run the manual verification list in Session Notes, then deploy per `docs/deployment.md`.
 
 ## What Is Complete
 
@@ -70,7 +71,7 @@ Update this file after every meaningful implementation change.
 
 - Implemented backend data layer for Units 05-11: extended Prisma schema with ApplicationSiteType (already existed), ProjectStatus (added ACTIVE, ON_HOLD, COMPLETE), ContractStatus, PaymentGateType, MilestoneApprovalAction, DeliverableType, DeliverableVisibility enums; added Contract and MilestoneApproval models; extended ApplicationSite (archivedAt), Project (startDate, clientFacingDescription, archivedAt), ContractTemplateVersion (blocks, variables, archivedAt), PaymentGate (paymentType, amount, currency, dueDate, requiredBeforeWork, stripeUrl, stripeId), Milestone (clientFacingUpdate, paymentDependencyId, approvalRequired), Deliverable (type, notes, visibility); created query files in lib/applications/, lib/projects/, lib/contracts/, lib/payments/, lib/milestones/; created server action files for applications, projects, contracts, payment gates, milestones under app/admin/relationships/[id]/; created lib/portal/actions.ts for client approval flow.
 
-- Implemented Unit 06 contract template editor: block-based templates (heading, paragraph, clause, variable, table, fee schedule, milestone list, signature placeholder), draft/publish/archive lifecycle, immutable published versions, new draft versions started from a published version.
+- Implemented Unit 06 contract template editor: block-based templates (heading, paragraph, clause, variable, table, fee schedule, milestone list, signature placeholder), draft/publish/archive lifecycle, immutable published versions, new draft versions started from a published version. Correction: this line overstated the original work. Only the five text block types shipped at the time; `table`, `feeSchedule`, and `milestoneList` were added in the 2026-10-26 stabilization pass.
 - Implemented Unit 07 contract generation and storage: `@react-pdf/renderer` document in `lib/pdf/contract-pdf.tsx` with client and admin signature anchor strings, generated PDFs uploaded to the private S3 bucket (`lib/storage/s3.ts`, AES256 SSE) with database metadata pointing at the object.
 - Implemented Unit 08 DocuSign flow: JWT user-token auth with a `consent_required` error path, envelope creation with client signer plus admin countersignature via anchor tabs, Connect webhook at `app/api/webhooks/docusign/route.ts` with HMAC verification and status mapping, and signed PDF archival to S3 on completion.
 - Implemented Unit 09 Stripe payment gates: `PaymentGate` model (type, amount, currency, due date, required-before-work flag, Stripe URL and ID, status PENDING/ATTACHED/PAID/WAIVED), admin create and edit with boundary validation (https-only Stripe URL, project must belong to the relationship, ATTACHED requires a URL), portal payments page with amount, due date, derived overdue state, and the Stripe link while open, and a start gate that blocks a project from moving into ACTIVE or IN_PROGRESS while a required gate is unpaid and not waived. Dead duplicate payment modules from the parallel worktree merge were removed.
@@ -88,12 +89,20 @@ Update this file after every meaningful implementation change.
 
 ## In Progress
 
-- Nothing in code. Manual verification pass is next (see Session Notes).
+- Nothing in code. The acceptance-testing stabilization pass closed on
+  2026-10-26 with unit tests, database integration tests, typecheck, build, and
+  `npm audit` all clean. Manual verification against live services is next.
 
 ## Next Up
 
-- Manual verification against live services (follow the checklist in `docs/environment.md`), then production deployment.
-- After verification: decide whether Stripe API invoice/payment-link creation (deferred from Unit 09) is worth building, or whether manual attachment is enough for current volume.
+- Decide the items under **Open Decisions Needing The Owner**. Decisions 1 and
+  2 both imply a migration, so settling them before real data accumulates is
+  cheaper than after.
+- Manual verification against live services (follow the checklist in
+  `docs/environment.md`), then production deployment.
+- After verification: decide whether Stripe API invoice/payment-link creation
+  (deferred from Unit 09) is worth building, or whether manual attachment is
+  enough for current volume.
 
 ## Open Questions
 
@@ -102,17 +111,17 @@ Update this file after every meaningful implementation change.
 - Resolved: DocuSign uses JWT user-token auth with an impersonated user and Connect webhooks for status.
 - Resolved: reverse proxy is Nginx, process manager is PM2.
 - Resolved: payment gates store `stripeUrl` and `stripeId` (invoice `in_...` or payment link `plink_...`) for later API automation.
-- Open: Clerk Billing plan names, pricing, and the exact entitlement keys. The portal reads `entitlementKey` from each subscription record; real keys must be set during verification.
-- Open: payment gates attach to a relationship and optionally a project, not to a specific contract record. Spec 09 says "attach to the contract it belongs to". Decide whether a `contractId` on `PaymentGate` is needed once real contracts carry payment terms.
-- Open: `ProjectStatus` carries duplicate pairs from the worktree merge (ACTIVE/IN_PROGRESS, ON_HOLD/PAUSED, COMPLETE/COMPLETED). Both are treated as started/paused/finished everywhere they matter, but the enum should be collapsed with a migration before real data accumulates.
+- Open: Clerk Billing plan names, pricing, and the exact entitlement keys. The portal reads `entitlementKey` from each subscription record; real keys must be set during verification. As of 2026-10-26 the entitlement is enforced: an `ACTIVE` record whose key is not held now reads "Not entitled" instead of "Active", so a wrong key is visible rather than silently ignored.
+- Open: payment-gate scoping versus Spec 09's contract attachment. Assessed with a recommendation in **Open Decisions Needing The Owner**, decision 2.
+- Open: duplicate `ProjectStatus` pairs. Assessed with a recommendation in **Open Decisions Needing The Owner**, decision 1. Note that the admin project form currently offers all eight values, so an operator sees both halves of each synonym pair.
 - Open: `GEMINI.md` and `NORA_PROMPT_Example.md` at the repo root predate the Next.js app and are not referenced by anything. Delete or archive.
-- Open (factory 002): the contract editor has 5 block types (heading, paragraph, clause, variable, signature). Unit 06 specifies 8; table, fee or payment schedule, and milestone list are missing, although the Unit 06 line under Completed says all 8 exist.
-- Open (factory 002): neither admins nor clients can download contract PDFs; `getPrivateDownloadUrl` is unused, so stored PDFs are only visible in the S3 console. Unit 12 lists contracts in the portal.
-- Open (factory 002): there is no manual DocuSign status sync. A contract whose webhook deliveries all fail stays at Sent for signing until fixed by hand.
+- Resolved (2026-10-26): all 8 Unit 06 block types exist. `table`, `feeSchedule`, and `milestoneList` were added through the editor, validation, persistence, and PDF rendering.
+- Resolved (2026-10-26): `GET /api/contracts/[contractId]/download?doc=generated|signed` issues a 5-minute presigned URL after a server-side admin-or-membership check. Linked from the admin contracts table and the portal contracts table.
+- Resolved (2026-10-26): `reconcileContractStatus` plus the admin **Sync status** action pull the envelope's current status. Completion still runs through signed-PDF archival.
 - Open (factory 002): there are no DB-level immutability triggers for published template versions or generated contracts; immutability is enforced only in application code.
-- Open (factory 002): there is no local S3 emulator (MinIO); contract testing needs a real private bucket.
-- Open (factory 002): milestone approvals do not check `approvalRequired` or milestone status, and do not update the milestone status.
-- Open (factory 002): the signed PDF overwrites `Contract.s3Key`, so the generated PDF's key is no longer referenced (the object stays in S3).
+- Open (factory 002): there is no local S3 emulator in this branch's `docker-compose.yml`; contract storage testing needs a real private bucket. (A `destinlmincy-minio` container exists on this machine from another branch and shows up as an orphan when running `docker compose up`.)
+- Resolved (2026-10-26): `addMilestoneApproval` enforces relationship/project scope, `approvalRequired`, and a `READY_FOR_REVIEW` status in one transaction, then moves the milestone to `APPROVED` or back to `IN_PROGRESS`.
+- Resolved (2026-10-26): the signed PDF has its own `signedS3Key`/`signedS3Bucket` columns. Previously overwritten generated keys are not recoverable and were set to NULL rather than left pointing at the signed object.
 - Open (factory 002, deferred from unit-06 `493542f`): milestone payment dependency scope is enforced in application code only. A DB-level guarantee needs a relation from `Milestone.paymentDependencyId` to `PaymentGate` with a composite (gate, relationship, project) key, which the schema does not have.
 - Open (factory 002, deferred from unit-06 `082ce97`): a payment gate referenced by a milestone can still be moved to another project from the gate edit page, breaking the dependency scope after the fact. unit-06 blocked this with a trigger; here it needs either a trigger or a check in the gate update path.
 - Open (factory 002): contract variable blocks store the variable key as free text. Renaming or removing a variable in the editor leaves blocks pointing at the old key, which the PDF renders as `[key]`.
@@ -147,6 +156,127 @@ Update this file after every meaningful implementation change.
 - Next.js will be staged alongside Eleventy during Unit 01; full Eleventy cleanup waits until Unit 16.
 - Public-site motion should reinforce the hex motif and orientation through restrained CSS-first treatments; dashboards stay motion-light and do not inherit marketing atmosphere.
 - `nextjs-application-overhaul` is the base and merge target for all unit and factory work until the owner merges it into `master`.
+
+## Open Decisions Needing The Owner
+
+Two recorded inconsistencies were assessed in the stabilization pass. Neither
+was changed: both encode product semantics, and both need a data migration
+that rewrites existing rows. Each needs an explicit decision from the owner.
+
+### 1. Duplicate project statuses
+
+`enum ProjectStatus` carries eight values with three synonym pairs:
+`ACTIVE`/`IN_PROGRESS`, `ON_HOLD`/`PAUSED`, and `COMPLETE`/`COMPLETED`.
+
+What this currently causes:
+
+- `components/admin/ProjectForm.tsx` builds its status select from
+  `PROJECT_STATUS_VALUES`, which is `Object.values(ProjectStatus)`. The
+  operator is therefore offered all eight, including both halves of each
+  synonym pair, with no indication that two choices mean the same thing.
+- `WORK_STARTED_PROJECT_STATUSES` in `lib/client-work/types.ts` has to list
+  both `ACTIVE` and `IN_PROGRESS` so the required-payment gate is not
+  bypassed. That is defensive duplication, and a future synonym added without
+  updating this list would silently open a payment-gate bypass.
+
+**Recommendation: collapse to the five values Unit 05 names.**
+`context/specs/05-applications-sites-projects.md` line 26 is explicit: "Use
+status: planned, in progress, paused, completed, or archived." So the canonical
+set is `PLANNED`, `IN_PROGRESS`, `PAUSED`, `COMPLETED`, `ARCHIVED`, and
+`ACTIVE`, `ON_HOLD`, and `COMPLETE` are the non-spec additions to retire.
+
+Doing it needs, in order: a data migration mapping `ACTIVE` to `IN_PROGRESS`,
+`ON_HOLD` to `PAUSED`, and `COMPLETE` to `COMPLETED`; then dropping the three
+retired labels (Postgres cannot remove an enum label, so this means creating a
+new type and swapping the column); then simplifying
+`WORK_STARTED_PROJECT_STATUSES` to `["IN_PROGRESS"]` and the label/tone maps.
+Audit the production `projects` table first: the local test database has no
+project rows, so the real distribution is unknown.
+
+Confirm before this runs. It rewrites existing status values.
+
+### 2. Payment gate scoping
+
+`context/specs/09-stripe-payment-gates.md` says "Attach payment gate to the
+contract it belongs to", and `context/architecture.md` says "Project payment
+gates are contract-specific". The `PaymentGate` model has
+`clientRelationshipId` and an optional `projectId`, and no `contractId`. The
+spec's own checklist already records the gap.
+
+**Recommendation: add an optional `contractId` rather than replacing the
+existing scope.** A gate genuinely belongs to a contract's payment terms, which
+is what the spec is describing, but two things argue against making it the only
+scope:
+
+- Relationship-scoped gates already exist in the data model and in the portal
+  (a retainer that predates any contract has nowhere else to hang).
+- The work-start gate in `lib/client-work/project-writes.ts` is keyed on the
+  project, so moving the scope wholesale to the contract would require
+  reaching a project through its contract, which is not currently modelled.
+
+So: add `contractId String?` with the same relationship-scoped compound foreign
+key the other relations use, surface it in the gate form as an optional
+"Attached contract", and leave the project and relationship scopes intact.
+Existing rows keep working with a null `contractId`, so the migration is
+additive and non-destructive. Whether a contract-attached gate should also
+block work on that contract's project is the part the specs do not answer.
+
+### 3. Fee schedule amounts are text, not money
+
+The `feeSchedule` block stores `amount` and `dueOn` as strings. That was chosen
+so a template can interpolate a variable (`{{depositAmount}}`) and because
+payment obligations are modelled separately by `PaymentGate`, which
+`context/code-standards.md` requires be kept distinct. The cost is that the app
+cannot total a schedule or check that it matches the contract value. If the
+owner wants typed amounts with computed totals, that is a different block
+shape and a decision to make before templates are in real use.
+
+### 4. Subscription entitlement gates nothing yet
+
+`resolveSubscriptionAccess` is implemented and tested, but nothing in the app
+consumes it as an access gate: its one caller is the portal subscriptions page,
+where it drives display. What a hosting or maintenance entitlement should
+actually unlock is undecided, so no gate was invented.
+
+### 5. Admin override cannot cut off access
+
+Unit 10 says an admin override may "extend or cut off" access.
+`SubscriptionReference.status = OVERRIDDEN` can only grant it. Cutting access
+off is reachable today through `CANCELED` with a past period end or `PAUSED`,
+so nothing is blocked, but the override is not expressible in both directions
+and is not separately logged (no actor, reason, or audit row), which Unit 10
+asks for. Needs a decision before overrides are relied on.
+
+## Acceptance Stabilization Pass (2026-10-26)
+
+What was fixed, with verification, is listed in `context/current-issues.md`
+under "Resolved In The Stabilization Pass". Notes that affect how the project
+is built or run:
+
+- The missing `remark`, `remark-html`, and `docusign-esign` modules were an
+  incomplete local install, not a repository defect. `npm ci` is the fix.
+  `npm ci` on this machine leaves three install scripts unapproved
+  (`@prisma/engines`, `esbuild`, `prisma`); both tools still work, so no
+  approval was granted.
+- Database integration tests were run against a dedicated `destinlmincy_test`
+  database on the same Docker Postgres, created for this pass. The existing
+  `destinlmincy_dev` database has drifted (it holds 15 migrations that are not
+  in this branch and is missing this branch's two, and its `contracts` table
+  has no `s3Key` column), so it was left untouched rather than reset. Run
+  integration tests with `DATABASE_URL` pointed at `destinlmincy_test`.
+- Four new migrations exist. `20261026120000_separate_signed_contract_pdf_reference`
+  is the only one that rewrites existing data: it nulls `s3Key`/`s3Bucket` on
+  rows whose key has the signed-archive shape. That affected zero rows locally
+  and matters only for a database with archived contracts. Review it before
+  running `npm run db:deploy` against production.
+- `MilestoneStatus` gained `READY_FOR_REVIEW` and `APPROVED`. Existing
+  milestones keep their status, but a milestone must now be moved to
+  `READY_FOR_REVIEW` before a client can approve it. Any milestone currently
+  relying on `approvalRequired` alone to show the portal approval form will
+  stop showing it until an admin sets that status.
+- `SendEnvelopeOptions` now requires `contractId`, written onto each envelope
+  as the `appContractId` custom field. Recovery depends on it, so envelopes
+  created before this change cannot be matched by `findEnvelopesForContract`.
 
 ## Session Notes
 

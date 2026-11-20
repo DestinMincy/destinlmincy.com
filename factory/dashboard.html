@@ -1,0 +1,284 @@
+<!doctype html>
+<!--
+  Factory dashboard. Serve this folder, then open /dashboard.html:
+    python -m http.server 8000 --directory factory     (python3 on macOS/Linux)
+  Polls board.json every 2s. Click a job to read its markdown files.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Software factory</title>
+<style>
+  :root {
+    --bg: #f7f5f0; --surface: #ffffff; --ink: #1d1b18; --muted: #5d584f; --line: #d8d3c9;
+    --blue: #1d5fc4; --gold: #ffd700; --gold-wash: #fff5c4; --gold-line: #b89400; --gold-ink: #6b5200;
+    --pass: #1d7a4b; --pass-wash: #e3f3ea; --changes: #b3401b; --changes-wash: #fbe7df;
+    --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+    --sans: "Hanken Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --slab: "Zilla Slab", Rockwell, Georgia, serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #191713; --surface: #221f1a; --ink: #f1ede5; --muted: #b3ab9d; --line: #3a362e;
+      --blue: #78a9f4; --gold-wash: #3a3316; --gold-line: #c9a400; --gold-ink: #ffe25c;
+      --pass: #6cc896; --pass-wash: #1f3328; --changes: #f2916a; --changes-wash: #3d241a;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 var(--sans); }
+  header { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; padding: 20px 24px 12px; border-bottom: 1px solid var(--line); }
+  h1 { font: 600 22px/1.2 var(--slab); margin: 0; }
+  .meta { color: var(--muted); font-size: 13px; }
+  .live { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--pass); margin-right: 6px; vertical-align: 1px; }
+  .live.off { background: var(--changes); }
+
+  .lanes { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; padding: 16px 24px 32px; }
+  @media (max-width: 1100px) { .lanes { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @media (max-width: 680px)  { .lanes { grid-template-columns: 1fr; padding: 12px 16px 24px; } header { padding: 16px; } .lane.human { order: -1; } }
+  .lane { min-width: 0; }
+  .lane h2 { font: 600 15px/1.2 var(--slab); margin: 0; display: flex; justify-content: space-between; }
+  .lane .who { color: var(--muted); font-size: 12px; margin: 2px 0 10px; font-family: var(--mono); }
+  .lane .count { color: var(--muted); font: 500 12px var(--sans); }
+  .lane.human h2 { color: var(--gold-ink); }
+  .empty { border: 1px dashed var(--line); border-radius: 6px; padding: 14px; color: var(--muted); font-size: 12px; text-align: center; }
+
+  .card { display: block; width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer;
+          background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; margin-bottom: 10px; }
+  .card:hover { border-color: var(--muted); }
+  .card:focus-visible, button:focus-visible, .tab:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+  .card.human { background: var(--gold-wash); border: 1.5px solid var(--gold-line); }
+  .card .id { font: 12px var(--mono); color: var(--muted); display: flex; justify-content: space-between; gap: 8px; }
+  .card .title { font-weight: 600; margin: 2px 0 6px; overflow-wrap: anywhere; }
+  .card .note { color: var(--muted); font-size: 12px; margin-top: 6px; overflow-wrap: anywhere; }
+  .card.human .note { color: var(--gold-ink); font-weight: 600; }
+  .tag { font: 600 11px var(--sans); padding: 1px 6px; border-radius: 3px; background: var(--gold); color: #1d1b18; }
+
+  .card .id span:last-child { white-space: nowrap; }
+  .round { display: flex; align-items: center; gap: 3px; margin-top: 4px; flex-wrap: wrap; }
+  .round .r { font: 11px var(--mono); color: var(--muted); width: 20px; }
+  .chip { font: 10.5px var(--mono); padding: 1px 4px; border-radius: 3px; border: 1px dashed var(--line); color: var(--muted); }
+  .chip.PASS { border: 1px solid transparent; background: var(--pass-wash); color: var(--pass); }
+  .chip.CHANGES { border: 1px solid transparent; background: var(--changes-wash); color: var(--changes); font-weight: 600; }
+
+  .scrim { position: fixed; inset: 0; background: rgb(0 0 0 / .35); display: none; }
+  .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(760px, 100%); background: var(--surface);
+            border-left: 1px solid var(--line); display: none; flex-direction: column; }
+  .open .scrim { display: block; } .open .drawer { display: flex; }
+  .drawer header { padding: 16px 20px 10px; justify-content: space-between; flex-wrap: nowrap; }
+  .drawer h2 { font: 600 18px/1.25 var(--slab); margin: 0; overflow-wrap: anywhere; }
+  .close { font: inherit; background: none; border: 1px solid var(--line); border-radius: 4px; padding: 4px 10px; color: var(--ink); cursor: pointer; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 4px 6px; padding: 10px 20px; border-bottom: 1px solid var(--line); }
+  .tab { font: 12px var(--mono); background: none; border: 1px solid var(--line); border-radius: 4px; padding: 3px 8px; color: var(--ink); cursor: pointer; }
+  .tab[aria-selected="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+  .tabs .sep { flex-basis: 100%; height: 0; }
+  .doc { overflow: auto; padding: 8px 20px 40px; }
+  .doc h1, .doc h2, .doc h3 { font-family: var(--slab); margin: 18px 0 6px; }
+  .doc h1 { font-size: 20px; } .doc h2 { font-size: 16px; } .doc h3 { font-size: 14px; }
+  .doc code { font: 12px var(--mono); background: var(--bg); padding: 1px 4px; border-radius: 3px; }
+  .doc pre { background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 10px; overflow: auto; }
+  .doc pre code { background: none; padding: 0; }
+  .doc table { border-collapse: collapse; margin: 8px 0; font-size: 13px; display: block; overflow-x: auto; }
+  .doc th, .doc td { border: 1px solid var(--line); padding: 4px 8px; text-align: left; vertical-align: top; }
+  .doc a { color: var(--blue); }
+  .verdict { display: inline-block; font: 700 13px var(--mono); padding: 4px 10px; border-radius: 4px; margin: 12px 0 4px; }
+  .verdict.PASS, .verdict.APPROVE { background: var(--pass-wash); color: var(--pass); }
+  .verdict.CHANGES { background: var(--changes-wash); color: var(--changes); }
+  .verdict.ESCALATE { background: var(--gold); color: #1d1b18; }
+  .blocking { font: 600 11px var(--mono); color: var(--changes); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Software factory</h1>
+  <span class="meta" id="status"><span class="live off"></span>connecting</span>
+</header>
+<main class="lanes" id="lanes"></main>
+
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="d-title">
+  <header>
+    <div><div class="meta" id="d-id"></div><h2 id="d-title"></h2></div>
+    <button class="close" id="close">Close</button>
+  </header>
+  <nav class="tabs" id="tabs" aria-label="Job files"></nav>
+  <article class="doc" id="doc"></article>
+</aside>
+
+<script>
+const LANES = [
+  { stage: "spec",        name: "Spec",        who: "spec-writer" },
+  { stage: "build",       name: "Build",       who: "builder" },
+  { stage: "review",      name: "Review",      who: "4 reviewers" },
+  { stage: "approve",     name: "Approve",     who: "approver" },
+  { stage: "needs-human", name: "Needs human", who: "/factory approve" },
+  { stage: "merged",      name: "Merged",      who: "into master" },
+];
+const REVIEWERS = [["security", "sec"], ["ux", "ux"], ["ui", "ui"], ["code", "code"]];
+const $ = id => document.getElementById(id);
+let board = { jobs: [] }, boardText = "", openJob = null, openFile = null;
+
+const esc = s => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const ago = iso => {
+  const s = Math.max(0, (Date.now() - new Date(iso)) / 1000);
+  return !iso || isNaN(s) ? "" : s < 60 ? "just now" : s < 3600 ? `${Math.floor(s / 60)}m ago` : s < 86400 ? `${Math.floor(s / 3600)}h ago` : `${Math.floor(s / 86400)}d ago`;
+};
+
+// Every round for a job: finished rounds from history, plus the current one if it is not there yet.
+function rounds(job) {
+  const list = (job.history || []).map(h => ({ round: h.round, reviews: h.reviews || {} }));
+  if (job.reviews && job.round && !list.some(h => h.round === job.round)) list.push({ round: job.round, reviews: job.reviews });
+  return list;
+}
+
+function card(job) {
+  const human = job.stage === "needs-human";
+  const rows = rounds(job).map(r => `
+    <div class="round"><span class="r">R${r.round}</span>${REVIEWERS.map(([key, label]) => {
+      const v = r.reviews[key] || "pending";
+      const mark = v === "PASS" ? " ✓" : v === "CHANGES" ? " ✗" : "";
+      return `<span class="chip ${esc(v)}" title="${key}: ${esc(v)}">${label}${mark}</span>`;
+    }).join("")}</div>`).join("");
+  return `<button class="card${human ? " human" : ""}" data-id="${esc(job.id)}">
+    <div class="id"><span>${esc(job.id)}</span>${human ? '<span class="tag">needs you</span>' : `<span>${ago(job.updated)}</span>`}</div>
+    <div class="title">${esc(job.title || job.id)}</div>
+    ${rows}
+    ${job.note ? `<div class="note">${esc(job.note)}</div>` : ""}
+  </button>`;
+}
+
+function render() {
+  const jobs = [...(board.jobs || [])].sort((a, b) => String(b.updated).localeCompare(String(a.updated)));
+  $("lanes").innerHTML = LANES.map(l => {
+    const mine = jobs.filter(j => j.stage === l.stage);
+    return `<section class="lane${l.stage === "needs-human" ? " human" : ""}" aria-label="${l.name}">
+      <h2>${l.name}<span class="count">${mine.length || ""}</span></h2>
+      <div class="who">${l.who}</div>
+      ${mine.map(card).join("") || '<div class="empty">Empty</div>'}
+    </section>`;
+  }).join("");
+  if (!jobs.length) $("lanes").firstElementChild.querySelector(".empty").textContent = "No jobs yet. Run /factory <feature>";
+}
+
+async function poll() {
+  try {
+    const res = await fetch("board.json", { cache: "no-store" });
+    if (!res.ok) throw new Error(res.status);
+    const text = await res.text();
+    const waiting = (JSON.parse(text).jobs || []).filter(j => j.stage === "needs-human").length;
+    $("status").innerHTML = `<span class="live"></span>live, ${new Date().toLocaleTimeString()}${waiting ? ` | ${waiting} waiting on you` : ""}`;
+    if (text !== boardText) {
+      boardText = text; board = JSON.parse(text); render();
+      if (openJob) showJob(openJob, openFile);
+    }
+  } catch (e) {
+    // A half-written board.json fails to parse: keep the last good render and try again.
+    $("status").innerHTML = location.protocol === "file:"
+      ? '<span class="live off"></span>Serve this folder: python -m http.server 8000 --directory factory'
+      : '<span class="live off"></span>board.json unreadable, retrying';
+  }
+}
+
+// ---- Drawer: list the job's files that exist, render the selected one ----
+function filesFor(job) {
+  const files = [["feature.md", "feature"], ["spec.md", "spec"], ["build.md", "build"]];
+  for (const r of rounds(job)) {
+    files.push(["|"]);
+    for (const [key] of REVIEWERS) files.push([`round-${r.round}/review-${key}.md`, `R${r.round} ${key}`]);
+  }
+  files.push(["|"], ["notes.md", "notes"], ["decision.md", "decision"]);
+  return files;
+}
+
+async function showJob(id, file) {
+  const job = (board.jobs || []).find(j => j.id === id);
+  if (!job) return closeJob();
+  openJob = id;
+  document.body.classList.add("open");
+  $("d-id").textContent = `${job.id} | ${job.branch || ""} | ${job.stage}`;
+  $("d-title").textContent = job.title || job.id;
+  const base = `jobs/${encodeURIComponent(job.id)}/`;
+  const found = await Promise.all(filesFor(job).map(async ([path, label]) => {
+    if (path === "|") return { sep: true };
+    try {
+      const res = await fetch(base + path, { cache: "no-store" });
+      return res.ok ? { path, label, text: await res.text() } : null;
+    } catch { return null; }
+  }));
+  const docs = found.filter(Boolean).filter((d, i, a) => !d.sep || (a[i + 1] && !a[i + 1].sep && i > 0));
+  const real = docs.filter(d => !d.sep);
+  const current = real.find(d => d.path === file) || real.filter(d => d.path !== "notes.md").pop() || real[0];
+  openFile = current?.path || null;
+  $("tabs").innerHTML = docs.map(d => d.sep ? '<span class="sep"></span>'
+    : `<button class="tab" aria-selected="${d.path === openFile}" data-file="${esc(d.path)}">${esc(d.label)}</button>`).join("");
+  $("doc").innerHTML = current ? markdown(current.text) : '<p class="meta">No files yet.</p>';
+  history.replaceState(null, "", `#${encodeURIComponent(id)}`);
+}
+
+function closeJob() {
+  openJob = openFile = null;
+  document.body.classList.remove("open");
+  history.replaceState(null, "", location.pathname);
+}
+
+// ---- Tiny markdown renderer: headings, lists, tables, code, bold, links, verdict lines ----
+function inline(s) {
+  return esc(s)
+    .replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/\[blocking\]/g, '<span class="blocking">[blocking]</span>')
+    .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+}
+
+function markdown(src) {
+  const lines = src.replace(/\r/g, "").split("\n");
+  const out = [];
+  let i = 0, para = [];
+  const flush = () => { if (para.length) out.push(`<p>${inline(para.join(" "))}</p>`); para = []; };
+  const first = lines.findIndex(l => l.trim());
+  const v = first >= 0 && lines[first].trim().match(/^(?:VERDICT:\s*)?(PASS|CHANGES|APPROVE|ESCALATE)\b(.*)$/);
+  if (v) { out.push(`<div class="verdict ${v[1]}">${esc(lines[first].trim())}</div>`); i = first + 1; }
+  while (i < lines.length) {
+    const line = lines[i];
+    if (line.startsWith("```")) {
+      flush(); const code = [];
+      while (++i < lines.length && !lines[i].startsWith("```")) code.push(lines[i]);
+      out.push(`<pre><code>${esc(code.join("\n"))}</code></pre>`); i++; continue;
+    }
+    const h = line.match(/^(#{1,4})\s+(.*)/);
+    if (h) { flush(); out.push(`<h${h[1].length}>${inline(h[2])}</h${h[1].length}>`); i++; continue; }
+    if (line.trim().startsWith("|")) {
+      flush(); const rows = [];
+      while (i < lines.length && lines[i].trim().startsWith("|")) rows.push(lines[i++]);
+      const cells = r => r.trim().replace(/^\||\|$/g, "").split("|").map(c => c.trim());
+      const body = rows.filter(r => !/^\s*\|?[\s:|-]+\|?\s*$/.test(r));
+      out.push(`<table>${body.map((r, n) => `<tr>${cells(r).map(c => n ? `<td>${inline(c)}</td>` : `<th>${inline(c)}</th>`).join("")}</tr>`).join("")}</table>`);
+      continue;
+    }
+    const li = line.match(/^\s*([-*]|\d+\.)\s+(.*)/);
+    if (li) {
+      flush(); const tag = /\d/.test(li[1]) ? "ol" : "ul"; const items = [];
+      let m;
+      while (i < lines.length && (m = lines[i].match(/^\s*([-*]|\d+\.)\s+(.*)/))) { items.push(`<li>${inline(m[2])}</li>`); i++; }
+      out.push(`<${tag}>${items.join("")}</${tag}>`); continue;
+    }
+    if (!line.trim()) flush(); else para.push(line.trim());
+    i++;
+  }
+  flush();
+  return out.join("\n");
+}
+
+// ---- Events ----
+$("lanes").addEventListener("click", e => { const c = e.target.closest(".card"); if (c) showJob(c.dataset.id); });
+$("tabs").addEventListener("click", e => { const t = e.target.closest(".tab"); if (t) showJob(openJob, t.dataset.file); });
+$("close").addEventListener("click", closeJob);
+$("scrim").addEventListener("click", closeJob);
+document.addEventListener("keydown", e => { if (e.key === "Escape" && openJob) closeJob(); });
+
+poll().then(() => { if (location.hash) showJob(decodeURIComponent(location.hash.slice(1))); });
+setInterval(poll, 2000);
+setInterval(render, 30000); // keep "updated 3m ago" fresh
+</script>
+</body>
+</html>
