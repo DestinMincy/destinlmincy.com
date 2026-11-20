@@ -30,6 +30,9 @@ function getDocuSignConfig() {
   const oauthBasePath =
     process.env.DOCUSIGN_OAUTH_BASE_PATH ?? "account-d.docusign.com";
   const impersonatedUserId = process.env.DOCUSIGN_IMPERSONATED_USER_ID;
+  // Optional escape hatch: skips the userinfo lookup when the account's REST
+  // base URI is already known (or when egress to the OAuth host is limited).
+  const restBasePathOverride = process.env.DOCUSIGN_REST_BASE_PATH;
 
   if (!integrationKey || !accountId || !privateKeyRaw || !impersonatedUserId) {
     throw new Error(
@@ -39,7 +42,57 @@ function getDocuSignConfig() {
 
   const privateKey = privateKeyRaw.replace(/\\n/g, "\n");
 
-  return { integrationKey, accountId, privateKey, oauthBasePath, impersonatedUserId };
+  return {
+    integrationKey,
+    accountId,
+    privateKey,
+    oauthBasePath,
+    impersonatedUserId,
+    restBasePathOverride,
+  };
+}
+
+/** One account entry from the OAuth `userinfo` response. */
+export interface DocuSignAccountInfo {
+  accountId?: string;
+  isDefault?: string | boolean;
+  baseUri?: string;
+}
+
+/**
+ * Picks the REST base path for the configured account.
+ *
+ * DocuSign assigns each account a base URI (`https://na3.docusign.net`,
+ * `https://eu.docusign.net`, and so on). Deriving it from the OAuth host, as
+ * this module used to, is only correct for accounts that happen to live on
+ * `www.docusign.net`, and silently targets the wrong host for every other
+ * production account. The account's own `base_uri` from `userinfo` is the
+ * authoritative value.
+ *
+ * An explicit override wins so a deployment can pin the host. Otherwise the
+ * entry whose `accountId` matches the configured account is used. A mismatch
+ * is an error rather than a fallback: guessing the host is what this function
+ * exists to stop.
+ */
+export function resolveRestBasePath(
+  accounts: DocuSignAccountInfo[] | undefined,
+  accountId: string,
+  override?: string,
+): string {
+  if (override) {
+    return `${override.replace(/\/+$/, "")}/restapi`;
+  }
+
+  const match = accounts?.find((account) => account.accountId === accountId);
+  if (!match?.baseUri) {
+    throw new Error(
+      `DocuSign account ${accountId} was not found in the userinfo response, ` +
+        "so its REST base URI is unknown. Check DOCUSIGN_ACCOUNT_ID, or set " +
+        "DOCUSIGN_REST_BASE_PATH explicitly.",
+    );
+  }
+
+  return `${match.baseUri.replace(/\/+$/, "")}/restapi`;
 }
 
 export async function getDocuSignApiClient(): Promise<{
@@ -83,11 +136,21 @@ export async function getDocuSignApiClient(): Promise<{
 
   const accessToken = response.body.access_token;
   apiClient.addDefaultHeader("Authorization", `Bearer ${accessToken}`);
-  apiClient.setBasePath(
-    config.oauthBasePath.includes("account-d")
-      ? "https://demo.docusign.net/restapi"
-      : "https://www.docusign.net/restapi",
-  );
+
+  let basePath: string;
+  if (config.restBasePathOverride) {
+    basePath = resolveRestBasePath(
+      undefined,
+      config.accountId,
+      config.restBasePathOverride,
+    );
+  } else {
+    const userInfo = (await apiClient.getUserInfo(accessToken)) as {
+      accounts?: DocuSignAccountInfo[];
+    };
+    basePath = resolveRestBasePath(userInfo?.accounts, config.accountId);
+  }
+  apiClient.setBasePath(basePath);
 
   return { client: apiClient, accountId: config.accountId };
 }
@@ -100,7 +163,16 @@ export interface SendEnvelopeOptions {
   adminEmail: string;
   adminName: string;
   webhookUrl: string;
+  /**
+   * The app's contract id, stamped onto the envelope as a custom field. It is
+   * what lets recovery find an envelope DocuSign created for a send that
+   * crashed before the id was written back (see `lib/docusign/recovery.ts`).
+   */
+  contractId: string;
 }
+
+/** Envelope custom field carrying the app's contract id. */
+export const CONTRACT_ID_CUSTOM_FIELD = "appContractId";
 
 /**
  * Builds the envelope: one client signer plus admin countersignature, with a
@@ -163,6 +235,17 @@ export function buildEnvelopeDefinition(
       signers: [clientSigner, adminSigner],
     },
     status: "sent",
+    // Written so an interrupted send can be matched back to its contract.
+    customFields: {
+      textCustomFields: [
+        {
+          name: CONTRACT_ID_CUSTOM_FIELD,
+          value: options.contractId,
+          show: "false",
+          required: "false",
+        },
+      ] as docusign.TextCustomField[],
+    },
     eventNotification: {
       url: options.webhookUrl,
       loggingEnabled: "true",
@@ -217,4 +300,63 @@ export async function downloadSignedPdf(
   const stream = await envelopesApi.getDocument(accountId, envelopeId, "combined", {});
   if (Buffer.isBuffer(stream)) return Buffer.from(stream);
   return Buffer.from(stream as unknown as ArrayBuffer);
+}
+
+/**
+ * How far back to search when looking for an envelope created by an
+ * interrupted send. `listStatusChanges` requires a `from_date`; a month is
+ * well beyond the window in which a crashed send would be recovered.
+ */
+const ENVELOPE_SEARCH_WINDOW_DAYS = 30;
+
+/**
+ * Finds the envelopes DocuSign holds for one of the app's contracts, matched
+ * on the `appContractId` custom field that `buildEnvelopeDefinition` stamps.
+ *
+ * This is what makes a crashed send recoverable without risking a duplicate:
+ * the app can ask DocuSign whether an envelope was actually created before it
+ * releases a send claim. Errors propagate rather than resolving to an empty
+ * list, because callers treat "empty" as proof no envelope exists.
+ */
+export async function findEnvelopesForContract(
+  contractId: string,
+  windowDays = ENVELOPE_SEARCH_WINDOW_DAYS,
+): Promise<{ envelopeId: string; status: string }[]> {
+  const { client, accountId } = await getDocuSignApiClient();
+  const envelopesApi = new (loadDocuSign().EnvelopesApi)(client);
+
+  const fromDate = new Date(
+    Date.now() - windowDays * 24 * 60 * 60 * 1000,
+  ).toISOString();
+
+  const result = await envelopesApi.listStatusChanges(accountId, {
+    fromDate,
+    // DocuSign's filter syntax for a text custom field.
+    customField: `${CONTRACT_ID_CUSTOM_FIELD}=${contractId}`,
+  });
+
+  const envelopes = result?.envelopes ?? [];
+  return envelopes
+    .filter((envelope) => Boolean(envelope.envelopeId))
+    .map((envelope) => ({
+      envelopeId: envelope.envelopeId as string,
+      status: envelope.status ?? "sent",
+    }));
+}
+
+/**
+ * Reads one envelope's current status, for reconciling a contract whose
+ * Connect notification never arrived.
+ */
+export async function getEnvelopeStatus(
+  envelopeId: string,
+): Promise<{ envelopeId: string; status: string }> {
+  const { client, accountId } = await getDocuSignApiClient();
+  const envelopesApi = new (loadDocuSign().EnvelopesApi)(client);
+
+  const envelope = await envelopesApi.getEnvelope(accountId, envelopeId, {});
+  return {
+    envelopeId: envelope.envelopeId ?? envelopeId,
+    status: envelope.status ?? "sent",
+  };
 }

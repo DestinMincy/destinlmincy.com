@@ -23,7 +23,16 @@ import {
   downloadFromPrivateS3,
   uploadToPrivateS3,
 } from "@/lib/storage/s3";
-import { sendEnvelopeForSigning } from "@/lib/docusign/client";
+import {
+  findEnvelopesForContract,
+  getEnvelopeStatus,
+  sendEnvelopeForSigning,
+} from "@/lib/docusign/client";
+import {
+  recoverInterruptedSend,
+  reconcileContractStatus,
+} from "@/lib/docusign/recovery";
+import { downloadSignedPdf } from "@/lib/docusign/client";
 import { sendContractToDocuSign } from "@/lib/docusign/workflow";
 
 const NOT_AUTHORIZED = "You are not authorized to do that.";
@@ -583,4 +592,168 @@ export async function sendContractToDocuSignAction(
 
   revalidatePath(contractsPath(clientRelationshipId));
   return { status: "success" };
+}
+
+
+// ── DocuSign recovery and reconciliation (Unit 08) ───────────────────────────
+
+/** State for the two recovery buttons on the admin contracts table. */
+export interface DocuSignRecoveryState {
+  status: "idle" | "success" | "error";
+  message?: string;
+}
+
+/** Dependencies both recovery actions hand to `lib/docusign/recovery.ts`. */
+function recoveryDependencies() {
+  return {
+    findEnvelopesForContract,
+    getEnvelopeStatus,
+    completion: {
+      downloadSignedPdf,
+      uploadToPrivateS3,
+    },
+  };
+}
+
+/**
+ * Reconciles a contract stuck on a pending DocuSign send claim.
+ *
+ * This never simply clears the claim: DocuSign is asked first, and the claim
+ * is released only when the provider confirms no envelope was created. See
+ * `lib/docusign/recovery.ts`.
+ */
+export async function recoverContractSendAction(
+  clientRelationshipId: string,
+  contractId: string,
+  _prevState: DocuSignRecoveryState,
+  _formData: FormData,
+): Promise<DocuSignRecoveryState> {
+  const admin = await getAdminUser();
+  if (!admin) return { status: "error", message: NOT_AUTHORIZED };
+
+  let result: Awaited<ReturnType<typeof recoverInterruptedSend>>;
+  try {
+    result = await recoverInterruptedSend(
+      clientRelationshipId,
+      contractId,
+      recoveryDependencies(),
+    );
+  } catch (error: unknown) {
+    // Message only: docusign-esign errors can carry the Authorization header.
+    console.error(
+      "Failed to recover a DocuSign send",
+      error instanceof Error ? error.message : String(error),
+    );
+    return {
+      status: "error",
+      message:
+        "Could not reach DocuSign, so the claim was left in place. Try again.",
+    };
+  }
+
+  revalidatePath(contractsPath(clientRelationshipId));
+
+  switch (result.status) {
+    case "contract-missing":
+      return { status: "error", message: "Contract not found." };
+    case "not-pending":
+      return {
+        status: "success",
+        message: "This contract is not waiting on a send. Nothing to recover.",
+      };
+    case "claim-active":
+      return {
+        status: "error",
+        message:
+          "A send started recently and may still be running. Wait a few minutes, then try again.",
+      };
+    case "envelope-adopted":
+      return {
+        status: "success",
+        message: `DocuSign had created envelope ${result.envelopeId} (${result.docusignStatus}). The contract now points at it.`,
+      };
+    case "claim-released":
+      return {
+        status: "success",
+        message:
+          "DocuSign has no envelope for this contract, so the send was cleared. You can send it again.",
+      };
+    case "ambiguous":
+      return {
+        status: "error",
+        message: `DocuSign reports ${result.envelopeIds.length} envelopes for this contract (${result.envelopeIds.join(", ")}). Void the extras in DocuSign, then try again.`,
+      };
+  }
+}
+
+/**
+ * Pulls a contract's envelope status from DocuSign, for when Connect delivery
+ * failed. A completed envelope still goes through signed-PDF archival, so a
+ * contract never reads COMPLETE without its signed PDF stored.
+ */
+export async function reconcileContractStatusAction(
+  clientRelationshipId: string,
+  contractId: string,
+  _prevState: DocuSignRecoveryState,
+  _formData: FormData,
+): Promise<DocuSignRecoveryState> {
+  const admin = await getAdminUser();
+  if (!admin) return { status: "error", message: NOT_AUTHORIZED };
+
+  let result: Awaited<ReturnType<typeof reconcileContractStatus>>;
+  try {
+    result = await reconcileContractStatus(
+      clientRelationshipId,
+      contractId,
+      recoveryDependencies(),
+    );
+  } catch (error: unknown) {
+    console.error(
+      "Failed to reconcile a contract against DocuSign",
+      error instanceof Error ? error.message : String(error),
+    );
+    return {
+      status: "error",
+      message: "Could not reach DocuSign. Nothing was changed.",
+    };
+  }
+
+  revalidatePath(contractsPath(clientRelationshipId));
+
+  switch (result.status) {
+    case "contract-missing":
+      return { status: "error", message: "Contract not found." };
+    case "not-sent":
+      return {
+        status: "error",
+        message: "This contract has not been sent to DocuSign yet.",
+      };
+    case "send-pending":
+      return {
+        status: "error",
+        message: "A send is unresolved. Recover the send first.",
+      };
+    case "already-final":
+      return {
+        status: "success",
+        message: `Already ${result.contractStatus.toLowerCase()}. Nothing changed.`,
+      };
+    case "updated":
+      return {
+        status: "success",
+        message: `DocuSign reports "${result.docusignStatus}". Contract set to ${result.contractStatus.toLowerCase()}.`,
+      };
+    case "unmapped":
+      return {
+        status: "success",
+        message: `DocuSign reports "${result.docusignStatus}", which does not change the contract status.`,
+      };
+    case "completed":
+      return {
+        status: "success",
+        message: "Signed PDF archived and the contract is complete.",
+      };
+    case "archive-incomplete":
+      return { status: "error", message: result.reason };
+  }
 }

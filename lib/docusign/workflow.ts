@@ -62,7 +62,9 @@ export async function sendContractToDocuSign(
   const claimId = `${PENDING_ENVELOPE_PREFIX}${randomUUID()}`;
   const claimed = await prisma.contract.updateMany({
     where: { id: contract.id, clientRelationshipId, docusignEnvelopeId: null },
-    data: { docusignEnvelopeId: claimId },
+    // The timestamp is what makes an abandoned claim distinguishable from a
+    // send still in flight, which is what recovery needs.
+    data: { docusignEnvelopeId: claimId, docusignSendClaimedAt: new Date() },
   });
   if (claimed.count === 0) return { status: "already-sent" };
 
@@ -80,6 +82,7 @@ export async function sendContractToDocuSign(
       adminEmail: dependencies.admin.email,
       adminName: dependencies.admin.name,
       webhookUrl: dependencies.webhookUrl,
+      contractId: contract.id,
     });
     if (!envelope.envelopeId) {
       throw new Error("DocuSign did not return an envelope ID.");
@@ -92,6 +95,7 @@ export async function sendContractToDocuSign(
         docusignEnvelopeId: envelope.envelopeId,
         docusignStatus: envelope.status,
         status: "SENT_FOR_SIGNING",
+        docusignSendClaimedAt: null,
       },
     });
     if (finalized.count === 0) {
@@ -107,8 +111,9 @@ export async function sendContractToDocuSign(
           ? {
               docusignEnvelopeId: providerEnvelopeId,
               status: "SENT_FOR_SIGNING",
+              docusignSendClaimedAt: null,
             }
-          : { docusignEnvelopeId: null },
+          : { docusignEnvelopeId: null, docusignSendClaimedAt: null },
       })
       .catch((releaseError: unknown) => {
         console.error("Failed to release the DocuSign send claim", releaseError);
