@@ -45,10 +45,14 @@ enum SubscriptionReferenceStatus {
   OVERRIDDEN
 }
 
+/// Unit 11's status list. READY_FOR_REVIEW is the only state a client
+/// approval or change request may act on; APPROVED is the result of one.
 enum MilestoneStatus {
   PLANNED
   IN_PROGRESS
   BLOCKED
+  READY_FOR_REVIEW
+  APPROVED
   COMPLETE
 }
 
@@ -367,11 +371,20 @@ model Contract {
   signerEmail               String?
   docusignEnvelopeId        String?
   docusignStatus            String?
+  /// Private S3 reference to the generated (unsigned) contract PDF.
   s3Key                     String?
   s3Bucket                  String?
+  /// Private S3 reference to the archived signed PDF. Kept separate from
+  /// s3Key so archival no longer overwrites the generated PDF's reference.
+  signedS3Key               String?
+  signedS3Bucket            String?
   /// Set while one webhook delivery archives the signed PDF, so a concurrent
   /// completion notification for the same envelope does not upload it again.
   signedPdfArchiveClaimedAt DateTime?
+  /// Set while a send holds the 'pending:<uuid>' claim in docusignEnvelopeId.
+  /// Makes an abandoned claim distinguishable from a live send so an admin
+  /// can reconcile the contract against DocuSign.
+  docusignSendClaimedAt     DateTime?
   createdAt                 DateTime       @default(now())
   updatedAt                 DateTime       @updatedAt
 
