@@ -54,6 +54,88 @@ const styles = StyleSheet.create({
     fontFamily: "Helvetica-Bold",
     color: "#1d4ed8",
   },
+  blockCaption: {
+    fontFamily: "Helvetica-Bold",
+    fontSize: 11,
+    marginTop: 16,
+    marginBottom: 6,
+  },
+  table: {
+    marginBottom: 12,
+    borderTopWidth: 1,
+    borderLeftWidth: 1,
+    borderColor: "#d1d5db",
+  },
+  tableRow: {
+    flexDirection: "row",
+  },
+  tableCell: {
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 0,
+    borderRightWidth: 1,
+    borderBottomWidth: 1,
+    borderColor: "#d1d5db",
+    paddingVertical: 5,
+    paddingHorizontal: 7,
+    fontSize: 10,
+  },
+  tableHeadCell: {
+    fontFamily: "Helvetica-Bold",
+    backgroundColor: "#f3f4f6",
+  },
+  scheduleRow: {
+    flexDirection: "row",
+    borderBottomWidth: 1,
+    borderBottomColor: "#e5e7eb",
+    paddingVertical: 6,
+  },
+  scheduleLabel: {
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 0,
+    fontSize: 10,
+    paddingRight: 8,
+  },
+  scheduleDue: {
+    width: 150,
+    fontSize: 10,
+    color: "#4b5563",
+  },
+  scheduleAmount: {
+    width: 90,
+    fontSize: 10,
+    fontFamily: "Helvetica-Bold",
+    textAlign: "right",
+  },
+  milestoneItem: {
+    flexDirection: "row",
+    marginBottom: 8,
+  },
+  milestoneMarker: {
+    width: 18,
+    fontSize: 10,
+    fontFamily: "Helvetica-Bold",
+    color: "#2675e9",
+  },
+  milestoneBody: {
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 0,
+  },
+  milestoneTitle: {
+    fontSize: 10,
+    fontFamily: "Helvetica-Bold",
+  },
+  milestoneDetail: {
+    fontSize: 10,
+    color: "#4b5563",
+  },
+  milestoneDate: {
+    fontSize: 9,
+    color: "#6b7280",
+    marginTop: 1,
+  },
   signatureBlock: {
     marginTop: 30,
     paddingTop: 16,
@@ -134,6 +216,95 @@ function renderBlock(
         <Text key={block.id ?? index} style={styles.variable}>
           {value}
         </Text>
+      );
+    }
+    case "table": {
+      if (block.data?.kind !== "table") return null;
+      const { columns, rows } = block.data;
+      return (
+        <View key={block.id ?? index} wrap={false}>
+          {block.content ? (
+            <Text style={styles.blockCaption}>
+              {resolveVariables(block.content)}
+            </Text>
+          ) : null}
+          <View style={styles.table}>
+            <View style={styles.tableRow}>
+              {columns.map((column, columnIndex) => (
+                <Text
+                  key={columnIndex}
+                  style={[styles.tableCell, styles.tableHeadCell]}
+                >
+                  {resolveVariables(column)}
+                </Text>
+              ))}
+            </View>
+            {rows.map((row, rowIndex) => (
+              <View key={rowIndex} style={styles.tableRow}>
+                {row.map((cell, cellIndex) => (
+                  <Text key={cellIndex} style={styles.tableCell}>
+                    {resolveVariables(cell)}
+                  </Text>
+                ))}
+              </View>
+            ))}
+          </View>
+        </View>
+      );
+    }
+    case "feeSchedule": {
+      if (block.data?.kind !== "feeSchedule") return null;
+      return (
+        <View key={block.id ?? index}>
+          <Text style={styles.blockCaption}>
+            {resolveVariables(block.content) || "Fee schedule"}
+          </Text>
+          {block.data.items.map((item, itemIndex) => (
+            <View key={itemIndex} style={styles.scheduleRow} wrap={false}>
+              <Text style={styles.scheduleLabel}>
+                {resolveVariables(item.label)}
+              </Text>
+              <Text style={styles.scheduleDue}>
+                {resolveVariables(item.dueOn)}
+              </Text>
+              <Text style={styles.scheduleAmount}>
+                {resolveVariables(item.amount)}
+              </Text>
+            </View>
+          ))}
+        </View>
+      );
+    }
+    case "milestoneList": {
+      if (block.data?.kind !== "milestoneList") return null;
+      return (
+        <View key={block.id ?? index}>
+          <Text style={styles.blockCaption}>
+            {resolveVariables(block.content) || "Milestones"}
+          </Text>
+          {block.data.items.map((item, itemIndex) => (
+            <View key={itemIndex} style={styles.milestoneItem} wrap={false}>
+              <Text style={styles.milestoneMarker}>
+                {`${itemIndex + 1}.`}
+              </Text>
+              <View style={styles.milestoneBody}>
+                <Text style={styles.milestoneTitle}>
+                  {resolveVariables(item.title)}
+                </Text>
+                {item.detail ? (
+                  <Text style={styles.milestoneDetail}>
+                    {resolveVariables(item.detail)}
+                  </Text>
+                ) : null}
+                {item.targetDate ? (
+                  <Text style={styles.milestoneDate}>
+                    Target: {resolveVariables(item.targetDate)}
+                  </Text>
+                ) : null}
+              </View>
+            </View>
+          ))}
+        </View>
       );
     }
     case "signature":

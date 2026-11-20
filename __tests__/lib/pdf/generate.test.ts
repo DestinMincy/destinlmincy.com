@@ -285,3 +285,166 @@ test("generateContractPdf ignores unknown block types instead of throwing", asyn
   assert.ok(text.includes("Kept"));
   assert.ok(!text.includes("should not render"));
 });
+
+
+// ── Structured block rendering (Unit 06) ─────────────────────────────────────
+
+test("a table block renders a header row plus every body cell", async () => {
+  await generateContractPdf(
+    options({
+      snapshot: snapshot([
+        {
+          id: "t1",
+          type: "table" as const,
+          content: "Scope",
+          order: 0,
+          data: {
+            kind: "table" as const,
+            columns: ["Item", "Detail"],
+            rows: [
+              ["Design", "3 pages"],
+              ["Build", "Next.js"],
+            ],
+          },
+        },
+      ]),
+    }),
+  );
+
+  const text = textContent(documentTree());
+  for (const expected of [
+    "Scope",
+    "Item",
+    "Detail",
+    "Design",
+    "3 pages",
+    "Build",
+    "Next.js",
+  ]) {
+    assert.ok(text.includes(expected), `expected "${expected}" in the PDF`);
+  }
+});
+
+test("table cells resolve template variables", async () => {
+  await generateContractPdf(
+    options({
+      fieldValues: { buildScope: "Two applications" },
+      snapshot: snapshot([
+        {
+          id: "t1",
+          type: "table" as const,
+          content: "",
+          order: 0,
+          data: {
+            kind: "table" as const,
+            columns: ["Item"],
+            rows: [["{{buildScope}}"]],
+          },
+        },
+      ]),
+    }),
+  );
+
+  const text = textContent(documentTree());
+  assert.ok(text.includes("Two applications"));
+  assert.ok(!text.includes("{{buildScope}}"));
+});
+
+test("a fee schedule block renders each row's label, due condition and amount", async () => {
+  await generateContractPdf(
+    options({
+      fieldValues: { depositAmount: "$2,500" },
+      snapshot: snapshot([
+        {
+          id: "f1",
+          type: "feeSchedule" as const,
+          content: "Payment schedule",
+          order: 0,
+          data: {
+            kind: "feeSchedule" as const,
+            items: [
+              {
+                label: "Deposit",
+                amount: "{{depositAmount}}",
+                dueOn: "On signing",
+              },
+              { label: "Balance", amount: "$4,000", dueOn: "On delivery" },
+            ],
+          },
+        },
+      ]),
+    }),
+  );
+
+  const text = textContent(documentTree());
+  for (const expected of [
+    "Payment schedule",
+    "Deposit",
+    "On signing",
+    "$2,500",
+    "Balance",
+    "On delivery",
+    "$4,000",
+  ]) {
+    assert.ok(text.includes(expected), `expected "${expected}" in the PDF`);
+  }
+});
+
+test("a milestone list block renders numbered entries with detail and target", async () => {
+  await generateContractPdf(
+    options({
+      snapshot: snapshot([
+        {
+          id: "m1",
+          type: "milestoneList" as const,
+          content: "Milestones",
+          order: 0,
+          data: {
+            kind: "milestoneList" as const,
+            items: [
+              {
+                title: "Discovery",
+                detail: "Requirements signed off",
+                targetDate: "Week 2",
+              },
+              { title: "Launch", detail: "", targetDate: "" },
+            ],
+          },
+        },
+      ]),
+    }),
+  );
+
+  const text = textContent(documentTree());
+  for (const expected of [
+    "Milestones",
+    "1.",
+    "Discovery",
+    "Requirements signed off",
+    "2.",
+    "Launch",
+  ]) {
+    assert.ok(text.includes(expected), `expected "${expected}" in the PDF`);
+  }
+  assert.ok(text.some((part) => part === "Week 2"));
+});
+
+test("a structured block carrying a mismatched payload renders nothing", async () => {
+  await generateContractPdf(
+    options({
+      snapshot: snapshot([
+        {
+          id: "t1",
+          type: "table" as const,
+          content: "Should not appear",
+          order: 0,
+          // A payload of the wrong kind must not be reinterpreted.
+          data: { kind: "feeSchedule" as const, items: [] },
+        },
+      ]),
+    }),
+  );
+
+  const text = textContent(documentTree());
+  assert.ok(!text.includes("Should not appear"));
+});

@@ -1,7 +1,11 @@
 import {
+  BLOCK_LIMITS,
   BLOCK_TYPE_VALUES,
   type BlockType,
+  isStructuredBlockType,
+  type StructuredBlockType,
   type TemplateBlock,
+  type TemplateBlockData,
   type TemplateSnapshot,
   type TemplateVariable,
 } from "@/lib/contracts/types";
@@ -16,6 +20,220 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isBlockType(value: unknown): value is BlockType {
   return BLOCK_TYPE_VALUES.includes(value as BlockType);
+}
+
+type DataParseResult =
+  | { ok: true; data: TemplateBlockData }
+  | { ok: false; error: string };
+
+/** Rejects non-strings and over-long cells so one block cannot bloat the row. */
+function parseCell(
+  value: unknown,
+  describe: string,
+): { ok: true; value: string } | { ok: false; error: string } {
+  if (typeof value !== "string") {
+    return { ok: false, error: `${describe} must be text.` };
+  }
+  if (value.length > BLOCK_LIMITS.cellLength) {
+    return {
+      ok: false,
+      error: `${describe} must be ${BLOCK_LIMITS.cellLength} characters or fewer.`,
+    };
+  }
+  return { ok: true, value };
+}
+
+function parseTableData(raw: unknown, position: number): DataParseResult {
+  if (!isRecord(raw)) {
+    return {
+      ok: false,
+      error: `Block ${position} is missing its table content.`,
+    };
+  }
+  if (!Array.isArray(raw.columns) || raw.columns.length === 0) {
+    return {
+      ok: false,
+      error: `Block ${position} needs at least one table column.`,
+    };
+  }
+  if (raw.columns.length > BLOCK_LIMITS.tableColumns) {
+    return {
+      ok: false,
+      error: `Block ${position} may have at most ${BLOCK_LIMITS.tableColumns} table columns.`,
+    };
+  }
+  if (!Array.isArray(raw.rows)) {
+    return {
+      ok: false,
+      error: `Block ${position} table rows could not be read.`,
+    };
+  }
+  if (raw.rows.length > BLOCK_LIMITS.tableRows) {
+    return {
+      ok: false,
+      error: `Block ${position} may have at most ${BLOCK_LIMITS.tableRows} table rows.`,
+    };
+  }
+
+  const columns: string[] = [];
+  for (const [i, column] of raw.columns.entries()) {
+    const parsed = parseCell(column, `Block ${position} column ${i + 1}`);
+    if (!parsed.ok) return parsed;
+    columns.push(parsed.value);
+  }
+
+  const rows: string[][] = [];
+  for (const [rowIndex, rawRow] of raw.rows.entries()) {
+    if (!Array.isArray(rawRow)) {
+      return {
+        ok: false,
+        error: `Block ${position} row ${rowIndex + 1} could not be read.`,
+      };
+    }
+    // A ragged row would silently drop or shift cells when rendered, so the
+    // row shape must match the header exactly.
+    if (rawRow.length !== columns.length) {
+      return {
+        ok: false,
+        error: `Block ${position} row ${rowIndex + 1} must have ${columns.length} cells.`,
+      };
+    }
+    const row: string[] = [];
+    for (const [cellIndex, cell] of rawRow.entries()) {
+      const parsed = parseCell(
+        cell,
+        `Block ${position} row ${rowIndex + 1} cell ${cellIndex + 1}`,
+      );
+      if (!parsed.ok) return parsed;
+      row.push(parsed.value);
+    }
+    rows.push(row);
+  }
+
+  return { ok: true, data: { kind: "table", columns, rows } };
+}
+
+function parseFeeScheduleData(raw: unknown, position: number): DataParseResult {
+  if (!isRecord(raw) || !Array.isArray(raw.items)) {
+    return {
+      ok: false,
+      error: `Block ${position} is missing its fee schedule rows.`,
+    };
+  }
+  if (raw.items.length > BLOCK_LIMITS.feeScheduleItems) {
+    return {
+      ok: false,
+      error: `Block ${position} may have at most ${BLOCK_LIMITS.feeScheduleItems} fee schedule rows.`,
+    };
+  }
+
+  const items: { label: string; amount: string; dueOn: string }[] = [];
+  for (const [i, rawItem] of raw.items.entries()) {
+    if (!isRecord(rawItem)) {
+      return {
+        ok: false,
+        error: `Block ${position} fee schedule row ${i + 1} could not be read.`,
+      };
+    }
+    const label = parseCell(
+      rawItem.label,
+      `Block ${position} fee row ${i + 1} label`,
+    );
+    if (!label.ok) return label;
+    const amount = parseCell(
+      rawItem.amount,
+      `Block ${position} fee row ${i + 1} amount`,
+    );
+    if (!amount.ok) return amount;
+    const dueOn = parseCell(
+      rawItem.dueOn,
+      `Block ${position} fee row ${i + 1} due date`,
+    );
+    if (!dueOn.ok) return dueOn;
+    items.push({
+      label: label.value,
+      amount: amount.value,
+      dueOn: dueOn.value,
+    });
+  }
+
+  return { ok: true, data: { kind: "feeSchedule", items } };
+}
+
+function parseMilestoneListData(
+  raw: unknown,
+  position: number,
+): DataParseResult {
+  if (!isRecord(raw) || !Array.isArray(raw.items)) {
+    return {
+      ok: false,
+      error: `Block ${position} is missing its milestone entries.`,
+    };
+  }
+  if (raw.items.length > BLOCK_LIMITS.milestoneListItems) {
+    return {
+      ok: false,
+      error: `Block ${position} may have at most ${BLOCK_LIMITS.milestoneListItems} milestone entries.`,
+    };
+  }
+
+  const items: { title: string; detail: string; targetDate: string }[] = [];
+  for (const [i, rawItem] of raw.items.entries()) {
+    if (!isRecord(rawItem)) {
+      return {
+        ok: false,
+        error: `Block ${position} milestone ${i + 1} could not be read.`,
+      };
+    }
+    const title = parseCell(
+      rawItem.title,
+      `Block ${position} milestone ${i + 1} title`,
+    );
+    if (!title.ok) return title;
+    const detail = parseCell(
+      rawItem.detail,
+      `Block ${position} milestone ${i + 1} detail`,
+    );
+    if (!detail.ok) return detail;
+    const targetDate = parseCell(
+      rawItem.targetDate,
+      `Block ${position} milestone ${i + 1} target date`,
+    );
+    if (!targetDate.ok) return targetDate;
+    items.push({
+      title: title.value,
+      detail: detail.value,
+      targetDate: targetDate.value,
+    });
+  }
+
+  return { ok: true, data: { kind: "milestoneList", items } };
+}
+
+/**
+ * Parses the payload of a structured block. The payload's `kind` must match
+ * the block's own type so a stored table can never be reinterpreted as a fee
+ * schedule after an editor change.
+ */
+function parseBlockData(
+  type: StructuredBlockType,
+  raw: unknown,
+  position: number,
+): DataParseResult {
+  if (isRecord(raw) && raw.kind !== undefined && raw.kind !== type) {
+    return {
+      ok: false,
+      error: `Block ${position} content does not match its ${type} type.`,
+    };
+  }
+  switch (type) {
+    case "table":
+      return parseTableData(raw, position);
+    case "feeSchedule":
+      return parseFeeScheduleData(raw, position);
+    case "milestoneList":
+      return parseMilestoneListData(raw, position);
+  }
 }
 
 /**
@@ -49,7 +267,24 @@ export function parseTemplateSnapshot(value: unknown): SnapshotParseResult {
     if (typeof raw.content !== "string") {
       return { ok: false, error: `Block ${position} content must be text.` };
     }
-    blocks.push({ id: raw.id, type: raw.type, content: raw.content, order: index });
+
+    const block: TemplateBlock = {
+      id: raw.id,
+      type: raw.type,
+      content: raw.content,
+      order: index,
+    };
+
+    if (isStructuredBlockType(raw.type)) {
+      const parsed = parseBlockData(raw.type, raw.data, position);
+      if (!parsed.ok) return parsed;
+      block.data = parsed.data;
+    }
+    // Text blocks keep no payload: `data` is dropped rather than carried
+    // through, so changing a block's type cannot leave a stale structured
+    // payload behind.
+
+    blocks.push(block);
   }
 
   const variables: TemplateVariable[] = [];

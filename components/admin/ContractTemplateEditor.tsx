@@ -6,13 +6,18 @@ import type {
   BlockType,
   SaveDraftState,
   TemplateBlock,
+  TemplateBlockData,
   TemplateSnapshot,
   TemplateVariable,
 } from "@/lib/contracts/types";
 import {
   BLOCK_TYPE_LABELS,
   BLOCK_TYPE_VALUES,
+  emptyBlockData,
+  isStructuredBlockType,
 } from "@/lib/contracts/types";
+
+import { StructuredBlockFields } from "./StructuredBlockFields";
 
 type SaveDraftAction = (
   prevState: SaveDraftState,
@@ -61,6 +66,11 @@ export function ContractTemplateEditor({
         type: addBlockType,
         content: "",
         order: prev.length,
+        // Structured blocks need a starting payload: validation rejects a
+        // table with no columns, so an empty one could never be saved.
+        ...(isStructuredBlockType(addBlockType)
+          ? { data: emptyBlockData(addBlockType) }
+          : {}),
       },
     ]);
   }, [addBlockType]);
@@ -73,6 +83,15 @@ export function ContractTemplateEditor({
     (blockId: string, content: string) => {
       setBlocks((prev) =>
         prev.map((b) => (b.id === blockId ? { ...b, content } : b)),
+      );
+    },
+    [],
+  );
+
+  const updateBlockData = useCallback(
+    (blockId: string, data: TemplateBlockData) => {
+      setBlocks((prev) =>
+        prev.map((b) => (b.id === blockId ? { ...b, data } : b)),
       );
     },
     [],
@@ -261,17 +280,43 @@ export function ContractTemplateEditor({
                     </button>
                   </div>
                 </div>
-                <textarea
-                  aria-label={`${BLOCK_TYPE_LABELS[block.type]} content`}
-                  rows={block.type === "heading" ? 1 : 4}
-                  value={block.content}
-                  onChange={(e) => updateBlockContent(block.id, e.target.value)}
-                  placeholder={
-                    block.type === "variable"
-                      ? "Variable key (e.g. {{clientName}})"
-                      : `${BLOCK_TYPE_LABELS[block.type]} content`
-                  }
-                />
+                {isStructuredBlockType(block.type) && block.data ? (
+                  <>
+                    <div className="field">
+                      <label htmlFor={`block-caption-${block.id}`}>
+                        Caption
+                      </label>
+                      <input
+                        id={`block-caption-${block.id}`}
+                        type="text"
+                        value={block.content}
+                        onChange={(e) =>
+                          updateBlockContent(block.id, e.target.value)
+                        }
+                        placeholder={`${BLOCK_TYPE_LABELS[block.type]} heading shown above the rows`}
+                      />
+                    </div>
+                    <StructuredBlockFields
+                      blockId={block.id}
+                      data={block.data}
+                      onChange={(data) => updateBlockData(block.id, data)}
+                    />
+                  </>
+                ) : (
+                  <textarea
+                    aria-label={`${BLOCK_TYPE_LABELS[block.type]} content`}
+                    rows={block.type === "heading" ? 1 : 4}
+                    value={block.content}
+                    onChange={(e) =>
+                      updateBlockContent(block.id, e.target.value)
+                    }
+                    placeholder={
+                      block.type === "variable"
+                        ? "Variable key (e.g. {{clientName}})"
+                        : `${BLOCK_TYPE_LABELS[block.type]} content`
+                    }
+                  />
+                )}
               </li>
             ))}
           </ol>
