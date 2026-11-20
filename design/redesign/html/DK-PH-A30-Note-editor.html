@@ -1,0 +1,159 @@
+<!doctype html><html><head>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&family=Atkinson+Hyperlegible+Next:wght@400;500;600;700&display=swap" rel="stylesheet"><meta charset="utf-8"><style>
+:root{
+--paper:#FBF8F2;--paper-2:#F3EEE4;--paper-3:#E9E2D5;--panel:#FFFFFF;
+--ink:#17140F;--ink-2:#3A342C;--muted:#6B6358;
+--rule:#DDD5C7;--rule-strong:#C0C0C0;
+--blue:#1D5FCC;--blue-strong:#1A55B8;--blue-brand:#2675E9;--blue-soft:#E4ECFA;--blue-soft-ink:#1A4FA8;
+--gold:#FFD700;--gold-soft:#FFF4B8;--gold-ink:#17140F;
+--silver:#C0C0C0;
+--green:#2F7A4B;--green-soft:#E2F0E6;--green-ink:#24603A;
+--red:#B3261E;--red-soft:#F8E1DF;--red-ink:#8F1F18;
+--d-ground:#16130F;--d-panel:#201B16;--d-raised:#2A241D;--d-rule:#3B342B;--d-ink:#F4EEE4;--d-ink-2:#D6CCBD;--d-muted:#A99E8D;--d-blue:#6FA6FF;
+--display:"Archivo",system-ui,sans-serif;--body:"Atkinson Hyperlegible Next",system-ui,sans-serif;
+--ease-out:cubic-bezier(0.23,1,0.32,1);
+}
+a{color:#1D5FCC}a:hover{color:#1A55B8}
+.sheet *{box-sizing:border-box}
+.sheet{font-family:var(--body);color:var(--ink);background:var(--paper);font-size:16px;line-height:1.55}
+.sheet p,.sheet h1,.sheet h2,.sheet h3,.sheet h4,.sheet ul,.sheet ol,.sheet dl,.sheet dd,.sheet figure{margin:0;padding:0}
+.sheet ul,.sheet ol{list-style:none}
+.disp{font-family:var(--display);font-weight:700;font-stretch:112%;letter-spacing:-0.02em;color:var(--ink)}
+.h-sec{font-family:var(--display);font-weight:700;font-stretch:112%;font-size:48px;line-height:1.04;letter-spacing:-0.02em}
+.lede{font-size:18px;color:var(--ink-2);max-width:820px}
+.lbl{font-size:13px;line-height:1.4;color:var(--muted)}
+.sub{font-weight:600;font-size:15px;color:var(--ink)}
+.tab{font-variant-numeric:tabular-nums}
+.ink-top{border-top:2px solid var(--ink)}
+.hair{border-top:1px solid var(--rule)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:44px;padding:0 20px;border-radius:6px;font-family:var(--body);font-weight:600;font-size:15px;line-height:1;border:1px solid transparent;text-decoration:none;white-space:nowrap;cursor:pointer}
+.btn-sm{height:36px;padding:0 14px;font-size:14px}
+.btn-p{background:var(--blue);color:#FFFFFF}
+.btn-s{background:var(--panel);color:var(--ink);border-color:var(--rule-strong)}
+.btn-q{background:transparent;color:var(--blue);padding:0 10px}
+.btn-d{background:var(--red);color:#FFFFFF}
+.btn-g{background:var(--gold);color:var(--ink)}
+.pill{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px;border-radius:999px;font-family:var(--body);font-weight:600;font-size:12.5px;line-height:1;white-space:nowrap}
+.p-n{background:var(--paper-3);color:var(--ink-2)}
+.p-b{background:var(--blue-soft);color:var(--blue-soft-ink)}
+.p-g{background:var(--gold);color:var(--ink)}
+.p-ok{background:var(--green-soft);color:var(--green-ink)}
+.p-x{background:var(--red-soft);color:var(--red-ink)}
+.p-o{background:transparent;border:1px solid var(--rule-strong);color:var(--ink-2)}
+.frame{background:var(--paper);border:1px solid var(--rule);border-radius:10px;overflow:hidden}
+.panel{background:var(--panel);border:1px solid var(--rule);border-radius:10px}
+.field{display:flex;flex-direction:column;gap:6px}
+.field label{font-weight:600;font-size:14px;color:var(--ink)}
+.inp{height:44px;border:1px solid var(--rule-strong);border-radius:6px;background:var(--panel);padding:0 12px;font-family:var(--body);font-size:15px;color:var(--ink);width:100%}
+.swatch{height:96px;border-radius:8px;border:1px solid rgba(23,20,15,0.08)}
+.nav-a{color:var(--ink-2);text-decoration:none;font-weight:500;font-size:15px}
+.sk{background:var(--paper-3);border-radius:4px;height:12px}
+
+body{margin:0}
+.pg{background:var(--paper);font-family:var(--body);color:var(--ink);font-size:16px;line-height:1.55}
+.pg *{box-sizing:border-box}
+.pg p,.pg h1,.pg h2,.pg h3,.pg h4,.pg ul,.pg ol,.pg dl,.pg dd,.pg figure,.pg fieldset{margin:0;padding:0}
+.pg ul,.pg ol{list-style:none}
+.wrap{max-width:1200px;margin:0 auto;padding:0 40px}
+.crumb{display:flex;gap:8px;font-size:14px;color:var(--muted)}
+.crumb a{color:var(--muted)}
+.tbl{width:100%;border-collapse:collapse;font-size:14px}
+.tbl th{font-weight:500;color:var(--muted);font-size:13px;text-align:left;padding:10px 14px;border-bottom:1px solid var(--rule)}
+.tbl td{padding:12px 14px;border-bottom:1px solid var(--rule);vertical-align:middle}
+.tbl tr:last-child td{border-bottom:0}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+.tbl th.num{text-align:right}
+.sel{height:44px;border:1px solid var(--rule-strong);border-radius:6px;background:var(--panel);padding:0 12px;font-family:var(--body);font-size:15px;color:var(--ink);width:100%}
+.ta{border:1px solid var(--rule-strong);border-radius:6px;background:var(--panel);padding:10px 12px;font-family:var(--body);font-size:15px;color:var(--ink);width:100%;resize:none}
+.help{font-size:13px;color:var(--muted)}
+.prose p{font-size:18px;color:var(--ink-2);margin-bottom:18px;line-height:1.65}
+.prose h2{font-family:var(--display);font-weight:700;font-stretch:112%;font-size:28px;letter-spacing:-0.02em;margin:36px 0 12px}
+.dl{display:grid;grid-template-columns:150px minmax(0,1fr);gap:10px 16px;font-size:15px}
+.dl dt{color:var(--muted)}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--rule)}
+.tabs a{padding:12px 14px;font-size:14px;color:var(--ink-2);text-decoration:none}
+.tabs a.on{color:var(--ink);font-weight:600;box-shadow:inset 0 -2px 0 var(--blue)}
+
+.mob{display:none}
+.ph .dsk{display:none !important}
+.ph .mob{display:flex !important}
+.ph .wrap{padding-left:20px !important;padding-right:20px !important}
+.ph .crumb{flex-wrap:wrap;row-gap:2px;column-gap:6px}
+.ph .wrap > *{min-width:0;max-width:100%}
+.ph [style*="grid-template-columns"]:not(.keep2){grid-template-columns:minmax(0,1fr) !important}
+.ph .keep2{grid-template-columns:repeat(2,minmax(0,1fr)) !important}
+.ph h1{font-size:38px !important;line-height:1.05 !important}
+.ph h2.disp{font-size:28px !important;line-height:1.1 !important}
+.ph p.disp[style*="font-size: 44px"]{font-size:30px !important}
+.ph section{padding-top:48px !important;padding-bottom:48px !important}
+.ph [style*="justify-content: space-between"]{flex-wrap:wrap;gap:12px}
+.ph [style*="display: flex"]{flex-wrap:wrap}
+.ph img,.ph .panel,.ph form{max-width:100%}
+.ph .tbl thead{display:none}
+.ph .tbl,.ph .tbl tbody,.ph .tbl tr{display:block;width:100%}
+.ph .tbl tr{padding:12px 16px;border-bottom:1px solid var(--rule)}
+.ph .tbl tr:last-child{border-bottom:0}
+.ph .tbl td{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:4px 0;border:0;text-align:right}
+.ph .tbl td::before{content:attr(data-label);color:var(--muted);font-size:13px;text-align:left;font-weight:400}
+.ph .tbl td[data-label=""]::before{content:none}
+.ph .tbl td:first-child{justify-content:flex-start;text-align:left;padding-bottom:6px;font-size:15px}
+.ph .tbl td:first-child::before{content:none}
+.ph .tabs{display:grid !important;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 !important;overflow:visible;min-width:0}
+.ph .track [style*="height: 2px"]{display:none}
+.ph .car-text{position:absolute !important;left:20px;right:20px;bottom:84px;padding:0 !important;max-width:none !important;gap:10px !important}
+.ph .car-ctrl{left:20px !important;right:20px !important}
+.ph .car-ctrl [role="tablist"]{display:none !important}
+.ph .thumb{width:100% !important;height:auto !important;aspect-ratio:16/9}
+.ph .w-auth{width:100% !important}
+.ph .pill{align-self:flex-start;justify-self:start}
+.ph .chk{flex-wrap:nowrap !important}
+.ph .mdbar{flex-wrap:nowrap !important;padding:4px 6px !important}
+.ph .mdbar .btn{min-width:0 !important;padding:0 6px !important}
+.ph .tabs a{white-space:nowrap;text-align:center;padding:12px 4px !important;font-size:14px}
+.ph .phone-shot{width:70% !important;margin:0 auto}
+.ph [style*="min-height: 820px"]{min-height:0 !important}
+
+:root{
+--paper:#16130F;--paper-2:#1C1814;--paper-3:#2A241D;--panel:#201B16;
+--ink:#F4EEE4;--ink-2:#D6CCBD;--muted:#A99E8D;
+--rule:#3B342B;--rule-strong:#4A4238;
+--blue:#1D5FCC;--blue-strong:#2A6BD8;--blue-soft:#1B2A44;--blue-soft-ink:#9CC2FF;
+--gold-soft:#3D3510;
+--green:#7CC795;--green-soft:#16301F;--green-ink:#8FD1A4;
+--red:#B3261E;--red-soft:#3A1B17;--red-ink:#FF9C92;
+color-scheme:dark;
+}
+a{color:#6FA6FF}a:hover{color:#9CC2FF}
+.btn-p{background:#1D5FCC;color:#FFFFFF}
+.btn-p:hover{background:#2A6BD8}
+.btn-q{color:#6FA6FF}
+.btn-g,.p-g{background:#FFD700;color:#16130F}
+.btn-d{background:#B3261E;color:#FFFFFF}
+.inp,.sel,.ta{background:#16130F !important;color:#F4EEE4;border-color:#4A4238}
+.inp::placeholder,.ta::placeholder{color:#8A8175}
+</style></head><body><div class="pg ph" id="root" style="width: 390px; background: #16130F"><div style="display: grid; grid-template-columns: 232px minmax(0, 1fr); min-height: 100%">
+<aside class="dsk" style="background: #1C1814; border-right: 1px solid #3B342B; padding: 20px 14px; display: flex; flex-direction: column; gap: 24px">
+<div style="display: flex; align-items: center; gap: 10px; padding: 0 8px"><img src="../../../public/img/brand/dlm-logo--hex.png" alt="Destin L Mincy" style="height: 24px; width: auto"><span style="font-weight: 600; font-size: 14px">Operator</span></div>
+<nav aria-label="Admin" style="display: flex; flex-direction: column; gap: 2px; font-size: 14px"><a href="#" style="display: flex; align-items: center; height: 36px; padding: 0 10px; border-radius: 6px; text-decoration: none; color: #D6CCBD">Today</a><a href="#" style="display: flex; align-items: center; height: 36px; padding: 0 10px; border-radius: 6px; text-decoration: none; color: #D6CCBD">Relationships</a><a href="#" style="display: flex; align-items: center; height: 36px; padding: 0 10px; border-radius: 6px; text-decoration: none; color: #D6CCBD">Projects</a><a href="#" style="display: flex; align-items: center; height: 36px; padding: 0 10px; border-radius: 6px; text-decoration: none; color: #D6CCBD">Contracts</a><a href="#" style="display: flex; align-items: center; height: 36px; padding: 0 10px; border-radius: 6px; text-decoration: none; color: #D6CCBD">Payments</a><a href="#" style="display: flex; align-items: center; height: 36px; padding: 0 10px; border-radius: 6px; text-decoration: none; color: #D6CCBD">Subscriptions</a><a href="#" aria-current="page" style="display: flex; align-items: center; height: 36px; padding: 0 10px; border-radius: 6px; text-decoration: none; background: #201B16; border: 1px solid #3B342B; color: #F4EEE4; font-weight: 600">Notes</a></nav>
+<span style="flex: 1"></span><div style="padding: 0 4px; display: flex; flex-direction: column; gap: 6px"><p style="font-size: 12px; color: #A99E8D; padding: 0 6px">Theme</p><fieldset class="theme-ctrl" style="display: flex; gap: 2px; padding: 3px; border-radius: 7px; margin: 0; min-width: 0; border: 1px solid #3B342B; background: #201B16"><legend style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Theme</legend><label style="flex: 1 1 0; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 10px; border-radius: 4px; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; background: transparent; color: #D6CCBD"><input type="radio" name="theme-app" value="system" style="position: absolute; opacity: 0; width: 1px; height: 1px"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="12" rx="1.8"/><path d="M8.5 20h7M12 16.5V20"/></svg><span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">System</span></label><label style="flex: 1 1 0; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 10px; border-radius: 4px; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; background: transparent; color: #D6CCBD"><input type="radio" name="theme-app" value="light" style="position: absolute; opacity: 0; width: 1px; height: 1px"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg><span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Light</span></label><label style="flex: 1 1 0; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 10px; border-radius: 4px; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; background: #F4EEE4; color: #16130F"><input type="radio" name="theme-app" value="dark" checked style="position: absolute; opacity: 0; width: 1px; height: 1px"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/></svg><span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Dark</span></label></fieldset></div><a href="#" style="font-size: 13px; color: #A99E8D; padding: 0 10px">View site</a></aside>
+<div style="display: flex; flex-direction: column; min-width: 0">
+<div class="mob" style="align-items: center; justify-content: space-between; padding: 10px 20px; border-bottom: 1px solid #3B342B; background: #201B16"><div style="display: flex; align-items: center; gap: 8px"><img src="../../../public/img/brand/dlm-logo--hex.png" alt="Destin L Mincy" style="height: 22px; width: auto"><span style="font-weight: 600; font-size: 15px">Operator</span></div><div style="display: flex; gap: 8px"><button type="button" class="btn btn-sm btn-s" aria-label="Search" style="width: 44px; height: 44px; padding: 0"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 14 14"><circle cx="6" cy="6" r="4.5" fill="none" stroke="#F4EEE4" stroke-width="1.5"></circle><path d="M9.5 9.5 13 13" stroke="#F4EEE4" stroke-width="1.5" stroke-linecap="round"></path></svg></button></div></div>
+<div class="dsk" style="height: 60px; display: flex; align-items: center; gap: 16px; padding: 0 28px; border-bottom: 1px solid #3B342B; background: #201B16">
+<div style="display: flex; align-items: center; gap: 8px; height: 36px; width: 420px; padding: 0 12px; border: 1px solid #3B342B; border-radius: 6px; background: #16130F"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14"><circle cx="6" cy="6" r="4.5" fill="none" stroke="#A99E8D" stroke-width="1.5"></circle><path d="M9.5 9.5 13 13" stroke="#A99E8D" stroke-width="1.5" stroke-linecap="round"></path></svg><input type="search" aria-label="Search" placeholder="Jump to a client, contract or invoice" style="border: 0; background: transparent; font: 14px var(--body); flex: 1; outline: none"><span style="font-size: 12px; color: #A99E8D; border: 1px solid #3B342B; border-radius: 4px; padding: 1px 6px">Ctrl K</span></div>
+<span style="flex: 1"></span><a class="btn btn-sm btn-s" href="#">New project</a><a class="btn btn-sm btn-p" href="#">New relationship</a></div>
+<div class="wrap" style="width: 100%; box-sizing: border-box; padding: 28px; display: flex; flex-direction: column; gap: 24px"><div><nav aria-label="Breadcrumb" class="crumb" style="margin-bottom: 10px"><a href="#">Notes</a> <span aria-hidden="true">/</span> <span aria-current="page">Edit</span></nav><div style="display: flex; justify-content: space-between; align-items: flex-end; gap: 24px"><div><h1 class="disp" style="font-size: 30px; line-height: 1.15">Edit note</h1><p style="font-size: 15px; color: #A99E8D; margin-top: 4px">Draft</p></div><div style="display: flex; gap: 8px"></div></div></div><div style="width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 24px; align-items: start"><div style="display: flex; flex-direction: column; gap: 16px">
+<div class="field"><label for="ntitle">Title</label><textarea id="ntitle" class="ta" rows="2" style="font-family: var(--display); font-weight: 700; font-stretch: 112%; font-size: 22px; line-height: 1.25">What Is Agents-as-a-Service and Why It Matters for Small Business</textarea></div>
+<div class="panel" style="overflow: hidden"><div class="tabs" style="padding: 0 12px"><a href="#" class="on">Write</a><a href="#" class="">Preview</a></div><div class="mdbar" role="toolbar" aria-label="Formatting" style="display: flex; flex-wrap: nowrap; align-items: center; gap: 0; padding: 4px 12px; border-top: 1px solid #3B342B; background: #16130F"><button type="button" class="btn btn-sm btn-q" style="padding: 0 8px; min-width: 40px; color: #D6CCBD" aria-label="Heading">H2</button><button type="button" class="btn btn-sm btn-q" style="padding: 0 8px; min-width: 40px; color: #D6CCBD" aria-label="Bold"><strong>B</strong></button><button type="button" class="btn btn-sm btn-q" style="padding: 0 8px; min-width: 40px; color: #D6CCBD" aria-label="Italic"><em>I</em></button><button type="button" class="btn btn-sm btn-q" style="padding: 0 8px; min-width: 40px; color: #D6CCBD" aria-label="Link">Link</button><button type="button" class="btn btn-sm btn-q" style="padding: 0 8px; min-width: 40px; color: #D6CCBD" aria-label="Bulleted list">List</button><button type="button" class="btn btn-sm btn-q" style="padding: 0 8px; min-width: 40px; color: #D6CCBD" aria-label="Quote">Quote</button><button type="button" class="btn btn-sm btn-q" style="padding: 0 8px; min-width: 40px; color: #D6CCBD" aria-label="Code">Code</button></div><div style="border-top: 1px solid #3B342B"><label for="nbody" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Body (Markdown)</label><textarea id="nbody" class="ta" rows="18" style="border: 0; border-radius: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 14px; line-height: 1.7; padding: 20px 24px">A lot of the conversation around AI has settled into two camps: chatbots you talk to, and automation tools that connect your apps. Agents-as-a-Service is neither of those, exactly.
+
+## What a chatbot is not
+
+A chatbot responds to a prompt and gives you an answer. It does not take action. You ask it to draft an email and it drafts one. You still send it.
+
+That is useful for some things. It is not the same as having someone handle the work.
+
+## What an agent actually does
+
+An agent has a goal and a set of tools. It observes state, decides what to do next, takes an action, and checks whether it got closer to the goal.</textarea><p class="lbl" style="padding: 10px 24px; border-top: 1px solid #3B342B">Markdown. ## for a section heading, a blank line between paragraphs. 412 words, 2 min read.</p></div></div></div><div style="display: flex; flex-direction: column; gap: 16px">
+<div class="panel" style="overflow: hidden"><div style="display: flex; justify-content: space-between; align-items: center; padding: 14px 18px; border-bottom: 1px solid #3B342B"><h2 style="font-weight: 600; font-size: 16px">Publish</h2></div><div style="padding: 18px"><div style="display: flex; flex-direction: column; gap: 14px"><dl class="dl" style="grid-template-columns: 90px minmax(0, 1fr)"><dt>Status</dt><dd><span class="pill p-n">Draft</span></dd><dt>Saved</dt><dd>2 minutes ago</dd></dl><div class="field"><label for="s22519">When</label><select id="s22519" class="sel"><option selected>Publish now</option><option>Schedule</option></select></div><div style="display: flex; gap: 8px"><a class="btn btn-sm btn-s" href="#">Save draft</a><a class="btn btn-sm btn-p" href="#">Publish</a></div></div></div></div>
+<div class="panel" style="overflow: hidden"><div style="display: flex; justify-content: space-between; align-items: center; padding: 14px 18px; border-bottom: 1px solid #3B342B"><h2 style="font-weight: 600; font-size: 16px">Details</h2></div><div style="padding: 18px"><div style="display: flex; flex-direction: column; gap: 16px"><div class="field"><label for="f4149">URL slug</label><input id="f4149" class="inp" type="text" value="agents-as-a-service-explained"><p class="help">destinlmincy.com/blog/agents-as-a-service-explained. Locked once published so links don’t break.</p></div><div class="field"><label for="t44015">Summary</label><textarea id="t44015" class="ta" rows="3">AI agents are more than chatbots. Here is what Agents-as-a-Service means, what problems it solves, and how I build them.</textarea><p class="help">Shows on the Notes list and in search results. 117 of 160 characters.</p></div><div class="field"><label for="f27157">Tags</label><input id="f27157" class="inp" type="text" value="ai-agents, business"><p class="help">Comma separated.</p></div></div></div></div>
+<div style="display: flex"><span style="flex: 1"></span><a class="btn btn-sm btn-q" style="color: #FF8A80" href="#">Delete draft</a></div></div></div></div><nav class="mob" aria-label="Admin" style="position: sticky; bottom: 0; z-index: 5; background: #201B16; border-top: 1px solid #3B342B; padding: 0 4px 8px; flex-wrap: nowrap !important; box-shadow: 0 -6px 18px rgba(23, 20, 15, 0.06)"><a href="#" style="position: relative; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; height: 60px; text-decoration: none; color: #A99E8D; "><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#A99E8D" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 2.8v4M16 2.8v4"/></svg><span style="font-size: 11px; line-height: 1; white-space: nowrap">Today</span></a><a href="#" style="position: relative; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; height: 60px; text-decoration: none; color: #A99E8D; "><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#A99E8D" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8.5" r="3.5"/><path d="M2.8 20c.8-3.6 3.3-5.5 6.2-5.5s5.4 1.9 6.2 5.5"/><path d="M15.5 5.3a3.5 3.5 0 0 1 0 6.4M17.5 14.8c2 .7 3.3 2.5 3.8 5.2"/></svg><span style="font-size: 11px; line-height: 1; white-space: nowrap">Clients</span></a><a href="#" style="position: relative; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; height: 60px; text-decoration: none; color: #A99E8D; "><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#A99E8D" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 21 7.5 12 12 3 7.5Z"/><path d="M3 12l9 4.5 9-4.5M3 16.5 12 21l9-4.5"/></svg><span style="font-size: 11px; line-height: 1; white-space: nowrap">Projects</span></a><a href="#" style="position: relative; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; height: 60px; text-decoration: none; color: #A99E8D; "><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#A99E8D" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5.5" width="19" height="13" rx="2"/><path d="M2.5 10h19M6.5 15h4"/></svg><span style="font-size: 11px; line-height: 1; white-space: nowrap">Payments</span></a><a href="#" aria-current="page" style="position: relative; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; height: 60px; text-decoration: none; color: #6FA6FF; box-shadow: inset 0 2px 0 #6FA6FF; font-weight: 600"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#6FA6FF" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="5.5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18.5" cy="12" r="1.6"/></svg><span style="font-size: 11px; line-height: 1; white-space: nowrap">More</span></a></nav></div></div></div></body></html>

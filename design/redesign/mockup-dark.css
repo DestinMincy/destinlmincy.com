@@ -1,0 +1,20 @@
+/* Dark theme overrides layered on mockup.css (reference only). The role tables in context/specs/17-site-redesign.md are the source of truth. */
+
+:root{
+--paper:#16130F;--paper-2:#1C1814;--paper-3:#2A241D;--panel:#201B16;
+--ink:#F4EEE4;--ink-2:#D6CCBD;--muted:#A99E8D;
+--rule:#3B342B;--rule-strong:#4A4238;
+--blue:#1D5FCC;--blue-strong:#2A6BD8;--blue-soft:#1B2A44;--blue-soft-ink:#9CC2FF;
+--gold-soft:#3D3510;
+--green:#7CC795;--green-soft:#16301F;--green-ink:#8FD1A4;
+--red:#B3261E;--red-soft:#3A1B17;--red-ink:#FF9C92;
+color-scheme:dark;
+}
+a{color:#6FA6FF}a:hover{color:#9CC2FF}
+.btn-p{background:#1D5FCC;color:#FFFFFF}
+.btn-p:hover{background:#2A6BD8}
+.btn-q{color:#6FA6FF}
+.btn-g,.p-g{background:#FFD700;color:#16130F}
+.btn-d{background:#B3261E;color:#FFFFFF}
+.inp,.sel,.ta{background:#16130F !important;color:#F4EEE4;border-color:#4A4238}
+.inp::placeholder,.ta::placeholder{color:#8A8175}
