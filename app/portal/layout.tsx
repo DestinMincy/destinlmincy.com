@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 
 import { PortalNav } from "@/components/portal/PortalNav";
 import { findClientMembershipByClerkUserId } from "@/lib/auth/client-membership";
+import { getAdminUser } from "@/lib/auth/require-admin";
 import { site } from "@/lib/site";
 
 export default async function PortalLayout({
@@ -22,6 +23,28 @@ export default async function PortalLayout({
   const membership = await findClientMembershipByClerkUserId(userId);
 
   if (!membership) {
+    // Sign-in lands everyone on /portal, so admins (who usually have no
+    // client membership) need a way through to the operator console.
+    const admin = await getAdminUser();
+
+    if (admin) {
+      return (
+        <div className="container section section--tight narrow">
+          <p className="eyebrow">Client Portal</p>
+          <h1>You are signed in as an admin</h1>
+          <p className="lead">
+            This account is not attached to a client relationship, so there is
+            no portal to show. Manage clients from the admin console.
+          </p>
+          <p>
+            <Link href="/admin" className="button button--primary">
+              Go to admin
+            </Link>
+          </p>
+        </div>
+      );
+    }
+
     return (
       <div className="container section section--tight narrow">
         <p className="eyebrow">Client Portal</p>

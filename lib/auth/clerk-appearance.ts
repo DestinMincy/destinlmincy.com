@@ -14,4 +14,23 @@ export const clerkAppearance = {
     borderRadius: "0px",
     fontFamily: "var(--font-body)",
   },
+  elements: {
+    // Clerk derives button shades from colorPrimary, which it cannot do from
+    // a CSS variable: the primary button rendered transparent with black
+    // text (invisible in dark mode). Mirror the site's .button--primary.
+    formButtonPrimary: {
+      backgroundColor: "var(--signal)",
+      backgroundImage: "none",
+      color: "var(--signal-text)",
+      boxShadow: "none",
+      fontWeight: 750,
+      clipPath:
+        "polygon(0 0, calc(100% - 9px) 0, 100% 9px, 100% 100%, 9px 100%, 0 calc(100% - 9px))",
+      "&:hover, &:focus": {
+        backgroundColor: "var(--signal)",
+        color: "var(--signal-text)",
+        opacity: 0.92,
+      },
+    },
+  },
 } as const;

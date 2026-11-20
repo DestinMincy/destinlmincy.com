@@ -24,6 +24,7 @@ const redirect = mock.fn((destination: string): never => {
 });
 const findClientMembershipByClerkUserId =
   mock.fn<(clerkUserId: string) => Promise<Membership>>();
+const getAdminUser = mock.fn(async () => null as { id: string } | null);
 
 const getPortalActionItems = mock.fn(async () => ({ pendingPayments: 0 }));
 const listPortalContracts = mock.fn(async () => [] as unknown[]);
@@ -40,6 +41,9 @@ mockPackage("@clerk/nextjs", {
 });
 mock.module("@/lib/auth/client-membership", {
   namedExports: { findClientMembershipByClerkUserId },
+});
+mock.module("@/lib/auth/require-admin", {
+  namedExports: { getAdminUser },
 });
 mock.module("@/lib/portal/queries", {
   namedExports: {
@@ -77,6 +81,7 @@ beforeEach(() => {
     auth,
     redirect,
     findClientMembershipByClerkUserId,
+    getAdminUser,
     getPortalActionItems,
     listPortalContracts,
     listPortalPaymentGates,
@@ -86,6 +91,7 @@ beforeEach(() => {
     fn.mock.resetCalls();
   }
   auth.mock.mockImplementation(async () => ({ userId: null }));
+  getAdminUser.mock.mockImplementation(async () => null);
   findClientMembershipByClerkUserId.mock.mockImplementation(async () => null);
   getPortalActionItems.mock.mockImplementation(async () => ({
     pendingPayments: 0,
@@ -177,6 +183,27 @@ test("the no-membership layout does not render the portal navigation", async () 
 
   assert.doesNotMatch(html, /href="\/portal\/contracts"/);
   assert.doesNotMatch(html, /Sign out/);
+});
+
+test("an admin with no membership is pointed to the admin console", async () => {
+  auth.mock.mockImplementation(async () => ({ userId: "user_admin" }));
+  findClientMembershipByClerkUserId.mock.mockImplementation(async () => null);
+  getAdminUser.mock.mockImplementation(async () => ({ id: "user_admin" }));
+
+  const html = renderToStaticMarkup(await PortalLayout({ children: null }));
+
+  assert.match(html, /href="\/admin"/);
+  assert.doesNotMatch(html, /No client relationship on file/);
+  assert.doesNotMatch(html, /portal-shell/);
+});
+
+test("a member is never sent to the admin check", async () => {
+  auth.mock.mockImplementation(async () => ({ userId: "user_abc" }));
+  findClientMembershipByClerkUserId.mock.mockImplementation(async () => MEMBER);
+
+  await PortalLayout({ children: null });
+
+  assert.equal(getAdminUser.mock.callCount(), 0);
 });
 
 test("/portal renders nothing when the user has no membership", async () => {

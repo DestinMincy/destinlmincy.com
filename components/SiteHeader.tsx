@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { HeaderAuth } from "@/components/HeaderAuth";
 import { navItems } from "@/lib/site";
 import { ThemeToggle } from "@/components/ThemeToggle";
 
@@ -33,6 +34,7 @@ export function SiteHeader() {
         </nav>
 
         <ThemeToggle />
+        <HeaderAuth />
       </div>
     </header>
   );

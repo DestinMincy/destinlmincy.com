@@ -198,7 +198,7 @@ main {
 
 .site-header__inner {
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: auto 1fr auto auto;
   gap: 20px;
   align-items: center;
   min-height: 76px;
@@ -242,6 +242,42 @@ main {
 .theme-toggle {
   grid-column: 3;
   grid-row: 1;
+}
+
+/* Header account control: Clerk's SignInButton / UserButton (components/HeaderAuth.tsx). */
+.site-header__auth {
+  grid-column: 4;
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 40px;
+  min-height: 40px;
+}
+
+.site-header__signin {
+  white-space: nowrap;
+}
+
+/* Clerk adds these classes via `appearance.elements`. */
+.site-header__avatar {
+  width: 36px;
+  height: 40px;
+  border-radius: 0;
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+  background: var(--accent);
+  transition: transform var(--motion-fast) var(--ease-out);
+}
+
+.site-header__auth button:hover .site-header__avatar {
+  transform: translateY(-1px);
+}
+
+.site-header__account-card {
+  border: 1px solid var(--border);
+  border-radius: 0;
+  background: var(--surface-panel);
+  box-shadow: var(--shadow);
 }
 
 .site-nav a,
@@ -1366,10 +1402,18 @@ textarea:focus {
   }
 
   .site-nav {
-    grid-column: 1 / -1;
+    grid-column: 1;
     grid-row: 2;
     justify-content: flex-start;
     order: 3;
+  }
+
+  /* Row 1's right side belongs to the pinned theme toggle, so the
+     account control ends the nav row instead. */
+  .site-header__auth {
+    grid-column: 2;
+    grid-row: 2;
+    align-self: start;
   }
 
   .hero-section,
