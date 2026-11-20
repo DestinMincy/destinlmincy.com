@@ -4,6 +4,7 @@ import { auth, currentUser } from "@clerk/nextjs/server";
 import { revalidatePath } from "next/cache";
 
 import { findClientMembershipByClerkUserId } from "@/lib/auth/client-membership";
+import type { MilestoneApprovalResult } from "@/lib/milestones/queries";
 import { addMilestoneApproval } from "@/lib/milestones/queries";
 
 async function getAuthenticatedClientMembership(
@@ -31,6 +32,35 @@ async function getAuthenticatedClientMembership(
   return { ok: true, clerkUserId: userId, actorName };
 }
 
+/**
+ * Turns an eligibility rejection from `addMilestoneApproval` into copy the
+ * client can act on. Eligibility is decided server-side; this only explains
+ * the outcome.
+ */
+function describeApprovalRejection(
+  result: Exclude<MilestoneApprovalResult, { status: "recorded" }>,
+): string {
+  switch (result.status) {
+    case "milestone-missing":
+      return "That milestone is no longer available.";
+    case "approval-not-required":
+      return "This milestone does not need your approval.";
+    case "not-reviewable":
+      // A repeated or stale submission lands here: the first decision already
+      // moved the milestone out of review.
+      switch (result.milestoneStatus) {
+        case "APPROVED":
+          return "This milestone has already been approved.";
+        case "IN_PROGRESS":
+          return "Changes were already requested. We are working on them.";
+        case "COMPLETE":
+          return "This milestone is already complete.";
+        default:
+          return "This milestone is not up for review yet.";
+      }
+  }
+}
+
 export interface MilestoneApprovalState {
   status: "idle" | "error" | "success";
   error?: string;
@@ -55,8 +85,9 @@ export async function approveMilestone(
     return { status: "error", error: auth.error };
   }
 
+  let result: MilestoneApprovalResult;
   try {
-    await addMilestoneApproval({
+    result = await addMilestoneApproval({
       milestoneId,
       clientRelationshipId,
       actorClerkUserId: auth.clerkUserId,
@@ -66,6 +97,11 @@ export async function approveMilestone(
   } catch (error: unknown) {
     console.error("Failed to record milestone approval", error);
     return { status: "error", error: "Something went wrong. Try again." };
+  }
+
+  if (result.status !== "recorded") {
+    // The milestone was not eligible, so nothing was written.
+    return { status: "error", error: describeApprovalRejection(result) };
   }
 
   revalidatePath(`/portal/projects`);
@@ -98,8 +134,9 @@ export async function requestMilestoneChanges(
     };
   }
 
+  let result: MilestoneApprovalResult;
   try {
-    await addMilestoneApproval({
+    result = await addMilestoneApproval({
       milestoneId,
       clientRelationshipId,
       actorClerkUserId: membership.clerkUserId,
@@ -113,6 +150,14 @@ export async function requestMilestoneChanges(
       status: "error",
       errors: {},
       formError: "Something went wrong. Try again.",
+    };
+  }
+
+  if (result.status !== "recorded") {
+    return {
+      status: "error",
+      errors: {},
+      formError: describeApprovalRejection(result),
     };
   }
 

@@ -4,7 +4,11 @@ import assert from "node:assert/strict";
 import { after, test } from "node:test";
 
 import { prisma } from "@/lib/db/client";
-import { createMilestone, updateMilestone } from "./queries";
+import {
+  addMilestoneApproval,
+  createMilestone,
+  updateMilestone,
+} from "./queries";
 
 const slugPrefix = `factory002-milestones-${Date.now()}`;
 
@@ -146,6 +150,209 @@ test("milestone update scoped to a project does not touch another project's mile
     { title: "Renamed through project A" },
     { projectId: mine.projectA.id },
   );
+
+  assert.deepEqual(result, { status: "milestone-missing" });
+});
+
+
+// ── Approval eligibility and transitions (Unit 11) ───────────────────────────
+
+async function reviewableMilestone(
+  suffix: string,
+  overrides: { status?: "PLANNED" | "READY_FOR_REVIEW" | "APPROVED" | "COMPLETE"; approvalRequired?: boolean } = {},
+) {
+  const { relationship, projectA, projectB } = await fixture(suffix);
+  const milestone = await prisma.milestone.create({
+    data: {
+      clientRelationshipId: relationship.id,
+      projectId: projectA.id,
+      title: "Design review",
+      status: overrides.status ?? "READY_FOR_REVIEW",
+      approvalRequired: overrides.approvalRequired ?? true,
+    },
+  });
+  return { relationship, projectA, projectB, milestone };
+}
+
+const ACTOR = { actorClerkUserId: "user_client_1", actorName: "Dana Client" };
+
+test("approving a milestone up for review records history and moves it to APPROVED", async () => {
+  const { relationship, milestone } = await reviewableMilestone("approve");
+
+  const result = await addMilestoneApproval({
+    milestoneId: milestone.id,
+    clientRelationshipId: relationship.id,
+    action: "APPROVED",
+    ...ACTOR,
+  });
+
+  assert.deepEqual(result, { status: "recorded", milestoneStatus: "APPROVED" });
+
+  const stored = await prisma.milestone.findUniqueOrThrow({
+    where: { id: milestone.id },
+  });
+  assert.equal(stored.status, "APPROVED");
+
+  const approvals = await prisma.milestoneApproval.findMany({
+    where: { milestoneId: milestone.id },
+  });
+  assert.equal(approvals.length, 1);
+  assert.equal(approvals[0]!.action, "APPROVED");
+  assert.equal(approvals[0]!.actorClerkUserId, "user_client_1");
+  assert.equal(approvals[0]!.actorName, "Dana Client");
+  assert.ok(approvals[0]!.createdAt instanceof Date);
+});
+
+test("requesting changes sends the milestone back to IN_PROGRESS with its note", async () => {
+  const { relationship, milestone } = await reviewableMilestone("changes");
+
+  const result = await addMilestoneApproval({
+    milestoneId: milestone.id,
+    clientRelationshipId: relationship.id,
+    action: "CHANGES_REQUESTED",
+    note: "The header copy is wrong",
+    ...ACTOR,
+  });
+
+  assert.deepEqual(result, {
+    status: "recorded",
+    milestoneStatus: "IN_PROGRESS",
+  });
+
+  const stored = await prisma.milestone.findUniqueOrThrow({
+    where: { id: milestone.id },
+  });
+  assert.equal(stored.status, "IN_PROGRESS");
+
+  const approvals = await prisma.milestoneApproval.findMany({
+    where: { milestoneId: milestone.id },
+  });
+  assert.equal(approvals[0]!.note, "The header copy is wrong");
+});
+
+test("a milestone that does not require approval cannot be approved", async () => {
+  const { relationship, milestone } = await reviewableMilestone("notrequired", {
+    approvalRequired: false,
+  });
+
+  const result = await addMilestoneApproval({
+    milestoneId: milestone.id,
+    clientRelationshipId: relationship.id,
+    action: "APPROVED",
+    ...ACTOR,
+  });
+
+  assert.deepEqual(result, { status: "approval-not-required" });
+  const approvals = await prisma.milestoneApproval.count({
+    where: { milestoneId: milestone.id },
+  });
+  assert.equal(approvals, 0, "no history row may be written for a refusal");
+});
+
+test("a milestone not yet up for review cannot be approved", async () => {
+  const { relationship, milestone } = await reviewableMilestone("planned", {
+    status: "PLANNED",
+  });
+
+  const result = await addMilestoneApproval({
+    milestoneId: milestone.id,
+    clientRelationshipId: relationship.id,
+    action: "APPROVED",
+    ...ACTOR,
+  });
+
+  assert.deepEqual(result, {
+    status: "not-reviewable",
+    milestoneStatus: "PLANNED",
+  });
+  const stored = await prisma.milestone.findUniqueOrThrow({
+    where: { id: milestone.id },
+  });
+  assert.equal(stored.status, "PLANNED", "the status must not change");
+});
+
+test("a repeated approval is rejected and records no second row", async () => {
+  const { relationship, milestone } = await reviewableMilestone("repeat");
+
+  const first = await addMilestoneApproval({
+    milestoneId: milestone.id,
+    clientRelationshipId: relationship.id,
+    action: "APPROVED",
+    ...ACTOR,
+  });
+  assert.equal(first.status, "recorded");
+
+  const second = await addMilestoneApproval({
+    milestoneId: milestone.id,
+    clientRelationshipId: relationship.id,
+    action: "APPROVED",
+    ...ACTOR,
+  });
+
+  assert.deepEqual(second, {
+    status: "not-reviewable",
+    milestoneStatus: "APPROVED",
+  });
+  const approvals = await prisma.milestoneApproval.count({
+    where: { milestoneId: milestone.id },
+  });
+  assert.equal(approvals, 1, "the first decision stands; the replay is dropped");
+});
+
+test("two concurrent decisions on one review round apply exactly one", async () => {
+  const { relationship, milestone } = await reviewableMilestone("race");
+
+  const results = await Promise.all([
+    addMilestoneApproval({
+      milestoneId: milestone.id,
+      clientRelationshipId: relationship.id,
+      action: "APPROVED",
+      ...ACTOR,
+    }),
+    addMilestoneApproval({
+      milestoneId: milestone.id,
+      clientRelationshipId: relationship.id,
+      action: "CHANGES_REQUESTED",
+      note: "Hold on",
+      ...ACTOR,
+    }),
+  ]);
+
+  const recorded = results.filter((r) => r.status === "recorded");
+  assert.equal(recorded.length, 1, "only one decision may be applied");
+
+  const approvals = await prisma.milestoneApproval.count({
+    where: { milestoneId: milestone.id },
+  });
+  assert.equal(approvals, 1);
+});
+
+test("a milestone in another project is not reachable when a project is given", async () => {
+  const { relationship, projectB, milestone } =
+    await reviewableMilestone("approval-scope");
+
+  const result = await addMilestoneApproval({
+    milestoneId: milestone.id,
+    clientRelationshipId: relationship.id,
+    // The milestone belongs to project A.
+    projectId: projectB.id,
+    action: "APPROVED",
+    ...ACTOR,
+  });
+
+  assert.deepEqual(result, { status: "milestone-missing" });
+});
+
+test("a milestone in another relationship is not reachable", async () => {
+  const { milestone } = await reviewableMilestone("tenant");
+  const other = await fixture("tenant-other");
+
+  const result = await addMilestoneApproval({
+    milestoneId: milestone.id,
+    clientRelationshipId: other.relationship.id,
+    action: "APPROVED",
+    ...ACTOR,
+  });
 
   assert.deepEqual(result, { status: "milestone-missing" });
 });

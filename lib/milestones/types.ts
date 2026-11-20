@@ -9,6 +9,8 @@ export const MILESTONE_STATUS_LABELS: Record<MilestoneStatus, string> = {
   PLANNED: "Planned",
   IN_PROGRESS: "In progress",
   BLOCKED: "Blocked",
+  READY_FOR_REVIEW: "Ready for review",
+  APPROVED: "Approved",
   COMPLETE: "Complete",
 };
 
@@ -19,6 +21,8 @@ export const MILESTONE_STATUS_TONE: Record<
   PLANNED: "neutral",
   IN_PROGRESS: "signal",
   BLOCKED: "muted",
+  READY_FOR_REVIEW: "accent",
+  APPROVED: "success",
   COMPLETE: "success",
 };
 

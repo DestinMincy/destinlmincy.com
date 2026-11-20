@@ -196,23 +196,115 @@ export async function updateMilestone(
 export interface AddMilestoneApprovalInput {
   milestoneId: string;
   clientRelationshipId: string;
+  /**
+   * Narrows the milestone to one project as well as the relationship. The
+   * portal knows which project the client was looking at, so passing it stops
+   * a milestone id from another project in the same relationship from being
+   * acted on.
+   */
+  projectId?: string;
   actorClerkUserId: string;
   actorName?: string | null;
   action: MilestoneApprovalAction;
   note?: string | null;
 }
 
-export async function addMilestoneApproval(data: AddMilestoneApprovalInput) {
-  return prisma.milestoneApproval.create({
-    data: {
-      milestoneId: data.milestoneId,
-      clientRelationshipId: data.clientRelationshipId,
-      actorClerkUserId: data.actorClerkUserId,
-      actorName: data.actorName ?? null,
-      action: data.action,
-      note: data.note ?? null,
-    },
-    select: { id: true },
+/**
+ * The only milestone status a client review may act on (Unit 11).
+ *
+ * A milestone has to be put up for review before it can be approved or sent
+ * back. Without this check the approval path recorded an approval against any
+ * milestone in any state, including one still planned or already complete.
+ */
+export const MILESTONE_REVIEWABLE_STATUS: MilestoneStatus = "READY_FOR_REVIEW";
+
+export type MilestoneApprovalResult =
+  /** The review was recorded and the milestone's status moved. */
+  | { status: "recorded"; milestoneStatus: MilestoneStatus }
+  /** No milestone with that id exists in this relationship/project. */
+  | { status: "milestone-missing" }
+  /** The milestone does not ask for client approval. */
+  | { status: "approval-not-required" }
+  /**
+   * The milestone is not up for review. Carries its current status so the
+   * caller can tell "not ready yet" from "already decided".
+   */
+  | { status: "not-reviewable"; milestoneStatus: MilestoneStatus };
+
+/**
+ * Records a client approval or change request and applies the status
+ * transition Unit 11 specifies.
+ *
+ * Eligibility is enforced server-side, inside the same transaction as the
+ * write, so two clients acting at once cannot both record a decision:
+ *
+ * - The milestone must belong to the given relationship (and project, when
+ *   one is supplied).
+ * - `approvalRequired` must be set.
+ * - The status must be READY_FOR_REVIEW.
+ *
+ * Transitions:
+ *
+ * - APPROVED moves the milestone to APPROVED.
+ * - CHANGES_REQUESTED moves it back to IN_PROGRESS, so the work resumes and
+ *   the milestone has to be put up for review again.
+ *
+ * Actor and timestamp are preserved on every `MilestoneApproval` row, and
+ * rows are never updated or removed, so the review history is append-only.
+ * A repeated or stale submission is rejected rather than recorded: the status
+ * guard means only the first decision on a given review round takes effect.
+ */
+export async function addMilestoneApproval(
+  data: AddMilestoneApprovalInput,
+): Promise<MilestoneApprovalResult> {
+  return prisma.$transaction(async (tx): Promise<MilestoneApprovalResult> => {
+    const milestone = await tx.milestone.findFirst({
+      where: {
+        id: data.milestoneId,
+        clientRelationshipId: data.clientRelationshipId,
+        ...(data.projectId ? { projectId: data.projectId } : {}),
+      },
+      select: { id: true, status: true, approvalRequired: true },
+    });
+
+    if (!milestone) return { status: "milestone-missing" };
+    if (!milestone.approvalRequired) {
+      return { status: "approval-not-required" };
+    }
+    if (milestone.status !== MILESTONE_REVIEWABLE_STATUS) {
+      return { status: "not-reviewable", milestoneStatus: milestone.status };
+    }
+
+    const nextStatus: MilestoneStatus =
+      data.action === "APPROVED" ? "APPROVED" : "IN_PROGRESS";
+
+    // Conditional on the status just read, so a concurrent decision on the
+    // same review round loses rather than both being applied.
+    const moved = await tx.milestone.updateMany({
+      where: {
+        id: milestone.id,
+        clientRelationshipId: data.clientRelationshipId,
+        status: MILESTONE_REVIEWABLE_STATUS,
+      },
+      data: { status: nextStatus },
+    });
+    if (moved.count === 0) {
+      return { status: "not-reviewable", milestoneStatus: milestone.status };
+    }
+
+    await tx.milestoneApproval.create({
+      data: {
+        milestoneId: data.milestoneId,
+        clientRelationshipId: data.clientRelationshipId,
+        actorClerkUserId: data.actorClerkUserId,
+        actorName: data.actorName ?? null,
+        action: data.action,
+        note: data.note ?? null,
+      },
+      select: { id: true },
+    });
+
+    return { status: "recorded", milestoneStatus: nextStatus };
   });
 }
 

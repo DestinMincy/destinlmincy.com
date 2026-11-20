@@ -10,7 +10,7 @@ const project = prismaModel("findFirst");
 const paymentGate = prismaModel("findFirst");
 
 /** Milestone writes run inside a transaction; the mock passes the same models. */
-const tx = { milestone, project, paymentGate };
+const tx = { milestone, milestoneApproval, project, paymentGate };
 const $transaction = mock.fn<
   (run: (client: typeof tx) => Promise<unknown>) => Promise<unknown>
 >(async (run) => run(tx));
@@ -153,7 +153,23 @@ test("createMilestone accepts a relationship-level gate with no project", async 
 
 // ── Milestone approvals ──────────────────────────────────────────────────────
 
+/**
+ * Stages a milestone the approval path will accept. Eligibility is read
+ * before anything is written, so these two mocks decide the outcome.
+ */
+function reviewableMilestone(
+  overrides: { status?: string; approvalRequired?: boolean } = {},
+) {
+  milestone.findFirst.mock.mockImplementation(async () => ({
+    id: "ms-1",
+    status: overrides.status ?? "READY_FOR_REVIEW",
+    approvalRequired: overrides.approvalRequired ?? true,
+  }));
+  milestone.updateMany.mock.mockImplementation(async () => ({ count: 1 }));
+}
+
 test("addMilestoneApproval creates a record with actor, action, and note", async () => {
+  reviewableMilestone();
   milestoneApproval.create.mock.mockImplementation(async () => ({
     id: "appr-1",
   }));
@@ -167,7 +183,10 @@ test("addMilestoneApproval creates a record with actor, action, and note", async
     note: "Please adjust the header spacing.",
   });
 
-  assert.deepEqual(created, { id: "appr-1" });
+  assert.deepEqual(created, {
+    status: "recorded",
+    milestoneStatus: "IN_PROGRESS",
+  });
 
   assert.deepEqual(argsOf(milestoneApproval.create).data, {
     milestoneId: "ms-1",
@@ -180,9 +199,82 @@ test("addMilestoneApproval creates a record with actor, action, and note", async
 });
 
 test("addMilestoneApproval records an APPROVED action with no note", async () => {
+  reviewableMilestone();
   milestoneApproval.create.mock.mockImplementation(async () => ({
     id: "appr-2",
   }));
+
+  const result = await addMilestoneApproval({
+    milestoneId: "ms-1",
+    clientRelationshipId: "rel-1",
+    actorClerkUserId: "user_abc",
+    action: "APPROVED",
+  });
+
+  assert.deepEqual(result, { status: "recorded", milestoneStatus: "APPROVED" });
+
+  const { data } = argsOf(milestoneApproval.create);
+  assert.equal(data.action, "APPROVED");
+  assert.equal(data.note, null);
+  assert.equal(data.actorName, null);
+  assert.equal(data.actorClerkUserId, "user_abc");
+});
+
+test("addMilestoneApproval refuses a milestone that is not up for review", async () => {
+  reviewableMilestone({ status: "PLANNED" });
+
+  const result = await addMilestoneApproval({
+    milestoneId: "ms-1",
+    clientRelationshipId: "rel-1",
+    actorClerkUserId: "user_abc",
+    action: "APPROVED",
+  });
+
+  assert.deepEqual(result, {
+    status: "not-reviewable",
+    milestoneStatus: "PLANNED",
+  });
+  assert.equal(
+    milestoneApproval.create.mock.callCount(),
+    0,
+    "an ineligible review must not be written to history",
+  );
+});
+
+test("addMilestoneApproval refuses a milestone that does not require approval", async () => {
+  reviewableMilestone({ approvalRequired: false });
+
+  const result = await addMilestoneApproval({
+    milestoneId: "ms-1",
+    clientRelationshipId: "rel-1",
+    actorClerkUserId: "user_abc",
+    action: "APPROVED",
+  });
+
+  assert.deepEqual(result, { status: "approval-not-required" });
+  assert.equal(milestoneApproval.create.mock.callCount(), 0);
+});
+
+test("addMilestoneApproval scopes its lookup to the relationship and project", async () => {
+  reviewableMilestone();
+
+  await addMilestoneApproval({
+    milestoneId: "ms-1",
+    clientRelationshipId: "rel-1",
+    projectId: "proj-1",
+    actorClerkUserId: "user_abc",
+    action: "APPROVED",
+  });
+
+  assert.deepEqual(argsOf(milestone.findFirst).where, {
+    id: "ms-1",
+    clientRelationshipId: "rel-1",
+    projectId: "proj-1",
+  });
+});
+
+test("the status move is conditional on the milestone still being up for review", async () => {
+  reviewableMilestone();
 
   await addMilestoneApproval({
     milestoneId: "ms-1",
@@ -191,11 +283,28 @@ test("addMilestoneApproval records an APPROVED action with no note", async () =>
     action: "APPROVED",
   });
 
-  const { data } = argsOf(milestoneApproval.create);
-  assert.equal(data.action, "APPROVED");
-  assert.equal(data.note, null);
-  assert.equal(data.actorName, null);
-  assert.equal(data.actorClerkUserId, "user_abc");
+  const write = argsOf(milestone.updateMany);
+  assert.equal(
+    write.where.status,
+    "READY_FOR_REVIEW",
+    "a concurrent decision must lose rather than both applying",
+  );
+  assert.deepEqual(write.data, { status: "APPROVED" });
+});
+
+test("losing the status race records nothing", async () => {
+  reviewableMilestone();
+  milestone.updateMany.mock.mockImplementation(async () => ({ count: 0 }));
+
+  const result = await addMilestoneApproval({
+    milestoneId: "ms-1",
+    clientRelationshipId: "rel-1",
+    actorClerkUserId: "user_abc",
+    action: "APPROVED",
+  });
+
+  assert.equal(result.status, "not-reviewable");
+  assert.equal(milestoneApproval.create.mock.callCount(), 0);
 });
 
 // ── Deliverables ─────────────────────────────────────────────────────────────

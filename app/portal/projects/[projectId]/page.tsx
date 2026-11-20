@@ -135,8 +135,11 @@ export default async function PortalProjectDetailPage({
                   </ul>
                 ) : null}
 
+                {/* The form appears only while the milestone is actually up
+                    for review. The server enforces the same rule, so this is
+                    presentation, not access control. */}
                 {milestone.approvalRequired &&
-                milestone.status !== "COMPLETE" ? (
+                milestone.status === "READY_FOR_REVIEW" ? (
                   <div className="portal-milestone__approval">
                     <p className="portal-milestone__approval-note">
                       Your approval is required to proceed.
@@ -146,6 +149,11 @@ export default async function PortalProjectDetailPage({
                       clientRelationshipId={clientRelationshipId}
                     />
                   </div>
+                ) : milestone.approvalRequired &&
+                  milestone.status === "APPROVED" ? (
+                  <p className="portal-milestone__approval-note">
+                      You approved this milestone.
+                  </p>
                 ) : null}
               </li>
             ))}

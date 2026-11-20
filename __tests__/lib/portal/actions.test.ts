@@ -77,7 +77,11 @@ beforeEach(() => {
   auth.mock.mockImplementation(async () => ({ userId: null }));
   currentUser.mock.mockImplementation(async () => null);
   findClientMembershipByClerkUserId.mock.mockImplementation(async () => null);
-  addMilestoneApproval.mock.mockImplementation(async () => ({ id: "appr-1" }));
+  // The default is an eligible milestone whose review was recorded.
+  addMilestoneApproval.mock.mockImplementation(async () => ({
+    status: "recorded",
+    milestoneStatus: "APPROVED",
+  }));
   revalidatePath.mock.mockImplementation(() => undefined);
 });
 
@@ -311,4 +315,111 @@ test("requestMilestoneChangesAction passes the note through on success", async (
     Record<string, unknown>,
   ];
   assert.equal(input.note, "Fix the spacing");
+});
+
+
+// ── Approval eligibility is enforced by the query, surfaced here ─────────────
+
+test("an ineligible milestone is reported instead of looking successful", async () => {
+  signedInMember();
+  addMilestoneApproval.mock.mockImplementation(async () => ({
+    status: "approval-not-required",
+  }));
+
+  const result = await approveMilestone("m1", "rel-1");
+
+  assert.equal(result.status, "error");
+  assert.match(result.error ?? "", /does not need your approval/);
+  assert.equal(
+    revalidatePath.mock.callCount(),
+    0,
+    "nothing was written, so nothing needs revalidating",
+  );
+});
+
+test("a repeated approval says the milestone is already approved", async () => {
+  signedInMember();
+  addMilestoneApproval.mock.mockImplementation(async () => ({
+    status: "not-reviewable",
+    milestoneStatus: "APPROVED",
+  }));
+
+  const result = await approveMilestone("m1", "rel-1");
+
+  assert.equal(result.status, "error");
+  assert.match(result.error ?? "", /already been approved/);
+});
+
+test("a stale approval on a milestone sent back for changes is explained", async () => {
+  signedInMember();
+  addMilestoneApproval.mock.mockImplementation(async () => ({
+    status: "not-reviewable",
+    milestoneStatus: "IN_PROGRESS",
+  }));
+
+  const result = await approveMilestone("m1", "rel-1");
+
+  assert.equal(result.status, "error");
+  assert.match(result.error ?? "", /Changes were already requested/);
+});
+
+test("approving a milestone not yet up for review is refused", async () => {
+  signedInMember();
+  addMilestoneApproval.mock.mockImplementation(async () => ({
+    status: "not-reviewable",
+    milestoneStatus: "PLANNED",
+  }));
+
+  const result = await approveMilestone("m1", "rel-1");
+
+  assert.equal(result.status, "error");
+  assert.match(result.error ?? "", /not up for review yet/);
+});
+
+test("a vanished milestone is reported", async () => {
+  signedInMember();
+  addMilestoneApproval.mock.mockImplementation(async () => ({
+    status: "milestone-missing",
+  }));
+
+  const result = await approveMilestone("m1", "rel-1");
+
+  assert.equal(result.status, "error");
+  assert.match(result.error ?? "", /no longer available/);
+});
+
+test("an ineligible change request reports a form error, not success", async () => {
+  signedInMember();
+  addMilestoneApproval.mock.mockImplementation(async () => ({
+    status: "not-reviewable",
+    milestoneStatus: "COMPLETE",
+  }));
+
+  const result = await requestMilestoneChanges(
+    "m1",
+    "rel-1",
+    IDLE,
+    noteForm("Please adjust the copy"),
+  );
+
+  assert.equal(result.status, "error");
+  assert.match(result.formError ?? "", /already complete/);
+});
+
+test("a recorded change request succeeds and revalidates", async () => {
+  signedInMember();
+  addMilestoneApproval.mock.mockImplementation(async () => ({
+    status: "recorded",
+    milestoneStatus: "IN_PROGRESS",
+  }));
+
+  const result = await requestMilestoneChanges(
+    "m1",
+    "rel-1",
+    IDLE,
+    noteForm("Please adjust the copy"),
+  );
+
+  assert.equal(result.status, "success");
+  assert.ok(revalidatePath.mock.callCount() > 0);
 });
