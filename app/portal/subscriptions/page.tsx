@@ -3,6 +3,10 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
 import { findClientMembershipByClerkUserId } from "@/lib/auth/client-membership";
+import {
+  needsEntitlementCheck,
+  resolveSubscriptionAccess,
+} from "@/lib/billing/entitlements";
 import { listPortalSubscriptions } from "@/lib/portal/queries";
 import { site } from "@/lib/site";
 
@@ -37,23 +41,20 @@ const SUBSCRIPTION_STATUS_TONE: Record<string, string> = {
   OVERRIDDEN: "accent",
 };
 
+// Shown only when access is not active, so the row never reads as live
+// service without saying why.
+const ACCESS_ENDED_NOTES: Record<string, string> = {
+  ENTITLEMENT_MISSING:
+    "Your billing plan does not include this service right now.",
+  PAID_PERIOD_ENDED: "Access has ended.",
+  STATUS_INACTIVE: "This service is not active.",
+};
+
 const periodDateFormatter = new Intl.DateTimeFormat("en-US", {
   month: "short",
   day: "numeric",
   year: "numeric",
 });
-
-function hasActiveAccess(
-  sub: { status: string; currentPeriodEndsAt: Date | null },
-  clerkEntitled: boolean,
-): boolean {
-  if (sub.status === "OVERRIDDEN") return true;
-  if (sub.status === "ACTIVE") return clerkEntitled || true;
-  if (sub.status === "CANCELED" && sub.currentPeriodEndsAt) {
-    return new Date() < sub.currentPeriodEndsAt;
-  }
-  return false;
-}
 
 export default async function PortalSubscriptionsPage() {
   const authResult = await auth();
@@ -83,26 +84,39 @@ export default async function PortalSubscriptionsPage() {
       ) : (
         <ul className="portal-work-list admin-panel">
           {subscriptions.map((sub) => {
-            const tone = SUBSCRIPTION_STATUS_TONE[sub.status] ?? "neutral";
-            const label =
-              SUBSCRIPTION_STATUS_LABELS[sub.status] ?? sub.status;
-            const serviceLabel =
-              SERVICE_TYPE_LABELS[sub.serviceType] ?? sub.serviceType;
-            const serviceDesc =
-              SERVICE_TYPE_DESCRIPTIONS[sub.serviceType] ?? "";
-
-            // Check Clerk entitlement if an entitlement key is configured.
-            const clerkEntitled = sub.entitlementKey
+            // Only ACTIVE records can have their outcome changed by Clerk, so
+            // the lookup is skipped otherwise. A failed check resolves to
+            // false, which denies rather than widens access.
+            const entitlementKey = needsEntitlementCheck(sub)
+              ? sub.entitlementKey
+              : null;
+            const clerkEntitled = entitlementKey
               ? (() => {
                   try {
-                    return has({ feature: sub.entitlementKey });
+                    return has({ feature: entitlementKey });
                   } catch {
                     return false;
                   }
                 })()
               : false;
 
-            const accessActive = hasActiveAccess(sub, clerkEntitled);
+            const access = resolveSubscriptionAccess(sub, clerkEntitled);
+
+            // The badge reflects resolved access, not the stored status
+            // alone: an ACTIVE record without its Clerk entitlement would
+            // otherwise read as live service.
+            const entitlementBlocked =
+              access.reason === "ENTITLEMENT_MISSING";
+            const tone = entitlementBlocked
+              ? "muted"
+              : (SUBSCRIPTION_STATUS_TONE[sub.status] ?? "neutral");
+            const label = entitlementBlocked
+              ? "Not entitled"
+              : (SUBSCRIPTION_STATUS_LABELS[sub.status] ?? sub.status);
+            const serviceLabel =
+              SERVICE_TYPE_LABELS[sub.serviceType] ?? sub.serviceType;
+            const serviceDesc =
+              SERVICE_TYPE_DESCRIPTIONS[sub.serviceType] ?? "";
 
             return (
               <li key={sub.id}>
@@ -117,11 +131,12 @@ export default async function PortalSubscriptionsPage() {
                       {periodDateFormatter.format(sub.currentPeriodEndsAt)}
                     </span>
                   ) : null}
-                  {!accessActive && sub.status === "CANCELED" ? (
-                    <span style={{ color: "var(--color-signal, #e53e3e)", fontSize: "0.85rem" }}>
-                      Access has ended
+                  {access.active ? null : (
+                    <span className="portal-work-list__alert">
+                      {ACCESS_ENDED_NOTES[access.reason] ??
+                        "This service is not active."}
                     </span>
-                  ) : null}
+                  )}
                 </div>
                 <span className={`status-mark status-mark--${tone}`}>
                   {label}

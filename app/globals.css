@@ -1289,6 +1289,13 @@ textarea:focus {
   margin-top: 6px;
 }
 
+/* Access-loss note inside a portal list row. Uses the theme-aware danger
+   token so it stays legible in both light and dark themes. */
+.portal-work-list .portal-work-list__alert {
+  color: var(--danger);
+  font-size: 0.85rem;
+}
+
 .link-button--danger {
   border: none;
   padding: 2px 4px;
