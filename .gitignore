@@ -1,7 +1,11 @@
 node_modules/
 .next/
 lib/generated/prisma/
-.claude/
+.claude/*
+!.claude/skills/
+!.claude/agents/
+factory/board.json
+factory/jobs/
 .cache/
 .DS_Store
 .env
@@ -11,3 +15,19 @@ tsconfig.tsbuildinfo
 .gstack/
 playwright-report/
 test-results/
+
+# Env files: only .env.example is tracked. Covers .env.local, .env.production,
+# and backups such as .env.bkup, .env.local.bkup, .env.local.bak, .env.old.
+.env*
+!.env.example
+.env*.bkup
+*.env.bkup
+*.env.bak
+
+# Scratch and generated output
+_to_delete/
+_site/
+Claude outputs/
+
+# Raw CodeRabbit CLI transcripts; findings are recorded in context/current-issues.md
+context/coderabbit-*.txt
