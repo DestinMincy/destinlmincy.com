@@ -1,83 +1,53 @@
 import type { Metadata } from "next";
 import Image from "next/image";
-import Link from "next/link";
+
+import "@/app/styles/marketing-a.css";
+import { QuickContact } from "@/components/marketing/home/QuickContact";
 
 const workingRules = [
   "You talk to the person building the thing.",
-  "Progress stays visible while the work is active.",
-  "Plain language wins over theater.",
+  "Progress stays visible in your portal while the work is active.",
+  "Plain language over theater.",
   "Bad fits get called early.",
 ];
 
 export const metadata: Metadata = {
   title: "About",
   description:
-    "Founder and operator of Destin L Mincy Software and AI Agency in Maryville, Tennessee.",
+    "Destin L Mincy builds websites, web apps, automations and AI agents for small businesses in Maryville, Tennessee and the Smokies.",
 };
 
 export default function AboutPage() {
   return (
     <>
-      <section className="page-hero">
-        <div className="container page-hero__inner">
-          <p className="eyebrow">About</p>
-          <h1>Built here. Built right.</h1>
-          <p className="lead">
-            Destin L Mincy Software and AI Agency is a one-operator shop in
-            Maryville, Tennessee, focused on AI agents and production software
-            for small businesses.
+      <section className="wrap ma-intro" aria-labelledby="ma-title">
+        <div className="mk-sec-hexframe mk-sec-hexframe--lg">
+          <Image src="/img/destin-headshot.jpg" alt="Destin L Mincy" width={680} height={772} priority />
+        </div>
+        <div className="ma-copy">
+          <h1 id="ma-title" className="disp mk-sec-h1">
+            I’m Destin. I build software in Maryville.
+          </h1>
+          <p className="mk-sec-p">
+            The agency is me. When you email, I answer. When something breaks, I’m the one who fixes it. I’ve been
+            writing code for almost 20 years, and I’ve built websites for local businesses that still call me first.
           </p>
-        </div>
-      </section>
-
-      <section className="section">
-        <div className="container founder-layout">
-          <figure className="founder-frame">
-            <Image
-              src="/img/destin-headshot.jpg"
-              alt="Destin L Mincy"
-              width={640}
-              height={640}
-              priority
-            />
-          </figure>
-
-          <div className="prose-block">
-            <p className="eyebrow">Destin L Mincy</p>
-            <h2>One senior builder, from first call to production.</h2>
-            <p>
-              I have spent twenty years shipping production code across web
-              apps, backends, data pipelines, internal tools, and AI
-              integrations. The agency is where that experience gets pointed at
-              small-business work that keeps repeating.
-            </p>
-            <p>
-              The pattern is familiar: the business has a real workflow, the
-              available tools almost fit, and the owner is stuck between manual
-              effort and a bloated custom build. Narrow agents sit in that gap
-              when the task is specific enough to run safely.
-            </p>
-            <p>
-              The first product is <Link href="/work">ELATUM</Link>, AI guest
-              support for short-term rental operators in the Smokies.
-            </p>
-          </div>
-        </div>
-      </section>
-
-      <section className="section section--tight">
-        <div className="container narrow">
-          <div className="section-heading">
-            <p className="eyebrow">How I work</p>
-            <h2>Small shop. Direct accountability.</h2>
-          </div>
-          <ul className="check-list">
+          <p className="mk-sec-p">
+            Lately my time goes to two things: ELATUM, a product of my own, and client work like Copper &amp; Ink, the
+            new site and store for The Olympia Salon in Maryville, TN. Both come from the same goal: bring more value
+            to the businesses here in the Smokies.
+          </p>
+          <ul className="ink-top ma-rules">
             {workingRules.map((rule) => (
-              <li key={rule}>{rule}</li>
+              <li key={rule} className="hair">
+                {rule}
+              </li>
             ))}
           </ul>
         </div>
       </section>
+
+      <QuickContact />
     </>
   );
 }

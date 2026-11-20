@@ -68,13 +68,13 @@ export const footerColumns = [
   },
 ] as const;
 
+/** Contact topic chips (M07). `/contact?topic=<value>` preselects one. */
 export const topicOptions = [
-  { value: "agent-build", label: "A new AI agent build" },
-  { value: "agent-ops", label: "Ongoing agent ops" },
-  { value: "elatum", label: "ELATUM for my rental" },
-  { value: "software-build", label: "Custom software or contract work" },
-  { value: "partnership", label: "Partnership or referral" },
-  { value: "other", label: "Something else" },
+  { value: "ai-agent", label: "An AI agent" },
+  { value: "website", label: "A website or web app" },
+  { value: "automation", label: "An automation" },
+  { value: "tool-setup", label: "Tool setup" },
+  { value: "not-sure", label: "Not sure yet" },
 ] as const;
 
 export type TopicValue = (typeof topicOptions)[number]["value"];

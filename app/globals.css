@@ -1324,12 +1324,6 @@ textarea:focus {
     --container: calc(100vw - 24px);
   }
 
-  h1 {
-    max-width: 9ch;
-    font-size: clamp(2.55rem, 11.5vw, 3.15rem);
-    line-height: 1;
-  }
-
   .brand__text {
     max-width: 150px;
     white-space: normal;

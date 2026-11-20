@@ -15,7 +15,17 @@ Branch `unit-17-redesign`, cut from `fix/clerk-portal-onboarding`. Spec: `contex
 ### Steps
 
 - **R1 Foundation (done).** Archivo and Atkinson Hyperlegible Next self-hosted (Zilla Slab and Hanken Grotesk removed). Role tokens for light and dark in `app/styles/tokens.css` from the spec role tables; old token names in `app/globals.css` alias the new roles until each page is ported. Shared primitives in `app/styles/components.css` (buttons, pills, panels, fields, tables that collapse to cards, tabs, crumbs, hex markers, filter pills, theme control). Shells in `app/styles/shells.css`: marketing header and dark footer (new `app/(marketing)` route group, URLs unchanged), portal header with account menu and phone tab bar, admin layout (`app/admin/layout.tsx`) with sidebar, top bar and phone tab bar plus More sheet. Three-option theme control (System, Light, Dark) replaces `ThemeToggle`; the bootstrap script follows the OS live while the setting is System. Removed: `ThemeToggle`, `HexAtmosphere`, and the header Clerk menu (`HeaderAuth`, `lib/auth/header-role.ts`): the boards replace it with a "Client sign-in" link to `/portal`. `apple-touch-icon` now points at the committed 180x180 PNG (closes that item in `current-issues.md`). Every text token pair checked at WCAG AA in both themes (lowest 5.1:1).
-- R2 Marketing, R3 Portal, R4 Admin existing routes, R5 Global templates, R6 Reminders, R7 Cross-client lists, R8 Notes: pending.
+- **R2 Marketing (done).** M01 to M14 ported. Home hero video (`components/marketing/HeroVideo.tsx`): AV1 WebM then MP4, portrait below 768px, poster only under reduced motion, sources follow the resolved theme live; dark uses the dusk posters and picks up `hero-dusk-{landscape,portrait}.{webm,mp4}` with no code change once rendered (missing files fall back to the dusk poster). One featured carousel (`components/marketing/work/FeaturedCarousel.tsx`, data in `lib/work.ts`) serves Home and Work; Work has a filterable list (filter pills filter one list). New routes: `/work/copper-ink`, `/work/elatum`, `/terms`, `/privacy` (all in the sitemap), and `app/not-found.tsx`. Notes keeps `/blog` URLs and the feed. `content/blog/introducing-elatum.md`: Airbnb, VRBO and pricing removed; it now says Hostfully and OwnerRez, no partner application required. Contact topics are the board's five (`ai-agent`, `website`, `automation`, `tool-setup`, `not-sure`); old `?topic=` values preselect nothing. Forms still post natively to Formspree; with JavaScript they post the same fields and show the board's sent state. Sign-in and sign-up keep Clerk's components, themed, with the boards' footer wording via `ClerkProvider` localization. Header marks the current section.
+- R3 Portal, R4 Admin existing routes, R5 Global templates, R6 Reminders, R7 Cross-client lists, R8 Notes, R9 Notifications: pending.
+
+### Owner decisions (2026-11-20)
+
+Asked because the boards promise behaviour the app did not have:
+
+1. Portal milestone Approve (P05): the browser waits 8 seconds before calling the existing approve action; Undo cancels. Server rules unchanged. Leaving the page inside the window records nothing.
+2. Notification sentences on the boards ("You'll get an email when something needs you", "Destin will be notified", "Destin sees this right away") are to be implemented, not dropped. Sender: Amazon SES (`@aws-sdk/client-sesv2`). Added as step **R9 Notifications**.
+3. Built in Unit 17: portal "Review and sign" (DocuSign embedded signing, R3), admin "Invite" with an Invited client-user status (Clerk invitations, R4), and the admin Today "Signals" panel backed by new event logging (R4). Each needs an additive migration beyond the spec's three data changes.
+4. Signals "Stripe: connected" is a real check: new dependency `stripe` and a `STRIPE_SECRET_KEY` env var, used only to verify the key.
 
 ### Verification harness
 
@@ -27,6 +37,11 @@ Branch `unit-17-redesign`, cut from `fix/clerk-portal-onboarding`. Spec: `contex
 - `npm audit`: high-severity ReDoS in `effect` via the Prisma CLI config loader (dev tooling only). The only automatic fix downgrades Prisma to 6; left open.
 - `next dev` 16.4.6 appends a "nextjs-agent-rules" block to `AGENTS.md`. Left uncommitted: keeping it is the owner's call.
 - Admin top bar search ("Jump to a client, contract or invoice") and "New project" need routes; built in R4.
+- R2 copy and facts for the owner: Copper & Ink "Visit the site" points to `https://theolympiasalon.com` (inferred from the board); "Tina-Marie" is named in the M04 placeholder; empty-filter messages on Work: the board gives only Automation's ("No automation projects here yet. Most of that work ships inside bigger builds."), Tool setup reuses that sentence with "tool setup", AI agents and Websites have one-line versions (unreachable while those categories have projects). Confirm or replace.
+- Terms and Privacy carry an added visible notice "Draft pending attorney review. Not yet in effect." (the boards show none; the spec requires the draft to be marked).
+- Clerk instance: Apple, Facebook and Google sign-in are enabled, so M12/M13 show three provider buttons where the boards show only "Continue with Google". Clerk's sign-up button reads "Continue", the board "Create account". Both are Clerk dashboard or localization choices.
+- The Olympia slide art shows "Book Now" buttons although the salon takes no online bookings; it is the stand-in art the spec already lists for replacement.
+- `content/blog/agents-as-a-service-explained.md` description ends "how DLM Agency builds them"; the M08 board reads "how they get built". Not changed (the board may be abbreviating).
 
 ## Current Goal
 

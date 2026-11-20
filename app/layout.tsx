@@ -51,6 +51,12 @@ export const viewport: Viewport = {
   colorScheme: "light dark",
 };
 
+/** Clerk footer links worded as on the M12 and M13 boards. */
+const clerkLocalization = {
+  signIn: { start: { actionText: "New client?", actionLink: "Create your account" } },
+  signUp: { start: { actionText: "Already have an account?", actionLink: "Sign in" } },
+};
+
 /**
  * Root document: theme bootstrap (no flash, System follows the OS live) and
  * Clerk. Each surface (marketing, portal, admin) owns its own shell.
@@ -73,7 +79,7 @@ export default function RootLayout({
         <a className="skip-link" href="#main">
           Skip to content
         </a>
-        <ClerkProvider>{children}</ClerkProvider>
+        <ClerkProvider localization={clerkLocalization}>{children}</ClerkProvider>
       </body>
     </html>
   );

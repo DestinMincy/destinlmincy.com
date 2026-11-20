@@ -138,7 +138,7 @@ video {
 
 .wrap {
   width: 100%;
-  max-width: calc(var(--wrap) + 80px);
+  max-width: var(--wrap);
   margin: 0 auto;
   padding: 0 40px;
 }
@@ -487,9 +487,9 @@ video {
   align-items: center;
   height: 36px;
   padding: 0 14px;
-  border-radius: 999px;
+  border-radius: var(--radius-control);
   border: 1px solid var(--rule-strong);
-  background: transparent;
+  background: var(--panel);
   color: var(--ink-2);
   font-size: 14px;
   font-weight: 600;

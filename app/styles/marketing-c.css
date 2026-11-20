@@ -1,0 +1,593 @@
+/*
+ * Unit 17 marketing, part C: Notes (M08, M09), legal (M10, M11), auth
+ * (M12, M13) and the 404 (M14). Values from design/redesign/html.
+ * Prefixes: mn- notes, ml- legal, mau- auth, m404- not found.
+ */
+
+/* ── Notes index (M08) ────────────────────────────────────────────────── */
+
+.mn-hero {
+  padding-top: 72px;
+  padding-bottom: 48px;
+}
+
+.mn-hero__row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 40px;
+}
+
+.mn-hero__title {
+  font-size: 56px;
+  line-height: 1.02;
+}
+
+.mn-hero__lede {
+  margin: 18px 0 0;
+  max-width: 640px;
+  font-size: 19px;
+  color: var(--ink-2);
+}
+
+.mn-hero__rss {
+  font-weight: 600;
+  font-size: 15px;
+  white-space: nowrap;
+}
+
+.mn-list-sec {
+  padding-bottom: 96px;
+}
+
+.mn-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 2px solid var(--rule-emphasis);
+}
+
+.mn-empty {
+  padding-top: 28px;
+  font-size: 17px;
+  color: var(--ink-2);
+}
+
+.mn-row {
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr) 120px;
+  gap: 32px;
+  align-items: baseline;
+  padding: 28px 0;
+  border-top: 1px solid var(--rule);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.mn-row:hover {
+  color: var(--ink);
+}
+
+.mn-row:hover .mn-row__title {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.12em;
+}
+
+.mn-row__title {
+  font-size: 26px;
+  line-height: 1.15;
+}
+
+.mn-row__desc {
+  margin: 8px 0 0;
+  max-width: 680px;
+  font-size: 17px;
+  color: var(--ink-2);
+}
+
+.mn-row__time {
+  text-align: right;
+}
+
+/* ── Notes article (M09) ──────────────────────────────────────────────── */
+
+.mn-art {
+  padding: 64px 0 88px;
+}
+
+.mn-art__inner {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 0 40px;
+}
+
+.mn-art__crumb {
+  margin-bottom: 24px;
+}
+
+.mn-art__crumb [aria-current="page"] {
+  color: var(--ink-2);
+}
+
+.mn-art__title {
+  font-size: 48px;
+  line-height: 1.05;
+}
+
+.mn-byline {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 24px 0 40px;
+  padding-bottom: 24px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.mn-byline__hex {
+  flex: none;
+  width: 44px;
+  height: 50px;
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+  background: var(--raised);
+}
+
+.mn-byline__hex img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.mn-byline__name {
+  margin: 0;
+  font-weight: 600;
+}
+
+.mn-art__foot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 24px;
+  margin-top: 48px;
+  padding-top: 24px;
+  border-top: 2px solid var(--rule-emphasis);
+}
+
+.mn-sibling {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-decoration: none;
+}
+
+.mn-sibling__title {
+  margin-top: 4px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.mn-sibling:hover .mn-sibling__title {
+  text-decoration: underline;
+}
+
+.mn-cta {
+  padding: 18px;
+}
+
+.mn-cta__title {
+  margin: 0;
+  font-weight: 600;
+}
+
+.mn-cta__link {
+  font-weight: 600;
+  font-size: 15px;
+}
+
+/* Rendered Markdown (articles) and the legal placeholder text. */
+
+.mn-prose > :first-child {
+  margin-top: 0;
+}
+
+.mn-prose p,
+.mn-prose li {
+  font-size: 18px;
+  line-height: 1.65;
+  color: var(--ink-2);
+}
+
+.mn-prose p {
+  margin: 0 0 18px;
+}
+
+.mn-prose h2,
+.mn-prose h3 {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-stretch: 112%;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+/* Boards set h2 at 28px on a 1.55 line; the tighter line keeps that rhythm
+   through the margins so wrapped headings stay compact. */
+.mn-prose h2 {
+  margin: 42px 0 17px;
+  font-size: 28px;
+  line-height: 1.15;
+}
+
+.mn-prose h3 {
+  margin: 28px 0 10px;
+  font-size: 21px;
+  line-height: 1.2;
+}
+
+.mn-prose strong {
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.mn-prose ul,
+.mn-prose ol {
+  margin: 0 0 18px;
+  padding-left: 1.3em;
+}
+
+.mn-prose li {
+  margin-bottom: 6px;
+}
+
+.mn-prose li::marker {
+  color: var(--muted);
+}
+
+.mn-prose blockquote {
+  margin: 0 0 18px;
+  padding-left: 18px;
+  border-left: 2px solid var(--rule-strong);
+}
+
+.mn-prose code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--sunken);
+  font-size: 0.9em;
+}
+
+.mn-prose pre {
+  margin: 0 0 18px;
+  padding: 14px 16px;
+  overflow-x: auto;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-control);
+  background: var(--sunken);
+}
+
+.mn-prose pre code {
+  padding: 0;
+  background: none;
+}
+
+.mn-prose img {
+  height: auto;
+  border-radius: var(--radius-control);
+}
+
+.mn-prose hr {
+  margin: 32px 0;
+  border: 0;
+  border-top: 1px solid var(--rule);
+}
+
+/* ── Legal (M10, M11) ─────────────────────────────────────────────────── */
+
+.ml-page {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 760px);
+  gap: 64px;
+  align-items: start;
+  padding-top: 64px;
+  padding-bottom: 96px;
+}
+
+.ml-toc {
+  position: sticky;
+  top: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ml-toc__label {
+  padding: 0 10px 8px;
+}
+
+.ml-toc a {
+  display: block;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  font-size: 14px;
+  color: var(--ink-2);
+  text-decoration: none;
+}
+
+.ml-toc a:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+.ml-toc a[aria-current="true"] {
+  background: var(--panel);
+  border-color: var(--rule);
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.ml-title {
+  font-size: 52px;
+  line-height: 1.02;
+}
+
+.ml-updated {
+  margin-top: 12px;
+}
+
+.ml-draft {
+  margin: 20px 0 0;
+  max-width: 760px;
+}
+
+.ml-prose {
+  margin-top: 24px;
+}
+
+.ml-prose h2 {
+  scroll-margin-top: 24px;
+}
+
+/* ── Sign in / sign up (M12, M13) ─────────────────────────────────────── */
+
+/* These boards have no marketing header or footer. */
+.mk-shell:has(.mau-page) > .mk-header,
+.mk-shell:has(.mau-page) > .mk-footer {
+  display: none;
+}
+
+.mau-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  min-height: max(100vh, 820px);
+}
+
+.mau-aside {
+  position: relative;
+  overflow: hidden;
+  background: var(--sunken);
+}
+
+.mau-aside__img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 75% 50%;
+}
+
+.mau-aside__img--dusk {
+  display: none;
+}
+
+:root[data-theme="dark"] .mau-aside__img--day {
+  display: none;
+}
+
+:root[data-theme="dark"] .mau-aside__img--dusk {
+  display: block;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .mau-aside__img--day {
+    display: none;
+  }
+
+  :root:not([data-theme]) .mau-aside__img--dusk {
+    display: block;
+  }
+}
+
+.mau-aside__inner {
+  position: relative;
+  padding: 40px;
+}
+
+.mau-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.mau-brand:hover {
+  color: var(--ink);
+}
+
+.mau-brand img {
+  width: auto;
+  height: 30px;
+}
+
+.mau-brand__name {
+  font-size: 19px;
+  line-height: 1;
+}
+
+.mau-aside__line {
+  margin: 120px 0 0;
+  max-width: 420px;
+  font-size: 40px;
+  line-height: 1.05;
+}
+
+.mau-main {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px;
+  min-width: 0;
+}
+
+.mau-card {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  width: 420px;
+  max-width: 100%;
+  padding: 36px;
+}
+
+.mau-card__title {
+  font-size: 28px;
+  line-height: 1.15;
+}
+
+.mau-card__intro {
+  margin: 0;
+  font-size: 15px;
+  color: var(--ink-2);
+}
+
+/* ── 404 (M14) ────────────────────────────────────────────────────────── */
+
+.m404 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: 64px;
+  align-items: center;
+  padding-top: 120px;
+  padding-bottom: 140px;
+}
+
+.m404__code {
+  font-size: 20px;
+  color: var(--muted);
+}
+
+.m404__title {
+  margin-top: 12px;
+  font-size: 64px;
+  line-height: 1;
+}
+
+.m404__lede {
+  margin: 20px 0 0;
+  max-width: 520px;
+  font-size: 19px;
+  color: var(--ink-2);
+}
+
+.m404__links {
+  margin: 32px 0 0;
+  padding: 0;
+  max-width: 520px;
+  list-style: none;
+  border-top: 2px solid var(--rule-emphasis);
+}
+
+.m404__links a {
+  display: block;
+  padding: 14px 0;
+  border-top: 1px solid var(--rule);
+  font-weight: 600;
+}
+
+.m404__mark {
+  width: 360px;
+  height: auto;
+  opacity: 0.18;
+}
+
+/* ── Phone layer ──────────────────────────────────────────────────────── */
+
+@media (max-width: 767px) {
+  .mn-hero__row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 40px;
+  }
+
+  /* max-width: globals.css still caps every phone h1 at 9ch (pre-Unit 17). */
+  .mn-hero__title,
+  .mn-art__title,
+  .ml-title,
+  .m404__title {
+    max-width: none;
+    font-size: 38px;
+    line-height: 1.05;
+  }
+
+  .mn-list-sec {
+    padding-top: 48px;
+    padding-bottom: 48px;
+  }
+
+  .mn-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mn-row__title {
+    font-size: 28px;
+    line-height: 1.1;
+  }
+
+  .mn-art__foot {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ml-page {
+    grid-template-columns: minmax(0, 1fr);
+    padding-top: 48px;
+    padding-bottom: 48px;
+  }
+
+  .ml-toc {
+    position: static;
+  }
+
+  .mau-page {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
+  }
+
+  .mau-aside {
+    display: none;
+  }
+
+  .mau-main {
+    align-items: flex-start;
+  }
+
+  .mau-card {
+    width: 100%;
+  }
+
+  .mau-card__title {
+    max-width: none;
+    font-size: 38px;
+    line-height: 1.05;
+  }
+
+  .m404 {
+    grid-template-columns: minmax(0, 1fr);
+    padding-top: 48px;
+    padding-bottom: 48px;
+  }
+
+  .m404__mark {
+    width: 100%;
+  }
+}

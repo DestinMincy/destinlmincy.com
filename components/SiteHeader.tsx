@@ -1,7 +1,7 @@
 import Link from "next/link";
 
+import { NavLinks } from "@/components/marketing/NavLinks";
 import { Icon } from "@/components/ui/Icon";
-import { marketingNav } from "@/lib/site";
 
 /**
  * Marketing header (M01 to M14). Desktop: inline nav. Phone: logo plus a menu
@@ -18,11 +18,7 @@ export function SiteHeader() {
         </Link>
 
         <nav aria-label="Main" className="mk-nav">
-          {marketingNav.map((item) => (
-            <Link key={item.href} href={item.href} className="mk-nav__link">
-              {item.label}
-            </Link>
-          ))}
+          <NavLinks className="mk-nav__link" />
           <Link href="/contact" className="btn btn--sm btn--primary">
             Tell me the task
           </Link>
@@ -38,11 +34,7 @@ export function SiteHeader() {
             </span>
           </summary>
           <nav aria-label="Main" className="mk-menu__panel">
-            {marketingNav.map((item) => (
-              <Link key={item.href} href={item.href} className="mk-menu__link">
-                {item.label}
-              </Link>
-            ))}
+            <NavLinks className="mk-menu__link" />
             <Link href="/contact" className="btn btn--primary">
               Tell me the task
             </Link>

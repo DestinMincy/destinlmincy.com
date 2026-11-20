@@ -4,6 +4,10 @@
  * This themes Clerk's own components; it is not a custom auth screen.
  */
 export const clerkAppearance = {
+  options: {
+    // Full-width "Continue with ..." buttons, as on the M12/M13 boards.
+    socialButtonsVariant: "blockButton",
+  },
   variables: {
     colorPrimary: "#1d5fcc",
     colorBackground: "var(--panel)",
@@ -26,11 +30,16 @@ export const clerkAppearance = {
       color: "var(--on-primary)",
       boxShadow: "none",
       fontWeight: 600,
+      fontSize: "15px",
+      textTransform: "none",
       height: "44px",
       "&:hover, &:focus": {
         backgroundColor: "var(--primary-hover)",
         color: "var(--on-primary)",
       },
+    },
+    buttonArrowIcon: {
+      display: "none",
     },
     card: {
       boxShadow: "none",
@@ -42,8 +51,118 @@ export const clerkAppearance = {
       fontWeight: 700,
       letterSpacing: "-0.02em",
     },
+    // One full-width button per provider, stacked.
+    socialButtons: {
+      display: "flex",
+      flexDirection: "column",
+      gap: "8px",
+    },
+    // .btn--secondary: panel fill, silver outline, ink text.
+    socialButtonsBlockButton: {
+      width: "100%",
+      height: "44px",
+      backgroundColor: "var(--panel)",
+      border: "1px solid var(--rule-strong)",
+      boxShadow: "none",
+      color: "var(--ink)",
+      "&:hover": {
+        backgroundColor: "var(--panel)",
+        borderColor: "var(--muted)",
+      },
+    },
+    socialButtonsBlockButtonText: {
+      fontSize: "15px",
+      fontWeight: 600,
+      color: "var(--ink)",
+    },
+    dividerLine: {
+      backgroundColor: "var(--rule)",
+    },
+    dividerText: {
+      fontSize: "13px",
+      color: "var(--muted)",
+    },
+    formFieldLabel: {
+      textAlign: "left",
+      fontSize: "14px",
+      fontWeight: 600,
+      color: "var(--ink)",
+    },
+    // .input: 44px control, silver outline.
+    formFieldInput: {
+      height: "44px",
+      backgroundColor: "var(--input)",
+      border: "1px solid var(--rule-strong)",
+      boxShadow: "none",
+      fontSize: "15px",
+      color: "var(--ink)",
+    },
+    footerActionText: {
+      whiteSpace: "nowrap",
+      fontSize: "14px",
+      color: "var(--ink-2)",
+    },
     footerActionLink: {
+      fontSize: "14px",
+      fontWeight: 400,
       color: "var(--link)",
+      textDecoration: "underline",
+      textUnderlineOffset: "0.16em",
+      "&:hover": {
+        color: "var(--link-hover)",
+      },
+    },
+  },
+} as const;
+
+/**
+ * The sign-in and sign-up pages (M12, M13) draw their own panel, heading and
+ * intro line, so Clerk's card loses its frame and header and sits flush inside
+ * that panel. Appearance only: the flow, fields and links are Clerk's.
+ */
+export const clerkAuthPageAppearance = {
+  ...clerkAppearance,
+  elements: {
+    ...clerkAppearance.elements,
+    rootBox: {
+      width: "100%",
+    },
+    cardBox: {
+      width: "100%",
+      maxWidth: "100%",
+      boxShadow: "none",
+      border: "none",
+      borderRadius: 0,
+      backgroundColor: "transparent",
+    },
+    card: {
+      width: "100%",
+      padding: 0,
+      gap: "18px",
+      boxShadow: "none",
+      border: "none",
+      borderRadius: 0,
+      backgroundColor: "transparent",
+    },
+    header: {
+      display: "none",
+    },
+    footer: {
+      backgroundColor: "transparent",
+      backgroundImage: "none",
+      borderTop: "none",
+      paddingTop: 0,
+      "& > div": {
+        borderTop: "none",
+        justifyContent: "center",
+      },
+    },
+    footerAction: {
+      width: "100%",
+      flexWrap: "wrap",
+      justifyContent: "center",
+      gap: "4px",
+      padding: 0,
     },
   },
 } as const;

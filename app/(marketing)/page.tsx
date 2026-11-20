@@ -1,115 +1,138 @@
 import Link from "next/link";
 
-import { HexMark } from "@/components/HexMark";
-import { site } from "@/lib/site";
+import "@/app/styles/marketing-a.css";
+import { HeroVideo } from "@/components/marketing/HeroVideo";
+import "@/app/styles/marketing-b.css";
+import { FeaturedCarousel } from "@/components/marketing/work/FeaturedCarousel";
+import { featuredSlides } from "@/lib/work";
+import { HexIcon } from "@/components/marketing/home/HexIcon";
+import { QuickContact } from "@/components/marketing/home/QuickContact";
+import { WhenNo } from "@/components/marketing/home/WhenNo";
 
-const proofPoints = [
-  "Twenty years of production engineering",
-  "One builder from discovery through launch",
-  "AI agents shaped around a real workflow",
+const chores = [
+  {
+    chore: "Reading every order form, quote request or invoice that comes in",
+    build: "An AI agent that reads each one, pulls out the details, files them, and flags the ones that don’t add up.",
+    service: { href: "/services#ai-agents", label: "AI agents" },
+  },
+  {
+    chore: "Running the business out of a spreadsheet",
+    build: "A web app built around your data: customers, orders, inventory, schedules.",
+    service: { href: "/services#websites", label: "Websites and web apps" },
+  },
+  {
+    chore: "Copying the same details from one system to another",
+    build: "A standard automation that moves it for you. No AI needed, so none used.",
+    service: { href: "/services#automation", label: "Automation" },
+  },
+  {
+    chore: "Five subscriptions that don’t talk to each other",
+    build: "The right existing tools, set up and connected, with your team shown how to use them.",
+    service: { href: "/services#tool-setup", label: "Tool setup" },
+  },
 ];
 
-const problems = [
-  {
-    title: "Repeat tasks keep stealing the day",
-    body: "Guest messages, lead qualification, support replies, invoice follow-up. Same decisions, different timestamp. An agent can run that playbook.",
-  },
-  {
-    title: "A full-time hire is too much",
-    body: "Some work is important but not large enough to justify another salary. A narrow agent can cover the task without adding headcount.",
-  },
-  {
-    title: "Off-the-shelf tools almost fit",
-    body: "Almost-fit software creates manual cleanup. Custom software and agents should match the way the business actually runs.",
-  },
-];
+const portalRows = [
+  { item: "Service agreement", detail: "Signed Oct 3", status: "Signed by both", tone: "ok" },
+  { item: "Deposit", detail: "$3,600.00", status: "Paid", tone: "ok" },
+  { item: "Milestone 2", detail: "$2,400.00", status: "Invoice sent", tone: "gold" },
+] as const;
 
 export default function HomePage() {
   return (
     <>
-      <section className="hero-section">
-        <div className="container hero-section__inner">
-          <div className="hero-section__copy">
-            <p className="eyebrow">AI agents and software</p>
-            <h1>Software that handles the work your team keeps repeating.</h1>
-            <p className="lead">
-              I build narrow AI agents and custom software for small businesses:
-              practical systems that take over specific tasks, run in production,
-              and fit the way the operation already works.
-            </p>
-            <div className="button-row">
-              <Link className="button button--primary" href="/contact">
-                Talk to me
-              </Link>
-              <Link className="button button--secondary" href="/work">
-                See the work
-              </Link>
-            </div>
+      <section className="mh-hero" aria-labelledby="mh-hero-title">
+        <HeroVideo />
+        <div className="wrap mh-hero__body">
+          <h1 id="mh-hero-title" className="disp mh-hero__title">
+            Hand me the task you keep doing.
+          </h1>
+          <p className="mh-hero__sub">
+            I build AI agents, websites and automations for small businesses around the Smokies.
+          </p>
+          <div className="mh-hero__actions">
+            <Link className="btn btn--primary" href="/contact">
+              Tell me the task
+            </Link>
+            <Link className="btn btn--secondary" href="/work">
+              See the work
+            </Link>
           </div>
-
-          <aside className="hero-panel" aria-label="Agency proof points">
-            <HexMark size="lg" />
-            <p className="hero-panel__kicker">Based in Maryville, Tennessee</p>
-            <ul>
-              {proofPoints.map((point) => (
-                <li key={point}>{point}</li>
-              ))}
-            </ul>
-          </aside>
         </div>
       </section>
 
-      <section className="section">
-        <div className="container">
-          <div className="section-heading">
-            <p className="eyebrow">Where this fits</p>
-            <h2>The work piles up because the process is real.</h2>
+      <section className="wrap mh-chores" aria-labelledby="mh-chores-title">
+        <div className="mh-chores__intro">
+          <h2 id="mh-chores-title" className="disp mk-sec-h2">
+            Most projects start as a chore someone is sick of.
+          </h2>
+          <p className="mk-sec-p">Each one points to a different kind of fix. Part of my job is telling you which.</p>
+        </div>
+        <div className="ink-top">
+          <div className="mh-chores__row mh-chores__head" aria-hidden="true">
+            <p className="lbl">The chore</p>
+            <p className="lbl">What I’d build</p>
+            <p className="lbl">Service</p>
           </div>
-          <div className="feature-grid">
-            {problems.map((problem) => (
-              <article className="feature-card" key={problem.title}>
-                <HexMark size="sm" />
-                <h3>{problem.title}</h3>
-                <p>{problem.body}</p>
-              </article>
+          <ul>
+            {chores.map((row) => (
+              <li key={row.service.href} className="hair mh-chores__row">
+                <p className="disp mh-chores__chore">{row.chore}</p>
+                <p className="mh-chores__build">{row.build}</p>
+                <Link className="mh-chores__service" href={row.service.href}>
+                  {row.service.label}
+                </Link>
+              </li>
             ))}
-          </div>
+          </ul>
         </div>
       </section>
 
-      <section className="section section--split">
-        <div className="container split-panel">
-          <div>
-            <p className="eyebrow">Featured agent</p>
-            <h2>ELATUM: AI guest support for Smokies rentals.</h2>
-            <p>
-              ELATUM handles guest support for short-term rental operators:
-              property answers, local recommendations, booking context, and
-              operational follow-up.
-            </p>
-          </div>
-          <div className="split-panel__actions">
-            <a className="button button--secondary" href={site.links.elatum}>
-              Visit ELATUM
-            </a>
-            <a className="button button--secondary" href={site.links.elatumDemo}>
-              Try the demo
-            </a>
-          </div>
-        </div>
-      </section>
+      <FeaturedCarousel slides={featuredSlides} />
 
-      <section className="section">
-        <div className="container cta-panel">
-          <div>
-            <p className="eyebrow">Next step</p>
-            <h2>Bring the task. I will tell you whether an agent fits.</h2>
-          </div>
-          <Link className="button button--primary" href="/contact">
-            Start the conversation
+      <section className="wrap mh-portal" aria-labelledby="mh-portal-title">
+        <div className="mh-portal__copy">
+          <h2 id="mh-portal-title" className="disp mk-sec-h2">
+            You won’t have to ask where things stand.
+          </h2>
+          <p className="mk-sec-p">
+            Every client gets a portal. You sign the contract there, pay invoices there, and approve each milestone
+            before I start the next one.
+          </p>
+          <Link className="mh-portal__link" href="/services#how-a-project-runs">
+            How a project runs
           </Link>
         </div>
+        <figure className="panel mh-portal__demo" aria-label="Example of the client portal">
+          <div className="mh-portal__bar">
+            <span className="mh-portal__who">Example client</span>
+            <span className="lbl">Client portal</span>
+          </div>
+          <div className="mh-portal__body">
+            <div className="mh-portal__review">
+              <HexIcon tone="gold" width={16} height={18} />
+              <p className="mh-portal__task">Review “Order dashboard”</p>
+              <span className="mh-portal__spacer" />
+              <span className="mh-portal__actions" aria-hidden="true">
+                <span className="btn btn--sm btn--primary">Approve</span>
+                <span className="btn btn--sm btn--secondary">Request changes</span>
+              </span>
+            </div>
+            <div className="hair mh-portal__rows">
+              {portalRows.map((row) => (
+                <div key={row.item} className="mh-portal__row">
+                  <p>{row.item}</p>
+                  <p className="lbl tab">{row.detail}</p>
+                  <span className={`pill ${row.tone === "ok" ? "pill--ok" : "pill--gold"}`}>{row.status}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </figure>
       </section>
+
+      <WhenNo sunken />
+      <QuickContact />
     </>
   );
 }

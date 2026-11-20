@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import "@/app/styles/marketing-c.css";
 import { getAllPosts } from "@/lib/blog";
 import { site } from "@/lib/site";
+
+import { formatPostDate, readingMinutes } from "./post-meta";
 
 export const metadata: Metadata = {
   title: "Notes",
@@ -17,59 +20,48 @@ export const metadata: Metadata = {
   },
 };
 
-const postDateFormatter = new Intl.DateTimeFormat("en-US", {
-  month: "long",
-  day: "numeric",
-  year: "numeric",
-});
-
+/** M08 Notes. Posts still come from content/blog (the database move is R8). */
 export default async function BlogIndexPage() {
   const posts = await getAllPosts();
 
   return (
-    <div>
-      <div className="page-hero">
-        <div className="container page-hero__inner">
-          <p className="eyebrow">Notes</p>
-          <h1>Writing</h1>
-          <p className="lead">
-            Thoughts on AI agents, software builds, and running a small
-            technical agency.
-          </p>
+    <>
+      <div className="wrap mn-hero">
+        <div className="mn-hero__row">
+          <div>
+            <h1 className="disp mn-hero__title">Notes</h1>
+            <p className="mn-hero__lede">
+              What I’m learning while building agents and software for small businesses.
+            </p>
+          </div>
+          <a className="mn-hero__rss" href="/blog/feed.xml">
+            RSS feed
+          </a>
         </div>
       </div>
 
-      <div className="container section section--tight">
+      <section className="wrap mn-list-sec" aria-label="All notes">
         {posts.length === 0 ? (
-          <p className="lead">No posts yet. Check back soon.</p>
+          <p className="mn-list mn-empty">No posts yet. Check back soon.</p>
         ) : (
-          <ol className="blog-list">
+          <ol className="mn-list">
             {posts.map((post) => (
-              <li key={post.slug} className="blog-list__item">
-                <time
-                  className="blog-list__date"
-                  dateTime={post.date}
-                >
-                  {postDateFormatter.format(new Date(post.date + "T12:00:00"))}
-                </time>
-                <h2 className="blog-list__title">
-                  <Link href={`/blog/${post.slug}`}>{post.title}</Link>
-                </h2>
-                <p className="blog-list__desc">{post.description}</p>
-                {post.tags && post.tags.length > 0 ? (
-                  <ul className="blog-tag-list" aria-label="Tags">
-                    {post.tags.map((tag) => (
-                      <li key={tag} className="blog-tag">
-                        {tag}
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
+              <li key={post.slug}>
+                <Link href={`/blog/${post.slug}`} className="mn-row">
+                  <time className="lbl tab" dateTime={post.date}>
+                    {formatPostDate(post.date)}
+                  </time>
+                  <div>
+                    <h2 className="disp mn-row__title">{post.title}</h2>
+                    <p className="mn-row__desc">{post.description}</p>
+                  </div>
+                  <p className="lbl mn-row__time">{readingMinutes(post)} min read</p>
+                </Link>
               </li>
             ))}
           </ol>
         )}
-      </div>
-    </div>
+      </section>
+    </>
   );
 }

@@ -1,0 +1,681 @@
+/*
+ * Unit 17 marketing, part B: Work (M03, prefix mw-) and the case studies
+ * (M04, M05, prefix cs-). Values from design/redesign/html/M03-Work.html,
+ * M04-Case-Copper-Ink.html and M05-Case-ELATUM.html. Role tokens only.
+ */
+
+/* ── Work: page head ──────────────────────────────────────────────────── */
+
+.mw-head {
+  padding-top: 72px;
+  padding-bottom: 48px;
+}
+
+.mw-head__title {
+  font-size: 56px;
+  line-height: 1.02;
+}
+
+.mw-head__lede {
+  max-width: 640px;
+  margin-top: 18px;
+  font-size: 19px;
+  color: var(--ink-2);
+}
+
+/* ── Work: featured carousel (dark in both themes) ────────────────────── */
+
+.mw-car {
+  position: relative;
+  height: 540px;
+  overflow: hidden;
+  background: var(--inverse-ground);
+  color: var(--d-ink);
+}
+
+.mw-car :focus-visible {
+  outline-color: var(--d-blue);
+}
+
+.mw-car__slides,
+.mw-car__slide {
+  position: absolute;
+  inset: 0;
+}
+
+.mw-car__slide[hidden] {
+  display: none;
+}
+
+.mw-car__art,
+.mw-car__shade {
+  position: absolute;
+  inset: 0;
+}
+
+.mw-car__art picture {
+  display: block;
+  height: 100%;
+}
+
+.mw-car__img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: right center;
+}
+
+.mw-car__shade {
+  /* Left: text legibility. Bottom: keeps the controls readable when wide
+     screens crop the art down onto them. */
+  background:
+    linear-gradient(
+      0deg,
+      color-mix(in srgb, var(--inverse-ground) 70%, transparent) 0,
+      transparent 120px
+    ),
+    linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--inverse-ground) 80%, transparent) 0%,
+    color-mix(in srgb, var(--inverse-ground) 45%, transparent) 40%,
+    transparent 62%
+  );
+}
+
+.mw-car__text {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  max-width: 620px;
+  padding: 72px 40px 0;
+}
+
+.mw-car__kicker {
+  font-size: 15px;
+  color: var(--d-ink-2);
+}
+
+.mw-car .mw-car__title {
+  font-size: 56px;
+  line-height: 1;
+  color: var(--d-ink);
+}
+
+.mw-car__summary {
+  max-width: 480px;
+  font-size: 18px;
+  color: var(--d-ink-2);
+}
+
+.mw-car__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 6px;
+}
+
+.mw-car .mw-car__cta {
+  background: var(--d-blue);
+  color: var(--on-gold);
+}
+
+.mw-car .mw-car__cta:hover {
+  color: var(--on-gold);
+  filter: brightness(1.06);
+}
+
+.mw-car .mw-car__site {
+  background: transparent;
+  color: var(--d-ink);
+  border-color: var(--rule-strong);
+}
+
+.mw-car .mw-car__site:hover {
+  color: var(--d-ink);
+  border-color: var(--d-muted);
+}
+
+.mw-car__ctrl {
+  position: absolute;
+  left: 40px;
+  right: 40px;
+  bottom: 20px;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 24px;
+  border-top: 1px solid color-mix(in srgb, var(--d-ink) 25%, transparent);
+}
+
+.mw-car__tabs {
+  display: flex;
+  gap: 24px;
+}
+
+.mw-car__tab {
+  height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  font-size: 15px;
+  color: var(--d-ink-2);
+  cursor: pointer;
+}
+
+.mw-car__tab[aria-selected="true"] {
+  color: var(--d-ink);
+  font-weight: 600;
+  box-shadow: inset 0 -2px 0 var(--gold);
+}
+
+.mw-car__spacer {
+  flex: 1;
+}
+
+.mw-car__count {
+  margin: 0;
+  font-size: 14px;
+  color: var(--d-ink-2);
+}
+
+.mw-car__arrow {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-control);
+  border: 1px solid color-mix(in srgb, var(--d-muted) 60%, transparent);
+  background: transparent;
+  color: var(--d-ink);
+  font-size: 18px;
+  cursor: pointer;
+}
+
+.mw-car__arrow:hover {
+  border-color: var(--d-muted);
+}
+
+/* ── Work: grid ───────────────────────────────────────────────────────── */
+
+.mw-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding-top: 56px;
+  padding-bottom: 88px;
+}
+
+.mw-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* The pills sit in the bar's own flow so the count can share their last line. */
+.mw-filter .filter-pills {
+  display: contents;
+}
+
+.mw-filter__spacer {
+  flex: 1;
+}
+
+.mw-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mw-list > li + li {
+  border-top: 1px solid var(--rule);
+}
+
+.mw-row {
+  display: grid;
+  grid-template-columns: 320px minmax(0, 1fr) 220px 80px;
+  gap: 32px;
+  align-items: center;
+  padding: 28px 0;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.mw-row:hover {
+  color: var(--ink);
+}
+
+.mw-row:hover .mw-row__title {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.12em;
+}
+
+.mw-row__thumb {
+  width: 320px;
+  height: 180px;
+  object-fit: cover;
+  border-radius: 8px;
+}
+
+.mw-row__title {
+  font-size: 30px;
+  line-height: 1.1;
+}
+
+.mw-row__summary {
+  margin-top: 8px;
+  font-size: 17px;
+  color: var(--ink-2);
+}
+
+.mw-row__meta {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mw-row__year {
+  text-align: right;
+}
+
+.mw-empty {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 24px;
+  padding: 24px;
+}
+
+.mw-empty__text {
+  font-size: 15px;
+  color: var(--ink-2);
+}
+
+/* ── Case study ───────────────────────────────────────────────────────── */
+
+.cs-hero {
+  padding-top: 56px;
+  padding-bottom: 40px;
+}
+
+.cs-crumb {
+  margin-bottom: 24px;
+}
+
+.cs-hero__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.7fr);
+  gap: 56px;
+  align-items: end;
+}
+
+.cs-hero__title {
+  font-size: 72px;
+  line-height: 0.98;
+}
+
+.cs-hero__lede {
+  max-width: 640px;
+  margin-top: 20px;
+  font-size: 21px;
+  color: var(--ink-2);
+}
+
+.cs-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 24px;
+  margin: 0;
+  font-size: 15px;
+}
+
+.cs-facts dd {
+  margin: 4px 0 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.cs-lead {
+  padding-bottom: 72px;
+}
+
+.cs-lead__img {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 12px;
+}
+
+.cs-section {
+  padding-bottom: 72px;
+}
+
+.cs-split {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 32px;
+}
+
+.cs-h2 {
+  font-size: 32px;
+  line-height: 1.1;
+}
+
+.cs-prose {
+  max-width: 720px;
+}
+
+.cs-prose p {
+  margin-bottom: 18px;
+  font-size: 18px;
+  line-height: 1.65;
+  color: var(--ink-2);
+}
+
+.cs-built__head {
+  margin-bottom: 20px;
+}
+
+.cs-built {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cs-built__item {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 32px;
+  padding: 20px 0;
+  border-top: 1px solid var(--rule);
+}
+
+.cs-built__item:first-child {
+  border-top: 0;
+}
+
+.cs-built .cs-built__title {
+  margin: 0;
+  font-size: 21px;
+  line-height: 1.2;
+}
+
+.cs-built__body {
+  font-size: 17px;
+  color: var(--ink-2);
+}
+
+.cs-sunken {
+  padding: 72px 0;
+  background: var(--sunken);
+}
+
+.cs-shots {
+  display: grid;
+  grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr);
+  gap: 24px;
+  align-items: end;
+  padding-top: 72px;
+  padding-bottom: 72px;
+}
+
+.cs-shots__desk,
+.cs-shots__phone {
+  width: 100%;
+  height: auto;
+  object-fit: cover;
+  border: 1px solid var(--rule);
+}
+
+.cs-shots__desk {
+  aspect-ratio: 1.6;
+  border-radius: 10px;
+}
+
+.cs-shots__phone {
+  aspect-ratio: 0.462;
+  border-radius: 22px;
+}
+
+.cs-shots--single {
+  display: block;
+}
+
+.cs-shots__single {
+  width: 100%;
+  max-width: 760px;
+  height: auto;
+  margin: 0 auto;
+  aspect-ratio: 1.45;
+  object-fit: cover;
+  object-position: center top;
+  border-radius: 12px;
+}
+
+.cs-changed {
+  font-size: 18px;
+  color: var(--ink-2);
+}
+
+.cs-result {
+  padding: 20px;
+  border: 1px dashed var(--muted);
+  border-radius: 8px;
+  font-size: 15px;
+  color: var(--muted);
+}
+
+.cs-stack {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cs-stack .cs-stack__pill {
+  height: 30px;
+  font-size: 14px;
+}
+
+.cs-next {
+  display: block;
+  padding: 64px 0;
+  background: var(--inverse-ground);
+  color: var(--d-ink);
+  text-decoration: none;
+}
+
+.cs-next:hover {
+  color: var(--d-ink);
+}
+
+.cs-next:focus-visible {
+  outline-color: var(--d-blue);
+  outline-offset: -4px;
+}
+
+.cs-next__inner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.cs-next__kicker {
+  font-size: 15px;
+  color: var(--d-muted);
+}
+
+.cs-next .cs-next__title {
+  margin-top: 8px;
+  font-size: 44px;
+  line-height: 1.05;
+  color: var(--d-ink);
+}
+
+.cs-next .cs-next__btn {
+  background: var(--d-blue);
+  color: var(--on-gold);
+}
+
+.cs-next:hover .cs-next__btn {
+  filter: brightness(1.06);
+}
+
+.cs-cta {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 56px;
+  align-items: start;
+  padding-top: 80px;
+  padding-bottom: 80px;
+}
+
+.cs-cta__copy {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.cs-cta__title {
+  font-size: 44px;
+  line-height: 1.05;
+}
+
+.cs-cta__lede {
+  font-size: 18px;
+  color: var(--ink-2);
+}
+
+.cs-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.cs-form__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+}
+
+.cs-form__submit {
+  align-self: flex-start;
+}
+
+.cs-hp {
+  position: absolute;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+/* ── Phone layer ──────────────────────────────────────────────────────── */
+
+@media (max-width: 767px) {
+  .mw-head__title,
+  .cs-hero__title {
+    font-size: 38px;
+    line-height: 1.05;
+  }
+
+  /* Carousel: portrait art, text pinned above the controls, no project tabs. */
+  .mw-car__img {
+    object-position: center top;
+  }
+
+  .mw-car__shade {
+    background: linear-gradient(
+      0deg,
+      color-mix(in srgb, var(--inverse-ground) 92%, transparent) 0%,
+      color-mix(in srgb, var(--inverse-ground) 60%, transparent) 50%,
+      transparent 75%
+    );
+  }
+
+  .mw-car__text {
+    position: absolute;
+    left: 20px;
+    right: 20px;
+    bottom: 84px;
+    max-width: none;
+    padding: 0;
+    gap: 10px;
+  }
+
+  .mw-car .mw-car__title {
+    font-size: 28px;
+    line-height: 1.1;
+  }
+
+  .mw-car__ctrl {
+    left: 20px;
+    right: 20px;
+  }
+
+  .mw-car__tabs {
+    display: none;
+  }
+
+  /* Grid rows stack. */
+  .mw-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mw-row__thumb {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 9;
+  }
+
+  .mw-row__title {
+    font-size: 28px;
+  }
+
+  .mw-empty {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  /* Case study */
+  .cs-hero__grid,
+  .cs-split,
+  .cs-built__item,
+  .cs-shots,
+  .cs-cta,
+  .cs-form__row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cs-h2,
+  .cs-cta__title {
+    font-size: 28px;
+    line-height: 1.1;
+  }
+
+  .cs-section,
+  .cs-shots,
+  .cs-sunken,
+  .cs-cta {
+    padding-top: 48px;
+    padding-bottom: 48px;
+  }
+
+  .cs-shots__phone {
+    width: 70%;
+    margin: 0 auto;
+  }
+
+  .cs-next__inner {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .cs-next .cs-next__title {
+    font-size: 30px;
+  }
+}

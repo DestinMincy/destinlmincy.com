@@ -99,7 +99,10 @@ async function main() {
         const page = await context.newPage();
         const errors: string[] = [];
         page.on("pageerror", (e) => errors.push(e.message));
-        const response = await page.goto(BASE + path, { waitUntil: "networkidle", timeout: 120_000 });
+        // Clerk pages keep a connection open, so network idle may never come:
+        // fall back to the load event plus a short settle.
+        const response = await page.goto(BASE + path, { waitUntil: "load", timeout: 120_000 });
+        await page.waitForLoadState("networkidle", { timeout: 15_000 }).catch(() => page.waitForTimeout(3_000));
         await page.evaluate(() => document.fonts.ready);
         if (route.prepare) await route.prepare(page);
         const file = `${OUT}/${route.name}-${size.name}-${theme}.png`;
