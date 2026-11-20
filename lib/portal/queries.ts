@@ -265,6 +265,18 @@ export interface PortalActionItems {
   pendingPayments: number;
 }
 
+/**
+ * Invoices the client can pay right now: a gate with a Stripe link attached
+ * and not yet paid or waived. Drives the gold count on the Payments tab.
+ */
+export async function countPortalPaymentsDue(
+  clientRelationshipId: string,
+): Promise<number> {
+  return prisma.paymentGate.count({
+    where: { clientRelationshipId, status: "ATTACHED" },
+  });
+}
+
 export async function getPortalActionItems(
   clientRelationshipId: string,
 ): Promise<PortalActionItems> {

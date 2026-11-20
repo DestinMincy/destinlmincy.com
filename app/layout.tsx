@@ -3,11 +3,12 @@ import type { Metadata, Viewport } from "next";
 import Script from "next/script";
 import type { ReactNode } from "react";
 
+import "@/app/styles/tokens.css";
+import "@/app/styles/components.css";
 import "@/app/globals.css";
-import { SiteFooter } from "@/components/SiteFooter";
-import { SiteHeader } from "@/components/SiteHeader";
+import "@/app/styles/shells.css";
 import { site } from "@/lib/site";
-import { THEME_STORAGE_KEY } from "@/lib/theme";
+import { THEME_BOOTSTRAP_SCRIPT } from "@/lib/theme";
 
 export const metadata: Metadata = {
   metadataBase: new URL(site.url),
@@ -40,7 +41,7 @@ export const metadata: Metadata = {
   },
   icons: {
     icon: "/img/dlm-logo--hex.svg",
-    apple: "/img/dlm-logo--hex.svg",
+    apple: "/img/brand/apple-touch-icon.png",
   },
 };
 
@@ -50,33 +51,9 @@ export const viewport: Viewport = {
   colorScheme: "light dark",
 };
 
-const themeScript = `
-(() => {
-  const storageKey = ${JSON.stringify(THEME_STORAGE_KEY)};
-
-  function getTheme() {
-    const stored = localStorage.getItem(storageKey);
-    return stored === "light" || stored === "dark"
-      ? stored
-      : (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
-  }
-
-  function applyTheme(theme) {
-    document.documentElement.dataset.theme = theme;
-    document.documentElement.style.colorScheme = theme;
-  }
-
-  try {
-    applyTheme(getTheme());
-  } catch {
-    document.documentElement.dataset.theme = "light";
-    document.documentElement.style.colorScheme = "light";
-  }
-})();
-`;
-
 /**
- * Renders the application's root HTML document with theme initialization, site header, and footer components.
+ * Root document: theme bootstrap (no flash, System follows the OS live) and
+ * Clerk. Each surface (marketing, portal, admin) owns its own shell.
  */
 export default function RootLayout({
   children,
@@ -89,15 +66,14 @@ export default function RootLayout({
         <Script
           id="theme-init"
           strategy="beforeInteractive"
-          dangerouslySetInnerHTML={{ __html: themeScript }}
+          dangerouslySetInnerHTML={{ __html: THEME_BOOTSTRAP_SCRIPT }}
         />
       </head>
       <body>
-        <ClerkProvider>
-          <SiteHeader />
-          <main>{children}</main>
-          <SiteFooter />
-        </ClerkProvider>
+        <a className="skip-link" href="#main">
+          Skip to content
+        </a>
+        <ClerkProvider>{children}</ClerkProvider>
       </body>
     </html>
   );

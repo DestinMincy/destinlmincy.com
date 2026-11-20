@@ -1,0 +1,325 @@
+/**
+ * Seeds the dedicated visual-test database with data shaped like the Unit 17
+ * boards, so screenshots of /portal and /admin are comparable to them.
+ *
+ * Wipes every row first, so it refuses to run unless DATABASE_URL points at a
+ * database named `destinlmincy_visual` on localhost.
+ *
+ *   DATABASE_URL=postgresql://.../destinlmincy_visual npx tsx tests/visual/seed.ts
+ */
+import { PrismaPg } from "@prisma/adapter-pg";
+import { Pool } from "pg";
+
+import { PrismaClient } from "../../lib/generated/prisma/client";
+
+const url = new URL(process.env.DATABASE_URL ?? "");
+if (
+  url.pathname !== "/destinlmincy_visual" ||
+  !["127.0.0.1", "localhost"].includes(url.hostname)
+) {
+  throw new Error(
+    `Refusing to seed ${url.hostname}${url.pathname}: only localhost/destinlmincy_visual is allowed.`,
+  );
+}
+
+const pool = new Pool({ connectionString: url.toString() });
+const prisma = new PrismaClient({ adapter: new PrismaPg(pool, { disposeExternalPool: true }) });
+
+const d = (iso: string) => new Date(`${iso}T15:00:00Z`);
+
+async function wipe() {
+  await prisma.$executeRawUnsafe(
+    `TRUNCATE "client_relationships", "contract_templates" RESTART IDENTITY CASCADE`,
+  );
+  const extra = await prisma.$queryRawUnsafe<{ tablename: string }[]>(
+    `SELECT tablename FROM pg_tables WHERE schemaname='public' AND tablename IN ('notes')`,
+  );
+  for (const { tablename } of extra) {
+    await prisma.$executeRawUnsafe(`TRUNCATE "${tablename}" CASCADE`);
+  }
+}
+
+async function relationship(
+  name: string,
+  lifecycle: Parameters<typeof prisma.clientRelationship.create>[0]["data"]["lifecycle"],
+  contact: [string, string],
+  updatedAt: string,
+) {
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+  return prisma.clientRelationship.create({
+    data: {
+      name,
+      slug,
+      lifecycle,
+      legalName: `${name} LLC`,
+      primaryContactName: contact[0],
+      primaryContactEmail: contact[1],
+      createdAt: d("2026-09-01"),
+      updatedAt: d(updatedAt),
+    },
+  });
+}
+
+async function main() {
+  await wipe();
+
+  // ── Laurel Bakery: the portal client (P01 to P08, A04) ──────────────────
+  const laurel = await prisma.clientRelationship.create({
+    data: {
+      name: "Laurel Bakery",
+      slug: "laurel-bakery",
+      lifecycle: "ACTIVE",
+      legalName: "Laurel Bakery LLC",
+      primaryContactName: "Sam Ridley",
+      primaryContactEmail: "sam@laurelbakery.test",
+      primaryContactPhone: "(865) 555-0142",
+      summary:
+        "Owner runs orders from a shared spreadsheet. Wants pickup times visible to the whole team.",
+    },
+  });
+  await prisma.clientUser.createMany({
+    data: [
+      {
+        clientRelationshipId: laurel.id,
+        clerkUserId: "user_visual_client",
+        email: "sam@laurelbakery.test",
+        name: "Sam Ridley",
+      },
+    ],
+  });
+  const laurelSite = await prisma.applicationSite.create({
+    data: {
+      clientRelationshipId: laurel.id,
+      name: "Order system",
+      type: "WEB_APPLICATION",
+      productionUrl: "https://orders.laurelbakery.test",
+    },
+  });
+  await prisma.applicationSite.create({
+    data: {
+      clientRelationshipId: laurel.id,
+      name: "laurelbakery.test",
+      type: "WEBSITE",
+      productionUrl: "https://laurelbakery.test",
+    },
+  });
+  const orderSystem = await prisma.project.create({
+    data: {
+      clientRelationshipId: laurel.id,
+      applicationSiteId: laurelSite.id,
+      name: "Order system",
+      status: "IN_PROGRESS",
+      summary: "Replace the shared order spreadsheet with a web app.",
+      clientFacingDescription:
+        "A web app for taking and tracking orders, with pickup times the whole team can see.",
+      startDate: d("2026-09-20"),
+      targetDate: d("2026-12-06"),
+    },
+  });
+  await prisma.project.create({
+    data: {
+      clientRelationshipId: laurel.id,
+      name: "Website refresh",
+      status: "COMPLETED",
+      startDate: d("2026-05-01"),
+      targetDate: d("2026-06-30"),
+    },
+  });
+  const deposit = await prisma.paymentGate.create({
+    data: {
+      clientRelationshipId: laurel.id,
+      projectId: orderSystem.id,
+      label: "Deposit",
+      paymentType: "DEPOSIT",
+      amount: "3600.00",
+      status: "PAID",
+      requiredBeforeWork: true,
+      dueDate: d("2026-10-04"),
+      stripeUrl: "https://invoice.stripe.com/i/visual_deposit",
+      updatedAt: d("2026-10-04"),
+    },
+  });
+  const m2 = await prisma.paymentGate.create({
+    data: {
+      clientRelationshipId: laurel.id,
+      projectId: orderSystem.id,
+      label: "Milestone 2",
+      paymentType: "MILESTONE_PAYMENT",
+      amount: "2400.00",
+      status: "ATTACHED",
+      dueDate: d("2026-11-22"),
+      stripeUrl: "https://invoice.stripe.com/i/visual_m2",
+      createdAt: d("2026-11-08"),
+    },
+  });
+  await prisma.paymentGate.create({
+    data: {
+      clientRelationshipId: laurel.id,
+      projectId: orderSystem.id,
+      label: "Launch",
+      paymentType: "MILESTONE_PAYMENT",
+      amount: "2000.00",
+      status: "PENDING",
+    },
+  });
+  const milestones = [
+    ["Discovery", "APPROVED", "2026-10-02", null],
+    ["Data model", "APPROVED", "2026-10-28", deposit.id],
+    ["Order dashboard", "READY_FOR_REVIEW", "2026-11-20", m2.id],
+    ["Launch", "PLANNED", "2026-12-06", null],
+  ] as const;
+  for (const [title, status, target, dep] of milestones) {
+    const m = await prisma.milestone.create({
+      data: {
+        clientRelationshipId: laurel.id,
+        projectId: orderSystem.id,
+        title,
+        status,
+        targetDate: d(target),
+        approvalRequired: true,
+        paymentDependencyId: dep,
+        clientFacingUpdate:
+          title === "Order dashboard"
+            ? "The dashboard shows every open order with its pickup time. Try it with this week's orders."
+            : null,
+        updatedAt: status === "READY_FOR_REVIEW" ? d("2026-11-13") : d(target),
+      },
+    });
+    if (status === "APPROVED") {
+      await prisma.milestoneApproval.create({
+        data: {
+          milestoneId: m.id,
+          clientRelationshipId: laurel.id,
+          actorClerkUserId: "user_visual_client",
+          actorName: "Sam Ridley",
+          action: "APPROVED",
+          createdAt: d(target),
+        },
+      });
+    }
+    if (title === "Order dashboard") {
+      await prisma.deliverable.create({
+        data: {
+          clientRelationshipId: laurel.id,
+          projectId: orderSystem.id,
+          milestoneId: m.id,
+          label: "Order dashboard preview",
+          url: "https://preview.laurelbakery.test/orders",
+        },
+      });
+    }
+  }
+  await prisma.subscriptionReference.createMany({
+    data: [
+      {
+        clientRelationshipId: laurel.id,
+        applicationSiteId: laurelSite.id,
+        serviceType: "HOSTING",
+        status: "ACTIVE",
+        currentPeriodEndsAt: d("2026-12-01"),
+      },
+      {
+        clientRelationshipId: laurel.id,
+        applicationSiteId: laurelSite.id,
+        serviceType: "MAINTENANCE",
+        status: "ACTIVE",
+        currentPeriodEndsAt: d("2026-12-01"),
+      },
+    ],
+  });
+
+  // Template plus Laurel's signed agreement.
+  const template = await prisma.contractTemplate.create({
+    data: {
+      clientRelationshipId: laurel.id,
+      name: "Project agreement",
+      status: "PUBLISHED",
+      versions: {
+        create: [
+          {
+            versionNumber: 2,
+            publishedAt: d("2026-09-15"),
+            blocks: [
+              { id: "b1", type: "heading", content: "Project agreement" },
+              { id: "b2", type: "paragraph", content: "This agreement covers {{projectName}}." },
+              { id: "b3", type: "signature", content: "Signatures" },
+            ],
+            variables: [{ key: "projectName", label: "Project name", required: true }],
+          },
+        ],
+      },
+    },
+    include: { versions: true },
+  });
+  await prisma.contract.create({
+    data: {
+      clientRelationshipId: laurel.id,
+      projectId: orderSystem.id,
+      contractTemplateVersionId: template.versions[0].id,
+      fieldValues: { projectName: "Order system" },
+      status: "COMPLETE",
+      signerEmail: "sam@laurelbakery.test",
+      docusignEnvelopeId: "env-visual-laurel",
+      docusignStatus: "completed",
+      s3Key: "contracts/visual/generated.pdf",
+      s3Bucket: "visual",
+      signedS3Key: "contracts/visual/signed.pdf",
+      signedS3Bucket: "visual",
+      createdAt: d("2026-09-28"),
+      updatedAt: d("2026-10-03"),
+    },
+  });
+
+  // ── The rest of the pipeline (A01, A02) ─────────────────────────────────
+  const foothills = await relationship("Foothills Dental", "AWAITING_PAYMENT", ["Ana Ruiz", "ana@foothillsdental.test"], "2026-11-06");
+  const fhProject = await prisma.project.create({
+    data: { clientRelationshipId: foothills.id, name: "Intake form", status: "PLANNED", targetDate: d("2026-12-15") },
+  });
+  await prisma.paymentGate.create({
+    data: {
+      clientRelationshipId: foothills.id,
+      projectId: fhProject.id,
+      label: "Deposit",
+      paymentType: "DEPOSIT",
+      amount: "1800.00",
+      status: "ATTACHED",
+      requiredBeforeWork: true,
+      dueDate: d("2026-11-16"),
+      stripeUrl: "https://invoice.stripe.com/i/visual_fh",
+      createdAt: d("2026-11-09"),
+    },
+  });
+  await prisma.milestone.create({
+    data: { clientRelationshipId: foothills.id, projectId: fhProject.id, title: "Intake form", status: "IN_PROGRESS", targetDate: d("2026-11-20") },
+  });
+
+  const tall = await relationship("Tall Timber Outfitters", "CONTRACTED", ["Lee Park", "lee@talltimber.test"], "2026-11-11");
+  await prisma.contract.create({
+    data: {
+      clientRelationshipId: tall.id,
+      contractTemplateVersionId: template.versions[0].id,
+      fieldValues: { projectName: "Online store" },
+      status: "SENT_FOR_SIGNING",
+      signerEmail: "lee@talltimber.test",
+      docusignEnvelopeId: "env-visual-tall",
+      docusignStatus: "sent",
+      s3Key: "contracts/visual/tall.pdf",
+      s3Bucket: "visual",
+      createdAt: d("2026-11-14"),
+    },
+  });
+  await relationship("Hollow Pine Florist", "CONTRACTED", ["Mae Holt", "mae@hollowpine.test"], "2026-11-12");
+  await relationship("Ridgeview Hardware", "PROPOSAL", ["Cal Ford", "cal@ridgeview.test"], "2026-11-11");
+  await relationship("Smoky Bend Coffee", "DISCOVERY", ["Ivy Lane", "ivy@smokybend.test"], "2026-11-10");
+  await relationship("Maple Row Dentistry", "LEAD", ["Dr. Lin", "lin@maplerow.test"], "2026-11-09");
+  await relationship("The Corner Salon", "COMPLETED", ["Rae Cole", "rae@cornersalon.test"], "2025-09-25");
+
+  console.log("visual seed: done");
+}
+
+main()
+  .catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  })
+  .finally(() => prisma.$disconnect());

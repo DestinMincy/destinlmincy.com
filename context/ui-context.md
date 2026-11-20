@@ -7,7 +7,7 @@ The brand should feel **approachable, human, and trustworthy**. Destin runs this
 This is an evolution of the existing blue/gold/silver brand, not a rebrand. The palette is a deliberate, long-standing choice and stays. What changes is the execution: the current dark, glowing, sci-fi signals (electric-blue glow, neural canvas atmosphere, Orbitron) read cold and faceless and fight the "approachable & human" goal.
 
 - **Palette:** blue/gold/silver, anchored by the brand colors Blue `#2675e9`, Gold `#ffd700`, and Silver `#c0c0c0`. Blue is primary and structural; blue carries trust. Gold is the warmth carrier and the signal/accent color (emphasis, key actions, highlights), used sparingly. Silver is structural metal (borders, dividers, secondary surfaces, muted text), not a third decorative color. Add warm neutrals (warm off-white surface, warm near-black ink) so nothing reads as cold grey.
-- **Type:** retire Orbitron and Rajdhani. Use Zilla Slab for display/headings and Hanken Grotesk for body/UI. The pairing is intentionally grounded and human: slab display for sturdy local-builder credibility over a warm, legible humanist grotesque for long-form and operational UI.
+- **Type:** Archivo (display) over Atkinson Hyperlegible Next (body and UI). See Typography.
 - **Layout primitive:** the hexagon is the signature primitive (see below), supported by a clear grid and hairline rules with generous human spacing. One primitive, repeated, becomes the brand signature. Cards only for genuinely repeated items.
 - **Hexagon motif (core, required):** the hex shape is a committed, central design element, not optional decoration. It appears as the brand mark (logo, favicon) and is integrated into page elements: hex-derived/chamfered geometry on key surfaces and image frames (e.g. Destin's headshot in a hex frame), hexagonal section markers and iconography frames, and a restrained hex tessellation as texture where it earns a place. It must NOT return as a glowing animated neural-network node canvas. The discipline: the hexagon is a deliberate, repeated signature, never applied to everything at once. Dense dashboard surfaces stay rectangular for scanning; there the hex appears only as markers, status, or iconography accents, not as panel shapes.
 - **Show the human:** real photography of Destin and a first-person voice in copy. This is the single biggest "approachable & human" lever and costs no design tokens.
@@ -38,117 +38,48 @@ For UI-heavy units, run the design-system derivation in `frontend-design-taste.m
 
 Everything else in the blocklist (gradient blobs, glassmorphism, glow filler, bento default, colored left/top card stripes, copy vocabulary and sentence patterns, em/en dashes) applies in full.
 
+## Unit 17 Is The Design Authority
+
+As of Unit 17 (`context/specs/17-site-redesign.md`), the approved boards in `design/redesign/` are the visual and copy source of truth for every public page, the client portal and the admin hub. Where this file and Unit 17 disagree, Unit 17 wins. The earlier Zilla Slab and Hanken Grotesk pairing, the clipped-corner buttons, and the gold primary button are retired.
+
 ## Colors
 
-Canonical brand colors:
+Every color is a semantic role token in `app/styles/tokens.css`. Components reference roles only; dark re-points the roles. Never hardcode a hex value in a component.
 
-| Role | CSS Variable | Value |
-| --- | --- | --- |
-| Brand blue | `--brand-blue` | `#2675e9` |
-| Brand gold | `--brand-gold` | `#ffd700` |
-| Brand silver | `--brand-silver` | `#c0c0c0` |
+| Role | Token | Light | Dark |
+| --- | --- | --- | --- |
+| Page ground | `--ground` | `#FBF8F2` | `#16130F` |
+| Sunken (sidebar, rails, alt sections) | `--sunken` | `#F3EEE4` | `#1C1814` |
+| Raised neutral (neutral pill, chip) | `--raised` | `#E9E2D5` | `#2A241D` |
+| Panel / card | `--panel` | `#FFFFFF` | `#201B16` |
+| Input surface | `--input` | `#FFFFFF` | `#16130F` |
+| Already-dark sections (footer, carousel) | `--inverse-ground` | `#16130F` | `#0F0D0A` |
+| Ink / Ink 2 / Muted | `--ink` `--ink-2` `--muted` | `#17140F` `#3A342C` `#6B6358` | `#F4EEE4` `#D6CCBD` `#A99E8D` |
+| Rule / Rule strong / Emphasis rule | `--rule` `--rule-strong` `--rule-emphasis` | `#DDD5C7` `#C0C0C0` `#17140F` | `#3B342B` `#4A4238` `#D6CCBD` |
+| Link, quiet button text | `--link` (`--link-hover`) | `#1D5FCC` | `#6FA6FF` (`#9CC2FF`) |
+| Primary button | `--primary` + `--on-primary` | `#1D5FCC`, white | same |
+| Gold fill ("your move", badges) | `--gold` + `--on-gold` | `#FFD700`, `#16130F` | same |
+| Selected chip | `--chip-selected-bg` / `-ink` | `#17140F` / white | `#F4EEE4` / `#16130F` |
+| Blue / green / red soft and ink | `--blue-soft` etc. | see tokens.css | see tokens.css |
 
-Legacy source tokens, recorded here from the retired Eleventy stylesheet (`src/styles/main.css`, removed in Unit 16):
+Brand blue `#2675E9` (`--brand-blue`) is for display and brand use only, never body links. Gold is a fill, never text on paper. Any surface lighter than mid-grey in dark carries `#16130F` text. Both themes were checked against WCAG AA (every text pair in the table is 5.1:1 or better).
 
-| Role | CSS Variable | Value |
-| --- | --- | --- |
-| Page background | `--color-bg` | `#0b1220` |
-| Elevated background | `--color-bg-elev` | `#111a2b` |
-| Panel background | `--color-bg-panel` | `#161c27` |
-| Border | `--color-border` | `#1f2735` |
-| Primary text | `--color-text` | `#e9f0ff` |
-| Muted text | `--color-text-muted` | `#8a95a8` |
-| Primary accent | `--color-accent` | `#2776EA` (legacy, replace with brand blue `#2675e9` in the Next.js token system) |
-| Accent light | `--color-accent-light` | `#5BA3FF` |
-| Gold accent | `--color-accent-2` | `#FFD700` (same as brand gold `#ffd700`) |
-| Silver accent | `--color-accent-3` | `#C0C0C0` (same as brand silver `#c0c0c0`) |
-| Error | `--color-danger` | `#ff5c7a` |
-| Success | `--color-success` | `#4ade80` |
+### Theming
 
-Migration rule: use the canonical brand colors in the Next.js CSS token system before creating new colors. Add new neutral dashboard tokens only when repeated UI states require them.
-
-Recalibration for the committed direction (see Committed Design Direction): Blue `#2675e9`, Gold `#ffd700`, and Silver `#c0c0c0` are the anchor colors. Use blue as the primary brand/action color, gold as the sparing signal/warmth accent, silver as the structural neutral, and add warm off-white surface and warm near-black ink neutrals so surfaces do not read as cold grey or blue-black. Do not introduce new hues outside blue/gold/silver plus neutrals.
-
-### Theming (light and dark, both first-class)
-
-Both modes ship from the start, so the token layer is semantic, not raw hex. Define role tokens (surface, surface-elevated, surface-panel, text, text-muted, border, accent, signal, success, danger) that resolve per theme; components reference roles only, never literal colors. Initialize from `prefers-color-scheme`, expose a real persisted toggle, and avoid a flash of the wrong theme on load.
-
-Palette behavior across themes:
-- **Blue** is the primary brand color in both modes. Start from `#2675e9`; if a theme-specific tint is required for contrast, document the derived token.
-- **Gold** is the warmth/signal accent. Start from `#ffd700`. Gold has poor contrast as text on light surfaces, so use it as a fill with dark text on it, or as emphasis on darker surfaces; do not set small gold text on white. Verify every gold usage against AA.
-- **Silver** starts from `#c0c0c0` and is a structural neutral (borders, dividers, muted text), re-roled per theme; it is not a third decorative color.
-- Dark mode is a **warm** dark, not the old cold blue-black (`#0b1220`).
+Theme setting is System (default), Light or Dark, chosen with the three-option radio group `components/theme/ThemeControl.tsx`. The setting is stored under `dlm-theme` (absent means System), `<html data-theme>` holds the resolved theme, and the inline bootstrap in `lib/theme.ts` applies it before first paint and follows the OS live while the setting is System. The control sits in the marketing footer, the portal account menu, the admin sidebar (icons only, labels kept for screen readers) and the admin phone More sheet.
 
 ## Typography
 
 | Role | Font | Use |
 | --- | --- | --- |
-| Display/headings | Zilla Slab, weight 600 | Logo wordmark, marketing hero, major public-page headings, section headings, step numerals |
-| Body/UI | Hanken Grotesk variable, weights 100-900 | Public body copy, dashboard UI, forms, tables, nav, buttons |
-| Fallback display | Georgia, serif | Only if self-hosted Zilla Slab fails |
-| Fallback body | system-ui, sans-serif | Only if self-hosted Hanken Grotesk fails |
+| Display | Archivo variable (`wdth` axis), weight 700, `font-stretch: 112%`, `letter-spacing: -0.02em` | Headlines, section heads, display numerals (`.disp`, `.h-sec`) |
+| Body/UI | Atkinson Hyperlegible Next 400/500/600/700 | Everything else |
 
-Type bans (from `frontend-design-taste.md`): not Inter anywhere, not Orbitron, not Rajdhani for the new app, and not the recycled Space Grotesk / Geist / Instrument Serif combos.
+Self-hosted from `public/fonts/` (copied from `@fontsource-variable/archivo` and `@fontsource/atkinson-hyperlegible-next`). No external font requests in production. Do not use viewport-scaled font sizes inside dashboard controls.
 
-Keep roles strict. Zilla Slab is for headings/display and selected numerals or markers only. Hanken Grotesk owns body, UI, controls, labels, and dashboard text. Do not mix them casually or the pairing loses its point.
+## Phone Layer
 
-### Font Hosting
-
-Self-host fonts. Do not load Google Fonts or any external font service in production.
-
-Use Fontsource packages during implementation:
-
-- `@fontsource-variable/hanken-grotesk`
-- `@fontsource/zilla-slab`
-
-Copy the required WOFF2 files into the static font directory, likely `/public/fonts` in the Next.js app:
-
-- `hanken-grotesk-latin-wght-normal.woff2`
-- `zilla-slab-latin-600-normal.woff2`
-- Optional for lighter numerals: `zilla-slab-latin-400-normal.woff2`
-
-Required `@font-face` shape:
-
-```css
-@font-face {
-  font-family: 'Hanken Grotesk';
-  src: url('/fonts/hanken-grotesk-latin-wght-normal.woff2') format('woff2');
-  font-weight: 100 900;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'Zilla Slab';
-  src: url('/fonts/zilla-slab-latin-600-normal.woff2') format('woff2');
-  font-weight: 600;
-  font-style: normal;
-  font-display: swap;
-}
-```
-
-Token requirements:
-
-```css
-:root {
-  --font-display: 'Zilla Slab', Georgia, serif;
-  --font-body: 'Hanken Grotesk', system-ui, sans-serif;
-}
-```
-
-Baseline type rules:
-
-- `body`: `font-family: var(--font-body)`, `line-height: 1.6`, `font-weight: 400`.
-- `h1`, `h2`, `h3`: `font-family: var(--font-display)`, `font-weight: 600`.
-- `h1`: `font-size: clamp(2.6rem, 6.2vw, 4.7rem)`, `line-height: 1.08`, `letter-spacing: -0.02em`.
-- `h2`: `font-size: clamp(1.9rem, 3.8vw, 2.85rem)`, `line-height: 1.1`.
-- `h3`: `font-size: 1.4rem`, `line-height: 1.15`.
-- `p`, `li`: `font-size: clamp(1.0625rem, 1.4vw, 1.125rem)`.
-- Eyebrows: Hanken Grotesk, uppercase, `letter-spacing: 0.2em`, `font-size: 0.74rem`, `font-weight: 600`, gold token.
-- Buttons: Hanken Grotesk, `font-weight: 600`.
-- Step numbers and numbered markers: Zilla Slab, `font-weight: 600`, gold token.
-
-Do not use viewport-scaled font sizes inside dashboard controls. Marketing hero text can use responsive clamps where already appropriate.
+Breakpoint: 767px. Same copy as desktop. Portal and admin use a top bar plus a sticky bottom tab bar (portal: Overview, Projects, Contracts, Payments with count, Subscriptions; admin: Today, Clients, Projects, Payments, More). Tables collapse to one card per row using `td[data-label]`. Relationship tabs wrap to two rows of three. No horizontal scrolling: `document.documentElement.scrollWidth <= 390` on every page (checked by `tests/visual/shoot.ts`).
 
 ## Shape And Surfaces
 

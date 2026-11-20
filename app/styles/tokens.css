@@ -1,0 +1,188 @@
+/*
+ * Unit 17 design tokens. Values come from the role tables in
+ * context/specs/17-site-redesign.md (authoritative) and design/redesign/mockup.css.
+ * Components reference roles only. Dark re-points the same roles.
+ */
+
+@font-face {
+  font-family: "Archivo";
+  src: url("/fonts/archivo-latin-wdth-normal.woff2") format("woff2-variations");
+  font-style: normal;
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Atkinson Hyperlegible Next";
+  src: url("/fonts/atkinson-hyperlegible-next-latin-400-normal.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Atkinson Hyperlegible Next";
+  src: url("/fonts/atkinson-hyperlegible-next-latin-500-normal.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Atkinson Hyperlegible Next";
+  src: url("/fonts/atkinson-hyperlegible-next-latin-600-normal.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Atkinson Hyperlegible Next";
+  src: url("/fonts/atkinson-hyperlegible-next-latin-700-normal.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+}
+
+:root {
+  --font-display: "Archivo", system-ui, sans-serif;
+  --font-body: "Atkinson Hyperlegible Next", system-ui, sans-serif;
+
+  /* Fixed brand values (same in both themes). */
+  --brand-blue: #2675e9;
+  --gold: #ffd700;
+  --on-gold: #16130f;
+  --on-primary: #ffffff;
+  --primary: #1d5fcc;
+  --danger-fill: #b3261e;
+
+  /* Sections that are dark in light mode too (footer, carousel). */
+  --d-ink: #f4eee4;
+  --d-ink-2: #d6ccbd;
+  --d-muted: #a99e8d;
+  --d-rule: #3b342b;
+  --d-raised: #2a241d;
+  --d-blue: #6fa6ff;
+
+  --radius-control: 6px;
+  --radius-panel: 10px;
+  --shadow-pop: 0 12px 32px rgba(50, 39, 24, 0.12);
+  --shadow-bar: 0 -6px 18px rgba(23, 20, 15, 0.06);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --motion-fast: 140ms;
+  --wrap: 1200px;
+}
+
+/* Light (default, and explicit). */
+:root,
+:root[data-theme="light"] {
+  --ground: #fbf8f2;
+  --sunken: #f3eee4;
+  --raised: #e9e2d5;
+  --panel: #ffffff;
+  --input: #ffffff;
+  --inverse-ground: #16130f;
+
+  --ink: #17140f;
+  --ink-2: #3a342c;
+  --muted: #6b6358;
+  --placeholder: #8a8175;
+
+  --rule: #ddd5c7;
+  --rule-strong: #c0c0c0;
+  --rule-emphasis: #17140f;
+
+  --link: #1d5fcc;
+  --link-hover: #1a55b8;
+  --primary-hover: #1a55b8;
+
+  --chip-selected-bg: #17140f;
+  --chip-selected-ink: #ffffff;
+
+  --blue-soft: #e4ecfa;
+  --blue-soft-ink: #1a4fa8;
+  --green-soft: #e2f0e6;
+  --green-ink: #24603a;
+  --green-text: #2f7a4b;
+  --red-soft: #f8e1df;
+  --red-ink: #8f1f18;
+  --red-text: #b3261e;
+  --gold-soft: #fff4b8;
+
+  --scrim: rgba(23, 20, 15, 0.5);
+  --hero-backdrop: rgba(251, 248, 242, 0.72);
+}
+
+:root[data-theme="dark"] {
+  --ground: #16130f;
+  --sunken: #1c1814;
+  --raised: #2a241d;
+  --panel: #201b16;
+  --input: #16130f;
+  --inverse-ground: #0f0d0a;
+
+  --ink: #f4eee4;
+  --ink-2: #d6ccbd;
+  --muted: #a99e8d;
+  --placeholder: #8a8175;
+
+  --rule: #3b342b;
+  --rule-strong: #4a4238;
+  --rule-emphasis: #d6ccbd;
+
+  --link: #6fa6ff;
+  --link-hover: #9cc2ff;
+  --primary-hover: #2a6bd8;
+
+  --chip-selected-bg: #f4eee4;
+  --chip-selected-ink: #16130f;
+
+  --blue-soft: #1b2a44;
+  --blue-soft-ink: #9cc2ff;
+  --green-soft: #16301f;
+  --green-ink: #8fd1a4;
+  --green-text: #7cc795;
+  --red-soft: #3a1b17;
+  --red-ink: #ff9c92;
+  --red-text: #ff8a80;
+  --gold-soft: #3d3510;
+
+  --scrim: rgba(0, 0, 0, 0.6);
+  --hero-backdrop: rgba(22, 19, 15, 0.72);
+  --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.4);
+  --shadow-bar: 0 -6px 18px rgba(0, 0, 0, 0.3);
+}
+
+/* No script yet (or script blocked): follow the OS until data-theme is set. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --ground: #16130f;
+    --sunken: #1c1814;
+    --raised: #2a241d;
+    --panel: #201b16;
+    --input: #16130f;
+    --inverse-ground: #0f0d0a;
+    --ink: #f4eee4;
+    --ink-2: #d6ccbd;
+    --muted: #a99e8d;
+    --rule: #3b342b;
+    --rule-strong: #4a4238;
+    --rule-emphasis: #d6ccbd;
+    --link: #6fa6ff;
+    --link-hover: #9cc2ff;
+    --primary-hover: #2a6bd8;
+    --chip-selected-bg: #f4eee4;
+    --chip-selected-ink: #16130f;
+    --blue-soft: #1b2a44;
+    --blue-soft-ink: #9cc2ff;
+    --green-soft: #16301f;
+    --green-ink: #8fd1a4;
+    --green-text: #7cc795;
+    --red-soft: #3a1b17;
+    --red-ink: #ff9c92;
+    --red-text: #ff8a80;
+    --gold-soft: #3d3510;
+    --hero-backdrop: rgba(22, 19, 15, 0.72);
+  }
+}

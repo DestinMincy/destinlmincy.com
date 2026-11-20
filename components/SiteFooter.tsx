@@ -1,40 +1,51 @@
 import Link from "next/link";
 
-import { navItems, site } from "@/lib/site";
+import { ThemeControl } from "@/components/theme/ThemeControl";
+import { footerColumns } from "@/lib/site";
 
 /**
- * Renders the site footer with branding, navigation, and contact information.
+ * Marketing footer (dark in both themes). Bottom row carries Terms, Privacy and
+ * the theme control; on phone the control takes its own full-width row.
  */
 export function SiteFooter() {
   return (
-    <footer className="site-footer">
-      <div className="container site-footer__inner">
-        <div className="site-footer__brand">
-          <img
-            className="brand__logo"
-            src="/img/dlm-logo--hex.svg"
-            alt=""
-            width="34"
-            height="39"
-            aria-hidden="true"
-          />
-          <div>
-            <p className="site-footer__name">{site.company}</p>
-            <p className="site-footer__meta">Maryville, Tennessee</p>
+    <footer className="mk-footer">
+      <div className="mk-footer__inner">
+        <div className="mk-footer__top">
+          <div className="mk-footer__brand">
+            <img src="/img/brand/dlm-logo--hex.png" alt="Destin L Mincy" width="56" height="56" />
+            <div>
+              <p className="disp mk-footer__name">Destin L Mincy</p>
+              <p className="mk-footer__tag">software &amp; AI agency, Maryville, Tennessee</p>
+            </div>
           </div>
+          <Link href="/contact" className="btn mk-footer__cta">
+            Tell me the task
+          </Link>
         </div>
 
-        <nav className="site-footer__nav" aria-label="Footer navigation">
-          {navItems.map((item) => (
-            <Link key={item.href} href={item.href}>
-              {item.label}
-            </Link>
+        <div className="mk-footer__cols">
+          {footerColumns.map((col) => (
+            <div key={col.title} className="mk-footer__col">
+              <p className="mk-footer__col-title">{col.title}</p>
+              {col.links.map((link) => (
+                <Link key={link.label} href={link.href}>
+                  {link.label}
+                </Link>
+              ))}
+            </div>
           ))}
-        </nav>
+        </div>
 
-        <p className="site-footer__meta">
-          <a href={`mailto:${site.email}`}>{site.email}</a>
-        </p>
+        <div className="mk-footer__legal">
+          <p>© {new Date().getFullYear()} Destin L Mincy</p>
+          <span className="mk-footer__spacer" />
+          <Link href="/terms">Terms of service</Link>
+          <Link href="/privacy">Privacy policy</Link>
+          <div className="mk-footer__theme">
+            <ThemeControl variant="inverse" />
+          </div>
+        </div>
       </div>
     </footer>
   );

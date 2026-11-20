@@ -1,13 +1,24 @@
-import { SignOutButton } from "@clerk/nextjs";
-import { auth } from "@clerk/nextjs/server";
+import { auth, currentUser } from "@clerk/nextjs/server";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 
+import { AccountMenu } from "@/components/portal/AccountMenu";
 import { PortalNav } from "@/components/portal/PortalNav";
 import { findClientMembershipByClerkUserId } from "@/lib/auth/client-membership";
 import { getAdminUser } from "@/lib/auth/require-admin";
+import { countPortalPaymentsDue } from "@/lib/portal/queries";
 import { site } from "@/lib/site";
+
+function PortalNotice({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="pt-notice">
+      <img src="/img/brand/dlm-logo--hex.png" alt="Destin L Mincy" width="40" height="40" />
+      <h1 className="disp pt-notice__title">{title}</h1>
+      {children}
+    </div>
+  );
+}
 
 export default async function PortalLayout({
   children,
@@ -29,61 +40,60 @@ export default async function PortalLayout({
 
     if (admin) {
       return (
-        <div className="container section section--tight narrow">
-          <p className="eyebrow">Client Portal</p>
-          <h1>You are signed in as an admin</h1>
-          <p className="lead">
+        <PortalNotice title="You are signed in as an admin">
+          <p className="lede">
             This account is not attached to a client relationship, so there is
             no portal to show. Manage clients from the admin console.
           </p>
-          <p>
-            <Link href="/admin" className="button button--primary">
-              Go to admin
-            </Link>
-          </p>
-        </div>
+          <Link href="/admin" className="btn btn--primary">
+            Go to admin
+          </Link>
+        </PortalNotice>
       );
     }
 
     return (
-      <div className="container section section--tight narrow">
-        <p className="eyebrow">Client Portal</p>
-        <h1>No client relationship on file</h1>
-        <p className="lead">
+      <PortalNotice title="No client relationship on file">
+        <p className="lede">
           This account is not linked to a client relationship yet. Email{" "}
           <a href={`mailto:${site.email}`}>{site.email}</a> and we will get
           you connected.
         </p>
-      </div>
+      </PortalNotice>
     );
   }
 
+  const [user, paymentsDue] = await Promise.all([
+    currentUser(),
+    countPortalPaymentsDue(membership.clientRelationshipId),
+  ]);
+  const name =
+    [user?.firstName, user?.lastName].filter(Boolean).join(" ") ||
+    user?.primaryEmailAddress?.emailAddress ||
+    "Account";
+  const email = user?.primaryEmailAddress?.emailAddress ?? "";
+
   return (
     <div className="portal-shell">
-      <header className="portal-header">
-        <div className="container portal-header__inner">
-          <div className="portal-header__identity">
-            <Link href="/portal" className="portal-header__brand">
-              {membership.clientRelationshipName}
-            </Link>
-            <span className="eyebrow">Client Portal</span>
-          </div>
-          <div className="portal-header__actions">
-            <SignOutButton>
-              <button
-                type="button"
-                className="button button--secondary button--compact"
-              >
-                Sign out
-              </button>
-            </SignOutButton>
-          </div>
+      <header className="pt-header">
+        <div className="pt-header__brand">
+          <Link href="/portal" aria-label="Portal overview">
+            <img src="/img/brand/dlm-logo--hex.png" alt="Destin L Mincy" width="24" height="24" />
+          </Link>
+          <span className="pt-header__divider" aria-hidden="true" />
+          <span className="pt-header__client">{membership.clientRelationshipName}</span>
         </div>
-        <div className="container">
-          <PortalNav />
-        </div>
+        <PortalNav variant="bar" paymentsDue={paymentsDue} />
+        <span className="pt-header__spacer" />
+        <a className="pt-header__message" href={`mailto:${site.email}`}>
+          Message Destin
+        </a>
+        <AccountMenu name={name} email={email} />
       </header>
-      <main className="portal-main">{children}</main>
+      <main id="main" className="pt-main">
+        {children}
+      </main>
+      <PortalNav variant="tabs" paymentsDue={paymentsDue} />
     </div>
   );
 }

@@ -26,14 +26,20 @@ const findClientMembershipByClerkUserId =
   mock.fn<(clerkUserId: string) => Promise<Membership>>();
 const getAdminUser = mock.fn(async () => null as { id: string } | null);
 
+const currentUser = mock.fn(async () => ({
+  firstName: "Sam",
+  lastName: "Ridley",
+  primaryEmailAddress: { emailAddress: "sam@example.test" },
+}));
 const getPortalActionItems = mock.fn(async () => ({ pendingPayments: 0 }));
+const countPortalPaymentsDue = mock.fn(async () => 0);
 const listPortalContracts = mock.fn(async () => [] as unknown[]);
 const listPortalPaymentGates = mock.fn(async () => [] as unknown[]);
 const listPortalSubscriptions = mock.fn(async () => [] as unknown[]);
 const listPortalProjects = mock.fn(async () => [] as unknown[]);
 
 neutraliseServerOnly();
-mockPackage("@clerk/nextjs/server", { auth });
+mockPackage("@clerk/nextjs/server", { auth, currentUser });
 mockPackage("next/navigation", { redirect, usePathname: () => "/portal" });
 // The portal layout imports SignOutButton from Clerk's client entry.
 mockPackage("@clerk/nextjs", {
@@ -48,6 +54,7 @@ mock.module("@/lib/auth/require-admin", {
 mock.module("@/lib/portal/queries", {
   namedExports: {
     getPortalActionItems,
+    countPortalPaymentsDue,
     listPortalContracts,
     listPortalPaymentGates,
     listPortalSubscriptions,

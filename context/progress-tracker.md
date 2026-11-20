@@ -5,7 +5,28 @@ Update this file after every meaningful implementation change.
 ## Current Phase
 
 - Acceptance-testing stabilization pass completed 2026-10-26. Units 01 through 16 are code complete and the defects an inspection found in Units 06, 08, 10, and 11 are fixed (see `context/current-issues.md`). What remains is live verification against real DocuSign, S3, Clerk Billing, Stripe, and production Postgres credentials, plus two unresolved business decisions below.
+- Unit 17 redesign in progress on `unit-17-redesign` (see below).
 - Not launch-ready. Every automated check passes, but no DocuSign signing cycle, S3 upload, Clerk Billing entitlement check, or production deployment has been exercised against a real service.
+
+## Unit 17: Site and Dashboard Redesign (in progress)
+
+Branch `unit-17-redesign`, cut from `fix/clerk-portal-onboarding`. Spec: `context/specs/17-site-redesign.md`. Boards: `design/redesign/`.
+
+### Steps
+
+- **R1 Foundation (done).** Archivo and Atkinson Hyperlegible Next self-hosted (Zilla Slab and Hanken Grotesk removed). Role tokens for light and dark in `app/styles/tokens.css` from the spec role tables; old token names in `app/globals.css` alias the new roles until each page is ported. Shared primitives in `app/styles/components.css` (buttons, pills, panels, fields, tables that collapse to cards, tabs, crumbs, hex markers, filter pills, theme control). Shells in `app/styles/shells.css`: marketing header and dark footer (new `app/(marketing)` route group, URLs unchanged), portal header with account menu and phone tab bar, admin layout (`app/admin/layout.tsx`) with sidebar, top bar and phone tab bar plus More sheet. Three-option theme control (System, Light, Dark) replaces `ThemeToggle`; the bootstrap script follows the OS live while the setting is System. Removed: `ThemeToggle`, `HexAtmosphere`, and the header Clerk menu (`HeaderAuth`, `lib/auth/header-role.ts`): the boards replace it with a "Client sign-in" link to `/portal`. `apple-touch-icon` now points at the committed 180x180 PNG (closes that item in `current-issues.md`). Every text token pair checked at WCAG AA in both themes (lowest 5.1:1).
+- R2 Marketing, R3 Portal, R4 Admin existing routes, R5 Global templates, R6 Reminders, R7 Cross-client lists, R8 Notes: pending.
+
+### Verification harness
+
+`tests/visual/`: `seed.ts` fills a dedicated local database `destinlmincy_visual` (it refuses any other database) with board-like data; `clerk-server-stub.ts` replaces `@clerk/nextjs/server` only under `next dev` with `VISUAL_AUTH_STUB=1` (see `next.config.ts`; `next build` and `next start` never load it), driven by a `vh_user` cookie; `shoot.ts` screenshots `routes.ts` at 1440 and 390, light and dark, into `test-results/visual/` and fails on any phone `scrollWidth > 390`.
+
+### Open items (Unit 17)
+
+- Spec open items: Hostfully and OwnerRez "read-only" wording; salon name spelling; attorney review of Terms and Privacy; case-study `[RESULT]` metrics; Notes image uploads; dusk hero video render (GPU); real Olympia site screenshots.
+- `npm audit`: high-severity ReDoS in `effect` via the Prisma CLI config loader (dev tooling only). The only automatic fix downgrades Prisma to 6; left open.
+- `next dev` 16.4.6 appends a "nextjs-agent-rules" block to `AGENTS.md`. Left uncommitted: keeping it is the owner's call.
+- Admin top bar search ("Jump to a client, contract or invoice") and "New project" need routes; built in R4.
 
 ## Current Goal
 

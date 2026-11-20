@@ -1,40 +1,53 @@
 import Link from "next/link";
 
-import { HeaderAuth } from "@/components/HeaderAuth";
-import { navItems } from "@/lib/site";
-import { ThemeToggle } from "@/components/ThemeToggle";
+import { Icon } from "@/components/ui/Icon";
+import { marketingNav } from "@/lib/site";
 
 /**
- * Renders the site header with branding, theme toggle, and primary navigation.
- *
- * @returns The site header component.
+ * Marketing header (M01 to M14). Desktop: inline nav. Phone: logo plus a menu
+ * button that opens the same links (a native disclosure, so it works without
+ * JavaScript).
  */
 export function SiteHeader() {
   return (
-    <header className="site-header">
-      <div className="container site-header__inner">
-        <Link className="brand" href="/" aria-label="Destin L Mincy home">
-          <img
-            className="brand__logo"
-            src="/img/dlm-logo--hex.svg"
-            alt=""
-            width="34"
-            height="39"
-            aria-hidden="true"
-          />
-          <span className="brand__text">Destin L Mincy</span>
+    <header className="mk-header">
+      <div className="mk-header__bar">
+        <Link href="/" className="mk-brand">
+          <img src="/img/brand/dlm-logo--hex.png" alt="" width="30" height="30" />
+          <span className="disp mk-brand__name">Destin L Mincy</span>
         </Link>
 
-        <nav className="site-nav" aria-label="Primary navigation">
-          {navItems.map((item) => (
-            <Link key={item.href} href={item.href}>
+        <nav aria-label="Main" className="mk-nav">
+          {marketingNav.map((item) => (
+            <Link key={item.href} href={item.href} className="mk-nav__link">
               {item.label}
             </Link>
           ))}
+          <Link href="/contact" className="btn btn--sm btn--primary">
+            Tell me the task
+          </Link>
         </nav>
 
-        <ThemeToggle />
-        <HeaderAuth />
+        <details className="mk-menu">
+          <summary className="btn btn--sm btn--secondary btn--icon" aria-label="Open menu">
+            <span className="mk-menu__open">
+              <Icon name="menu" />
+            </span>
+            <span className="mk-menu__close">
+              <Icon name="close" />
+            </span>
+          </summary>
+          <nav aria-label="Main" className="mk-menu__panel">
+            {marketingNav.map((item) => (
+              <Link key={item.href} href={item.href} className="mk-menu__link">
+                {item.label}
+              </Link>
+            ))}
+            <Link href="/contact" className="btn btn--primary">
+              Tell me the task
+            </Link>
+          </nav>
+        </details>
       </div>
     </header>
   );

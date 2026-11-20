@@ -2,8 +2,6 @@
 
 ## Open Follow-Ups
 
-- `app/layout.tsx` `icons.apple` still points at `/img/dlm-logo--hex.svg`. iOS Safari ignores SVG for `apple-touch-icon`, so home-screen installs fall back to a page screenshot instead of the logo. Fixing this needs a proper 180x180 (or larger square) PNG/ICO brand asset committed to `public/img/`. A candidate PNG (`DLM_Logo.png`) exists locally but is untracked and out of scope to commit as part of this fix, so this is deferred until a square PNG asset is deliberately added to the repo.
-
 - No feature in the app gates service access on subscription state. `resolveSubscriptionAccess` is correct and tested, and the portal page now reflects it, but its only consumer is that page's display. Deciding what hosting/maintenance entitlement should actually unlock is a product decision, recorded as an open question in `context/progress-tracker.md`.
 
 - The fee/payment schedule block stores `amount` and `dueOn` as free text so templates can interpolate variables (`{{depositAmount}}`). That means no totals arithmetic and no validation that a schedule adds up. Recorded as an open decision in `context/progress-tracker.md`.

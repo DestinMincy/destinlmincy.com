@@ -26,6 +26,48 @@ export const navItems = [
   { href: "/contact", label: "Contact" },
 ] as const;
 
+/** Marketing header links (Unit 17 boards). "Client sign-in" goes to the
+ * portal, which sends signed-out visitors to Clerk's sign-in first. */
+export const marketingNav = [
+  { href: "/services", label: "Services" },
+  { href: "/work", label: "Work" },
+  { href: "/about", label: "About" },
+  { href: "/blog", label: "Notes" },
+  { href: "/portal", label: "Client sign-in" },
+] as const;
+
+export const footerColumns = [
+  {
+    title: "Services",
+    links: [
+      { href: "/services#ai-agents", label: "AI agents" },
+      { href: "/services#websites", label: "Websites and web apps" },
+      { href: "/services#automation", label: "Automation" },
+      { href: "/services#tool-setup", label: "Tool setup" },
+    ],
+  },
+  {
+    title: "Work",
+    links: [
+      { href: "/work/copper-ink", label: "Copper & Ink" },
+      { href: "/work/elatum", label: "ELATUM" },
+      { href: "/work", label: "All work" },
+    ],
+  },
+  {
+    title: "About",
+    links: [
+      { href: "/about", label: "About me" },
+      { href: "/blog", label: "Notes" },
+      { href: "/contact", label: "Contact" },
+    ],
+  },
+  {
+    title: "Clients",
+    links: [{ href: "/portal", label: "Client sign-in" }],
+  },
+] as const;
+
 export const topicOptions = [
   { value: "agent-build", label: "A new AI agent build" },
   { value: "agent-ops", label: "Ongoing agent ops" },

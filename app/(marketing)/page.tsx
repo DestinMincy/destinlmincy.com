@@ -1,6 +1,5 @@
 import Link from "next/link";
 
-import { HexAtmosphere } from "@/components/HexAtmosphere";
 import { HexMark } from "@/components/HexMark";
 import { site } from "@/lib/site";
 
@@ -29,7 +28,6 @@ export default function HomePage() {
   return (
     <>
       <section className="hero-section">
-        <HexAtmosphere />
         <div className="container hero-section__inner">
           <div className="hero-section__copy">
             <p className="eyebrow">AI agents and software</p>

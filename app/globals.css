@@ -1,139 +1,33 @@
-@font-face {
-  font-family: "Hanken Grotesk";
-  src: url("/fonts/hanken-grotesk-latin-wght-normal.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 100 900;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "Zilla Slab";
-  src: url("/fonts/zilla-slab-latin-600-normal.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 600;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "Zilla Slab";
-  src: url("/fonts/zilla-slab-latin-400-normal.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400;
-  font-display: swap;
-}
+/*
+ * LEGACY STYLES (pre Unit 17). Unit 17 styles live in app/styles/. The old
+ * token names below alias the new role tokens so pages not yet ported render
+ * in the new palette and fonts. Rules here are removed as R2 to R8 replace
+ * the pages that use them.
+ */
 
 :root {
-  --font-display: "Zilla Slab", georgia, serif;
-  --font-body: "Hanken Grotesk", system-ui, sans-serif;
-
-  --brand-blue: #2675e9;
-  --brand-gold: #ffd700;
+  --surface: var(--ground);
+  --surface-elevated: var(--sunken);
+  --surface-panel: var(--panel);
+  --surface-inset: var(--sunken);
+  --text: var(--ink);
+  --text-muted: var(--muted);
+  --border: var(--rule);
+  --accent: var(--link);
+  --accent-strong: var(--link-hover);
+  --signal: var(--gold);
+  --signal-text: var(--on-gold);
+  --success: var(--green-text);
+  --danger: var(--red-text);
+  --shadow: var(--shadow-pop);
+  --hex-line: transparent;
+  --hex-signal: transparent;
+  --brand-gold: var(--gold);
   --brand-silver: #c0c0c0;
-
-  --surface: #fffaf0;
-  --surface-elevated: #f7efe0;
-  --surface-panel: #ffffff;
-  --surface-inset: #efe3d0;
-  --text: #17120d;
-  --text-muted: #655d52;
-  --border: #d8ccb8;
-  --accent: #1e63cb;
-  --accent-strong: #174ea3;
-  --signal: #ffd700;
-  --signal-text: #211700;
-  --success: #247a44;
-  --danger: #b42339;
-  --shadow: 0 24px 70px rgba(50, 39, 24, 0.12);
-  --hex-line: rgba(38, 117, 233, 0.16);
-  --hex-signal: rgba(255, 215, 0, 0.22);
-
   --container: min(1120px, calc(100vw - 32px));
-  --motion-fast: 140ms;
   --motion-standard: 180ms;
   --motion-slow: 18s;
-  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-soft: cubic-bezier(0.45, 0, 0.25, 1);
-}
-
-:root[data-theme="dark"] {
-  --surface: #17120f;
-  --surface-elevated: #211a15;
-  --surface-panel: #261f18;
-  --surface-inset: #100d0b;
-  --text: #f7efe4;
-  --text-muted: #c9bda9;
-  --border: #463a2f;
-  --accent: #69a4ff;
-  --accent-strong: #9bc2ff;
-  --signal: #ffd700;
-  --signal-text: #241900;
-  --success: #61c983;
-  --danger: #ff8fa3;
-  --shadow: 0 24px 70px rgba(0, 0, 0, 0.34);
-  --hex-line: rgba(105, 164, 255, 0.18);
-  --hex-signal: rgba(255, 215, 0, 0.2);
-}
-
-* {
-  box-sizing: border-box;
-}
-
-html {
-  background: var(--surface);
-  color: var(--text);
-  scroll-behavior: smooth;
-}
-
-body {
-  min-height: 100vh;
-  margin: 0;
-  background:
-    linear-gradient(90deg, color-mix(in srgb, var(--border) 30%, transparent) 1px, transparent 1px),
-    var(--surface);
-  background-size: 88px 88px;
-  color: var(--text);
-  font-family: var(--font-body);
-  font-weight: 400;
-  line-height: 1.6;
-  transition:
-    background-color var(--motion-standard) var(--ease-soft),
-    color var(--motion-standard) var(--ease-soft);
-}
-
-body,
-button,
-input,
-select,
-textarea {
-  font: inherit;
-}
-
-button,
-input,
-select,
-textarea {
-  color: inherit;
-}
-
-a {
-  color: var(--accent);
-  text-decoration-thickness: 0.08em;
-  text-underline-offset: 0.18em;
-  transition:
-    color var(--motion-fast) var(--ease-out),
-    border-color var(--motion-fast) var(--ease-out),
-    background-color var(--motion-fast) var(--ease-out),
-    transform var(--motion-fast) var(--ease-out);
-}
-
-a:hover {
-  color: var(--accent-strong);
-}
-
-img,
-svg {
-  display: block;
-  max-width: 100%;
 }
 
 h1,
@@ -146,36 +40,11 @@ p {
 h1,
 h2,
 h3 {
-  color: var(--text);
+  color: var(--ink);
   font-family: var(--font-display);
-  font-weight: 600;
-  letter-spacing: 0;
-}
-
-h1 {
-  max-width: 12ch;
-  font-size: clamp(3rem, 8vw, 5.9rem);
-  line-height: 0.96;
-}
-
-h2 {
-  font-size: clamp(2rem, 4vw, 3.2rem);
-  line-height: 1.06;
-}
-
-h3 {
-  font-size: 1.35rem;
-  line-height: 1.18;
-}
-
-p,
-li,
-dd {
-  font-size: clamp(1.04rem, 1.3vw, 1.125rem);
-}
-
-main {
-  overflow: hidden;
+  font-weight: 700;
+  font-stretch: 112%;
+  letter-spacing: -0.02em;
 }
 
 .container {
