@@ -850,13 +850,17 @@ test("archives the signed PDF to S3 before marking the contract COMPLETE", async
   assert.deepEqual(body, Buffer.from("signed-pdf"));
   assert.equal(contentType, "application/pdf");
 
-  assert.deepEqual(completionData(), {
-    status: "COMPLETE",
-    docusignStatus: "Completed",
-    s3Key: "k",
-    s3Bucket: "contracts-bucket",
-    signedPdfArchiveClaimedAt: null,
-  });
+  assert.deepEqual(
+    completionData(),
+    {
+      status: "COMPLETE",
+      docusignStatus: "Completed",
+      signedS3Key: "k",
+      signedS3Bucket: "contracts-bucket",
+      signedPdfArchiveClaimedAt: null,
+    },
+    "the signed PDF lands in its own columns, leaving s3Key on the generated PDF",
+  );
   assert.equal(contract.update.mock.callCount(), 0);
 });
 
@@ -928,7 +932,20 @@ test("archives into the configured bucket even when the contract has no stored b
   assert.equal(response.status, 200);
   assert.equal(downloadSignedPdf.mock.callCount(), 1);
   assert.equal(completionData().status, "COMPLETE");
-  assert.equal(completionData().s3Bucket, "contracts-bucket");
+  assert.equal(completionData().signedS3Bucket, "contracts-bucket");
+});
+
+test("archival never writes the generated PDF's reference", async () => {
+  knownContract();
+
+  const response = await POST(connectXml("env-123", "completed"));
+
+  assert.equal(response.status, 200);
+  const written = completionData();
+  assert.ok(
+    !("s3Key" in written) && !("s3Bucket" in written),
+    "overwriting s3Key would lose the generated PDF reference",
+  );
 });
 
 test("a replay after a failed archive completes the contract", async () => {

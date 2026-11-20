@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { DocuSignRecoveryButton } from "@/components/admin/DocuSignRecoveryButton";
 import { SendToDocuSignButton } from "@/components/admin/SendToDocuSignButton";
 import { StatusBadge } from "@/components/admin/StatusBadge";
 import { requireAdminForPage } from "@/lib/auth/require-admin";
@@ -13,6 +14,7 @@ import {
   CONTRACT_TEMPLATE_STATUS_TONE,
 } from "@/lib/contracts/types";
 import { prisma } from "@/lib/db/client";
+import { isPendingEnvelopeId } from "@/lib/docusign/workflow";
 
 export const metadata: Metadata = {
   title: "Contracts",
@@ -209,11 +211,21 @@ export default async function ContractsPage({ params }: ContractsPageProps) {
               </thead>
               <tbody>
                 {contracts.map((contract) => {
+                  const sendPending = isPendingEnvelopeId(
+                    contract.docusignEnvelopeId,
+                  );
+                  const isFinal =
+                    contract.status === "COMPLETE" ||
+                    contract.status === "VOIDED";
                   const canSend =
                     !contract.docusignEnvelopeId &&
                     contract.s3Key != null &&
-                    contract.status !== "COMPLETE" &&
-                    contract.status !== "VOIDED";
+                    !isFinal;
+                  // Status can only be pulled for a real envelope id.
+                  const canSync =
+                    contract.docusignEnvelopeId != null &&
+                    !sendPending &&
+                    !isFinal;
                   return (
                     <tr key={contract.id}>
                       <td>
@@ -235,16 +247,35 @@ export default async function ContractsPage({ params }: ContractsPageProps) {
                         />
                         {contract.docusignEnvelopeId ? (
                           <span
-                            style={{ fontSize: "0.75rem", color: "var(--color-muted)", display: "block" }}
+                            style={{
+                              fontSize: "0.75rem",
+                              color: "var(--text-muted)",
+                              display: "block",
+                            }}
                           >
-                            DocuSign: {contract.docusignStatus ?? "sent"}
+                            {sendPending
+                              ? "DocuSign: send unresolved"
+                              : `DocuSign: ${contract.docusignStatus ?? "sent"}`}
                           </span>
                         ) : null}
                       </td>
                       <td>
-                        {contract.s3Key ? (
-                          <span className="status-mark status-mark--success">
-                            Stored
+                        {contract.s3Key || contract.signedS3Key ? (
+                          <span className="contract-pdf-links">
+                            {contract.s3Key ? (
+                              <a
+                                href={`/api/contracts/${contract.id}/download?doc=generated`}
+                              >
+                                Generated
+                              </a>
+                            ) : null}
+                            {contract.signedS3Key ? (
+                              <a
+                                href={`/api/contracts/${contract.id}/download?doc=signed`}
+                              >
+                                Signed
+                              </a>
+                            ) : null}
                           </span>
                         ) : (
                           <span className="status-mark status-mark--neutral">
@@ -260,6 +291,20 @@ export default async function ContractsPage({ params }: ContractsPageProps) {
                           <SendToDocuSignButton
                             clientRelationshipId={id}
                             contractId={contract.id}
+                          />
+                        ) : null}
+                        {sendPending ? (
+                          <DocuSignRecoveryButton
+                            clientRelationshipId={id}
+                            contractId={contract.id}
+                            mode="recover-send"
+                          />
+                        ) : null}
+                        {canSync ? (
+                          <DocuSignRecoveryButton
+                            clientRelationshipId={id}
+                            contractId={contract.id}
+                            mode="sync-status"
                           />
                         ) : null}
                       </td>

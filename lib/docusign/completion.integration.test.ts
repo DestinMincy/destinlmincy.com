@@ -77,7 +77,14 @@ test("two concurrent completion notifications upload the signed PDF once", async
 
   const stored = await prisma.contract.findUniqueOrThrow({ where: { id: contract.id } });
   assert.equal(stored.status, "COMPLETE");
-  assert.equal(stored.s3Key, `contracts/${relationship.id}/signed-${envelopeId}.pdf`);
+  assert.equal(
+    stored.signedS3Key,
+    `contracts/${relationship.id}/signed-${envelopeId}.pdf`,
+  );
+  assert.equal(stored.signedS3Bucket, "factory002-test-bucket");
+  // Archival must not clobber the generated PDF's reference.
+  assert.equal(stored.s3Key, `contracts/${relationship.id}/generated.pdf`);
+  assert.equal(stored.s3Bucket, "factory002-test-bucket");
   assert.equal(stored.signedPdfArchiveClaimedAt, null);
 
   // DocuSign redelivers the 409'd notification later: it is acknowledged

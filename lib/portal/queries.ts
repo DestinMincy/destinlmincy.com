@@ -9,6 +9,10 @@ export interface PortalContract {
   templateName: string;
   status: string;
   createdAt: Date;
+  /** Whether a generated PDF is stored, so the portal can offer a download. */
+  hasGeneratedPdf: boolean;
+  /** Whether the archived signed PDF is stored. */
+  hasSignedPdf: boolean;
 }
 
 export async function listPortalContracts(
@@ -21,6 +25,8 @@ export async function listPortalContracts(
       id: true,
       status: true,
       createdAt: true,
+      s3Key: true,
+      signedS3Key: true,
       templateVersion: {
         select: {
           contractTemplate: {
@@ -30,11 +36,15 @@ export async function listPortalContracts(
       },
     },
   });
+  // Only whether a document exists is exposed, never the S3 key itself: the
+  // download route resolves the key server-side.
   return rows.map((r) => ({
     id: r.id,
     templateName: r.templateVersion?.contractTemplate?.name ?? "Unknown",
     status: r.status,
     createdAt: r.createdAt,
+    hasGeneratedPdf: r.s3Key !== null,
+    hasSignedPdf: r.signedS3Key !== null,
   }));
 }
 

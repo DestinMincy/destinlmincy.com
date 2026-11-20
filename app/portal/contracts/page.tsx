@@ -58,6 +58,7 @@ export default async function PortalContractsPage() {
                   <th scope="col">Name</th>
                   <th scope="col">Status</th>
                   <th scope="col">Created</th>
+                  <th scope="col">Document</th>
                 </tr>
               </thead>
               <tbody>
@@ -79,6 +80,32 @@ export default async function PortalContractsPage() {
                       <td>
                         {portalDateFormatter.format(contract.createdAt)}
                       </td>
+                      <td>
+                        {contract.hasSignedPdf || contract.hasGeneratedPdf ? (
+                          <span className="contract-pdf-links">
+                            {/* The signed copy is the one that matters to the
+                                client, so it leads when both exist. */}
+                            {contract.hasSignedPdf ? (
+                              <a
+                                href={`/api/contracts/${contract.id}/download?doc=signed`}
+                              >
+                                Signed PDF
+                              </a>
+                            ) : null}
+                            {contract.hasGeneratedPdf ? (
+                              <a
+                                href={`/api/contracts/${contract.id}/download?doc=generated`}
+                              >
+                                Contract PDF
+                              </a>
+                            ) : null}
+                          </span>
+                        ) : (
+                          <span className="status-mark status-mark--neutral">
+                            Not ready
+                          </span>
+                        )}
+                      </td>
                     </tr>
                   );
                 })}
@@ -86,7 +113,8 @@ export default async function PortalContractsPage() {
             </table>
           </div>
           <p className="admin-empty__note">
-            Contracts are view-only. Contact us with any questions.
+            Contracts are view-only. Download links stay valid for a few
+            minutes, so reopen this page if one expires.
           </p>
         </div>
       )}

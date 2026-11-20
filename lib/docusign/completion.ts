@@ -99,8 +99,11 @@ export async function completeSignedContract(
       data: {
         status: "COMPLETE",
         docusignStatus: envelope.docusignStatus,
-        s3Key: stored.key,
-        s3Bucket: stored.bucket,
+        // The signed PDF gets its own columns. Writing it over s3Key would
+        // drop the database reference to the generated PDF while the object
+        // stayed in the bucket.
+        signedS3Key: stored.key,
+        signedS3Bucket: stored.bucket,
         signedPdfArchiveClaimedAt: null,
       },
     });

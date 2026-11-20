@@ -1289,6 +1289,15 @@ textarea:focus {
   margin-top: 6px;
 }
 
+/* Download links in a contracts table cell. Stacks on narrow screens so two
+   links never squeeze the column. */
+.contract-pdf-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 0.9rem;
+}
+
 /* Access-loss note inside a portal list row. Uses the theme-aware danger
    token so it stays legible in both light and dark themes. */
 .portal-work-list .portal-work-list__alert {
