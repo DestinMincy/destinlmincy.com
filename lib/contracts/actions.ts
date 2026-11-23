@@ -26,6 +26,7 @@ import {
 import {
   findEnvelopesForContract,
   getEnvelopeStatus,
+  resendEnvelope,
   sendEnvelopeForSigning,
 } from "@/lib/docusign/client";
 import {
@@ -34,6 +35,7 @@ import {
 } from "@/lib/docusign/recovery";
 import { downloadSignedPdf } from "@/lib/docusign/client";
 import { sendContractToDocuSign } from "@/lib/docusign/workflow";
+import { resendContract } from "@/lib/docusign/resend";
 
 const NOT_AUTHORIZED = "You are not authorized to do that.";
 const SAVE_ERROR = "Something went wrong while saving. Try again.";
@@ -584,6 +586,65 @@ export async function sendContractToDocuSignAction(
   return { status: "success" };
 }
 
+// ── Resend (Unit 17 R6) ──────────────────────────────────────────────────────
+
+export interface ResendContractState {
+  status: "idle" | "success" | "error";
+  message?: string;
+}
+
+/**
+ * Admin "Resend" for a contract out for signature: DocuSign sends the signing
+ * email again through the existing envelope. At most once per 24 hours,
+ * enforced in `lib/docusign/resend.ts` with an atomic claim before DocuSign
+ * is called.
+ */
+export async function resendContractAction(
+  clientRelationshipId: string,
+  contractId: string,
+  _prevState: ResendContractState,
+  _formData: FormData,
+): Promise<ResendContractState> {
+  const admin = await getAdminUser();
+  if (!admin) return { status: "error", message: NOT_AUTHORIZED };
+
+  let result: Awaited<ReturnType<typeof resendContract>>;
+  try {
+    result = await resendContract(clientRelationshipId, contractId, { resendEnvelope });
+  } catch (error: unknown) {
+    // Message only: docusign-esign errors can carry the Authorization header.
+    console.error(
+      "Failed to resend a contract through DocuSign",
+      error instanceof Error ? error.message : String(error),
+    );
+    return {
+      status: "error",
+      message: "Could not reach DocuSign, so nothing was sent. Try again.",
+    };
+  }
+
+  switch (result.status) {
+    case "contract-missing":
+      return { status: "error", message: "Contract not found." };
+    case "not-out-for-signature":
+      return {
+        status: "error",
+        message: "Only a contract out for signature can be resent.",
+      };
+    case "cooling-down":
+      return {
+        status: "error",
+        message: "Already resent in the last 24 hours. Try again tomorrow.",
+      };
+    case "resent":
+      break;
+  }
+
+  revalidatePath("/admin");
+  revalidatePath(`/admin/relationships/${clientRelationshipId}`);
+  revalidatePath(contractsPath(clientRelationshipId));
+  return { status: "success", message: "Resent through DocuSign." };
+}
 
 // ── DocuSign recovery and reconciliation (Unit 08) ───────────────────────────
 

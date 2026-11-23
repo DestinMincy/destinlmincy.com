@@ -110,6 +110,16 @@
   font-weight: 600;
 }
 
+/* Red after 14 days (Unit 17 R6, the Today wait rule). */
+.aw-wait__text--late {
+  color: var(--red-ink);
+}
+
+.aw-wait .aw-wait__sub {
+  margin: 2px 0 0;
+  color: var(--muted);
+}
+
 /* Approval history (A13). */
 .aw-history {
   display: flex;

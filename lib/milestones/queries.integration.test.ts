@@ -154,6 +154,66 @@ test("milestone update scoped to a project does not touch another project's mile
   assert.deepEqual(result, { status: "milestone-missing" });
 });
 
+test("entering READY_FOR_REVIEW stamps readyForReviewAt and starts a fresh reminder round", async () => {
+  const mine = await fixture("review-round");
+  const created = await createMilestone({
+    clientRelationshipId: mine.relationship.id,
+    projectId: mine.projectA.id,
+    title: "Order dashboard",
+    status: "IN_PROGRESS",
+    approvalRequired: true,
+  });
+  assert.equal(created.status, "saved");
+  if (created.status !== "saved") return;
+
+  const fresh = await prisma.milestone.findUniqueOrThrow({ where: { id: created.id } });
+  assert.equal(fresh.readyForReviewAt, null);
+
+  const entered = await updateMilestone(created.id, mine.relationship.id, {
+    status: "READY_FOR_REVIEW",
+  });
+  assert.equal(entered.status, "saved");
+  const firstRound = await prisma.milestone.findUniqueOrThrow({ where: { id: created.id } });
+  assert.ok(firstRound.readyForReviewAt, "entering review must stamp readyForReviewAt");
+
+  // A reminder was sent during this round.
+  await prisma.milestone.update({
+    where: { id: created.id },
+    data: { lastReminderAt: new Date(), reminderCount: 2 },
+  });
+
+  // Saving again while still in review does not move the wait or the reminders.
+  await updateMilestone(created.id, mine.relationship.id, {
+    status: "READY_FOR_REVIEW",
+    title: "Order dashboard v1",
+  });
+  const unchanged = await prisma.milestone.findUniqueOrThrow({ where: { id: created.id } });
+  assert.equal(unchanged.readyForReviewAt?.getTime(), firstRound.readyForReviewAt?.getTime());
+  assert.equal(unchanged.reminderCount, 2);
+
+  // Changes requested sends it back; re-entering review starts a new round.
+  await updateMilestone(created.id, mine.relationship.id, { status: "IN_PROGRESS" });
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  await updateMilestone(created.id, mine.relationship.id, { status: "READY_FOR_REVIEW" });
+  const secondRound = await prisma.milestone.findUniqueOrThrow({ where: { id: created.id } });
+  assert.ok(
+    (secondRound.readyForReviewAt?.getTime() ?? 0) > (firstRound.readyForReviewAt?.getTime() ?? 0),
+  );
+  assert.equal(secondRound.lastReminderAt, null);
+  assert.equal(secondRound.reminderCount, 0);
+
+  const createdInReview = await createMilestone({
+    clientRelationshipId: mine.relationship.id,
+    projectId: mine.projectA.id,
+    title: "Born in review",
+    status: "READY_FOR_REVIEW",
+  });
+  assert.equal(createdInReview.status, "saved");
+  if (createdInReview.status !== "saved") return;
+  const born = await prisma.milestone.findUniqueOrThrow({ where: { id: createdInReview.id } });
+  assert.ok(born.readyForReviewAt);
+});
+
 
 // ── Approval eligibility and transitions (Unit 11) ───────────────────────────
 

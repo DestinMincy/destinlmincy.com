@@ -405,3 +405,18 @@ export async function getEnvelopeStatus(
     status: envelope.status ?? "sent",
   };
 }
+
+/**
+ * Asks DocuSign to send an in-process envelope again (the signing email goes
+ * back out to the current recipient). Used by the admin contract Resend
+ * (Unit 17 R6); the 24-hour limit is enforced by the caller.
+ */
+export async function resendEnvelope(envelopeId: string): Promise<void> {
+  const { client, accountId } = await getDocuSignApiClient();
+  const envelopesApi = new (loadDocuSign().EnvelopesApi)(client);
+
+  await envelopesApi.update(accountId, envelopeId, {
+    resendEnvelope: "true",
+    envelope: {},
+  });
+}

@@ -15,11 +15,14 @@ import {
   MilestoneStatusPill,
 } from "@/components/admin/work/pills";
 import { getRelationshipHeader } from "@/components/admin/work/queries";
+import { shortDate } from "@/lib/admin/format";
+import { WAIT_LATE_AFTER_DAYS, elapsedDays } from "@/lib/admin/steps";
 import { requireAdminForPage } from "@/lib/auth/require-admin";
 import { getProject } from "@/lib/client-work/queries";
 import { getMilestone, listMilestones } from "@/lib/milestones/queries";
 import { getPaymentGate } from "@/lib/payment-gates/queries";
 import { formatPaymentGateAmount } from "@/lib/payment-gates/types";
+import { reminderLine } from "@/lib/reminders";
 
 import "@/app/styles/admin-b.css";
 
@@ -66,6 +69,11 @@ export default async function MilestoneDetailPage({
   const client = firstName(relationship.primaryContactName) ?? relationship.name;
   const waitingOnClient =
     milestone.approvalRequired && milestone.status === "READY_FOR_REVIEW";
+  // The wait runs from when it was put up for review (Unit 17 R6).
+  const now = new Date();
+  const readySince = milestone.readyForReviewAt ?? milestone.updatedAt;
+  const waitLate = elapsedDays(readySince, now) > WAIT_LATE_AFTER_DAYS;
+  const reminded = reminderLine("Resent", milestone, now);
 
   return (
     <div className="ad-page">
@@ -101,7 +109,13 @@ export default async function MilestoneDetailPage({
       {waitingOnClient ? (
         <div className="panel aw-wait">
           <span className="hex hex--gold" aria-hidden="true" />
-          <p className="aw-wait__text">Waiting on {client} to approve.</p>
+          <div>
+            <p className={`aw-wait__text${waitLate ? " aw-wait__text--late" : ""}`}>
+              Waiting on {client} to approve since {shortDate(readySince)}.
+            </p>
+            {reminded ? <p className="lbl aw-wait__sub">{reminded}</p> : null}
+          </div>
+          {/* "Send a nudge" arrives with client email notifications (Unit 17 R9). */}
         </div>
       ) : null}
 

@@ -23,6 +23,19 @@ export type SendContractResult =
   | { status: "already-sent" }
   | { status: "pdf-missing" };
 
+/**
+ * `Contract.sentAt` is the first send to DocuSign (Unit 17 R6). It is written
+ * once, with the envelope id, and never moved by a later write, so the admin
+ * Today wait never resets. The contract row is claimed before the send, so
+ * the value read with the claim is current.
+ */
+export function firstSentAt(
+  sentAt: Date | null,
+  now: Date = new Date(),
+): { sentAt?: Date } {
+  return sentAt ? {} : { sentAt: now };
+}
+
 export function isPendingEnvelopeId(envelopeId: string | null): boolean {
   return envelopeId?.startsWith(PENDING_ENVELOPE_PREFIX) ?? false;
 }
@@ -47,6 +60,7 @@ export async function sendContractToDocuSign(
       id: true,
       signerEmail: true,
       docusignEnvelopeId: true,
+      sentAt: true,
       s3Key: true,
       s3Bucket: true,
       templateVersion: {
@@ -96,6 +110,7 @@ export async function sendContractToDocuSign(
         docusignStatus: envelope.status,
         status: "SENT_FOR_SIGNING",
         docusignSendClaimedAt: null,
+        ...firstSentAt(contract.sentAt),
       },
     });
     if (finalized.count === 0) {
@@ -112,6 +127,7 @@ export async function sendContractToDocuSign(
               docusignEnvelopeId: providerEnvelopeId,
               status: "SENT_FOR_SIGNING",
               docusignSendClaimedAt: null,
+              ...firstSentAt(contract.sentAt),
             }
           : { docusignEnvelopeId: null, docusignSendClaimedAt: null },
       })

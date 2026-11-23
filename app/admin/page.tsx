@@ -2,8 +2,16 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { RetryArchiveButton } from "@/components/admin/today/RetryArchiveButton";
+import { WaitAction } from "@/components/admin/today/WaitAction";
 import { longDate, relativeAge, shortDay } from "@/lib/admin/format";
-import { elapsedDays, formatDays, isWaitLate, stepHref, stepTitle } from "@/lib/admin/steps";
+import {
+  elapsedDays,
+  formatDays,
+  isWaitLate,
+  stepHref,
+  stepReminderLine,
+  stepTitle,
+} from "@/lib/admin/steps";
 import type { ClientStep, YourStep } from "@/lib/admin/steps";
 import { getTodayData } from "@/lib/admin/today";
 import { requireAdminForPage } from "@/lib/auth/require-admin";
@@ -111,6 +119,7 @@ export default async function AdminTodayPage() {
               {waitingOnClients.map((step) => {
                 const days = elapsedDays(step.since, now);
                 const late = isWaitLate(step, now);
+                const reminded = stepReminderLine(step, now);
                 const who = step.kind === "milestone-review" ? step.milestoneId : step.kind === "gate-unpaid" ? step.gateId : step.contractId;
                 return (
                   <li key={`${step.kind}-${who}`} className="at-row at-row--wait">
@@ -118,9 +127,18 @@ export default async function AdminTodayPage() {
                       <p className="at-row__title">
                         <Link href={stepHref(step)}>{stepTitle(step)}</Link>
                       </p>
-                      <p className="lbl">{clientDetail(step)}</p>
+                      <p className="lbl">
+                        {clientDetail(step)}
+                        {reminded ? (
+                          <>
+                            <br />
+                            <span className="at-reminded">{reminded}</span>
+                          </>
+                        ) : null}
+                      </p>
                     </div>
                     <p className={`tab at-days${late ? " at-days--late" : ""}`}>{formatDays(days)}</p>
+                    <WaitAction step={step} now={now} className="at-resend" />
                   </li>
                 );
               })}

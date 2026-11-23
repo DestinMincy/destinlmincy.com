@@ -10,6 +10,11 @@ import type { PortalOverview, PortalProjectSummary } from "@/lib/portal/queries"
  * built from stored rows and their real timestamps; nothing is invented.
  */
 
+/** When a milestone was put up for review; older rows fall back to updatedAt. */
+function readySince(m: { readyForReviewAt: Date | null; updatedAt: Date }): Date {
+  return m.readyForReviewAt ?? m.updatedAt;
+}
+
 export type Move =
   | {
       kind: "review";
@@ -46,7 +51,7 @@ export function buildMoves(overview: PortalOverview): Move[] {
         projectId: project.id,
         projectName: project.name,
         number: index + 1,
-        readySince: m.updatedAt,
+        readySince: readySince(m),
       });
     });
   }
@@ -118,7 +123,7 @@ export function buildActivity(
       if (m.status !== "READY_FOR_REVIEW") continue;
       items.push({
         id: `ready-${m.id}`,
-        at: m.updatedAt,
+        at: readySince(m),
         text: `Destin marked “${m.title}” ready for your review.`,
       });
     }
@@ -165,7 +170,7 @@ export function lastUpdateFromDestin(overview: PortalOverview): Date | null {
   };
   for (const project of overview.projects) {
     for (const m of project.milestones) {
-      if (m.status === "READY_FOR_REVIEW") consider(m.updatedAt);
+      if (m.status === "READY_FOR_REVIEW") consider(readySince(m));
     }
   }
   for (const gate of overview.gates) {

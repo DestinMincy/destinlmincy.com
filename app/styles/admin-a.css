@@ -56,7 +56,23 @@
 }
 
 .at-row--wait {
-  grid-template-columns: minmax(0, 1fr) 72px;
+  grid-template-columns: minmax(0, 1fr) 72px auto;
+}
+
+/* "Resent today" / "Reminded 2 times, last on Nov 15" under a client wait. */
+.at-row .at-reminded {
+  color: var(--muted);
+}
+
+.at-row .at-late {
+  color: var(--red-ink);
+}
+
+.at-resend {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
 }
 
 .at-row__text {
@@ -431,8 +447,18 @@
     justify-items: start;
   }
 
-  .at-row .btn {
+  .at-row .btn,
+  .at-act,
+  .at-resend {
     width: 100%;
+  }
+
+  .at-act:empty {
+    display: none;
+  }
+
+  .at-resend {
+    align-items: stretch;
   }
 
   .at-stages {

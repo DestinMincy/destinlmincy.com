@@ -54,13 +54,21 @@ export async function getRelationshipOverview(id: string) {
       where: { clientRelationshipId: id, status: "READY_FOR_REVIEW" },
       orderBy: { updatedAt: "desc" },
       take: 10,
-      select: { id: true, title: true, updatedAt: true },
+      select: { id: true, title: true, updatedAt: true, readyForReviewAt: true },
     }),
     prisma.paymentGate.findMany({
       where: { clientRelationshipId: id, status: { in: ["ATTACHED", "PAID"] } },
       orderBy: { updatedAt: "desc" },
       take: 10,
-      select: { id: true, label: true, status: true, amount: true, currency: true, updatedAt: true },
+      select: {
+        id: true,
+        label: true,
+        status: true,
+        amount: true,
+        currency: true,
+        updatedAt: true,
+        firstRequestedAt: true,
+      },
     }),
     prisma.contract.findMany({
       where: {
@@ -73,6 +81,7 @@ export async function getRelationshipOverview(id: string) {
         id: true,
         status: true,
         updatedAt: true,
+        sentAt: true,
         templateVersion: {
           select: { versionNumber: true, contractTemplate: { select: { name: true } } },
         },
@@ -93,13 +102,14 @@ export async function getRelationshipOverview(id: string) {
     });
   }
   for (const m of readyMilestones) {
-    activity.push({ key: `m-${m.id}`, at: m.updatedAt, text: `You marked “${m.title}” ready for review.` });
+    activity.push({ key: `m-${m.id}`, at: m.readyForReviewAt ?? m.updatedAt, text: `You marked “${m.title}” ready for review.` });
   }
   for (const g of gates) {
     const amount = formatPaymentGateAmount(g.amount, g.currency);
     activity.push({
       key: `g-${g.id}`,
-      at: g.updatedAt,
+      // Unit 17 R6: the stored event time when there is one.
+      at: g.status === "ATTACHED" ? (g.firstRequestedAt ?? g.updatedAt) : g.updatedAt,
       text:
         g.status === "PAID"
           ? `${g.label} paid${amount ? `, ${amount}` : ""}.`
@@ -116,7 +126,8 @@ export async function getRelationshipOverview(id: string) {
         : c.status === "CLIENT_SIGNED"
           ? "signed by the client"
           : "sent for signature";
-    activity.push({ key: `c-${c.id}`, at: c.updatedAt, text: `${name} ${what}.` });
+    const at = c.status === "SENT_FOR_SIGNING" ? (c.sentAt ?? c.updatedAt) : c.updatedAt;
+    activity.push({ key: `c-${c.id}`, at, text: `${name} ${what}.` });
   }
   activity.push({ key: "created", at: relationship.createdAt, text: "Relationship created." });
   activity.sort((x, y) => y.at.getTime() - x.at.getTime());

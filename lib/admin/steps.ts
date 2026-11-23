@@ -8,6 +8,7 @@ import type {
   PaymentGateType,
 } from "@/lib/generated/prisma/enums";
 import { formatPaymentGateAmount } from "@/lib/payment-gates/types";
+import { reminderCoolingDown, reminderLine } from "@/lib/reminders";
 
 /**
  * The "who moves next" rules behind admin Today (A01), the Relationships list
@@ -15,9 +16,10 @@ import { formatPaymentGateAmount } from "@/lib/payment-gates/types";
  * (A04, Next steps). Pure: every caller loads `STEP_SOURCE_SELECT` and passes
  * the rows in, so the three screens can never disagree.
  *
- * Until reminder tracking lands (Unit 17 R6), the client-side wait is measured
- * from the stored timestamps: contract `updatedAt`, gate `createdAt`,
- * milestone `updatedAt`.
+ * The client-side wait runs from when the item was FIRST sent (Unit 17 R6):
+ * contract `sentAt`, gate `firstRequestedAt`, milestone `readyForReviewAt`.
+ * A resend never resets it. Rows written before those columns existed fall
+ * back to contract `updatedAt`, gate `createdAt`, milestone `updatedAt`.
  */
 
 /** The wait reads red once it is older than this many days. */
@@ -33,7 +35,14 @@ export const STEP_SOURCE_SELECT = {
   primaryContactName: true,
   contracts: {
     where: { status: { not: "VOIDED" } },
-    select: { id: true, status: true, updatedAt: true },
+    select: {
+      id: true,
+      status: true,
+      updatedAt: true,
+      sentAt: true,
+      lastReminderAt: true,
+      reminderCount: true,
+    },
   },
   paymentGates: {
     where: { status: "ATTACHED" },
@@ -46,6 +55,9 @@ export const STEP_SOURCE_SELECT = {
       currency: true,
       dueDate: true,
       createdAt: true,
+      firstRequestedAt: true,
+      lastReminderAt: true,
+      reminderCount: true,
     },
   },
   milestones: {
@@ -57,6 +69,9 @@ export const STEP_SOURCE_SELECT = {
       status: true,
       approvalRequired: true,
       updatedAt: true,
+      readyForReviewAt: true,
+      lastReminderAt: true,
+      reminderCount: true,
       approvals: {
         orderBy: { createdAt: "desc" },
         take: 1,
@@ -71,8 +86,8 @@ export interface StepSource {
   name: string;
   lifecycle: ClientRelationshipLifecycle;
   primaryContactName: string | null;
-  contracts: { id: string; status: ContractStatus; updatedAt: Date }[];
-  paymentGates: {
+  contracts: ({ id: string; status: ContractStatus; updatedAt: Date; sentAt: Date | null } & Reminders)[];
+  paymentGates: ({
     id: string;
     label: string;
     status: PaymentGateStatus;
@@ -81,16 +96,24 @@ export interface StepSource {
     currency: string;
     dueDate: Date | null;
     createdAt: Date;
-  }[];
-  milestones: {
+    firstRequestedAt: Date | null;
+  } & Reminders)[];
+  milestones: ({
     id: string;
     projectId: string;
     title: string;
     status: MilestoneStatus;
     approvalRequired: boolean;
     updatedAt: Date;
+    readyForReviewAt: Date | null;
     approvals: { action: MilestoneApprovalAction; note: string | null }[];
-  }[];
+  } & Reminders)[];
+}
+
+/** Reminder tracking on contracts, gates and milestones (Unit 17 R6). */
+export interface Reminders {
+  lastReminderAt: Date | null;
+  reminderCount: number;
 }
 
 interface StepBase {
@@ -114,8 +137,9 @@ export type YourStep = StepBase &
 
 export type ClientStep = StepBase & {
   on: "client";
-  /** When the wait started (see the module note). */
+  /** When the item was first sent; the wait runs from here (module note). */
   since: Date;
+  reminders: Reminders;
 } & (
     | { kind: "contract-signing"; contractId: string }
     | {
@@ -161,7 +185,8 @@ export function deriveSteps(rel: StepSource, now: Date = new Date()): Step[] {
         ...base,
         on: "client",
         kind: "milestone-review",
-        since: m.updatedAt,
+        since: m.readyForReviewAt ?? m.updatedAt,
+        reminders: { lastReminderAt: m.lastReminderAt, reminderCount: m.reminderCount },
         milestoneId: m.id,
         projectId: m.projectId,
         title: m.title,
@@ -179,7 +204,14 @@ export function deriveSteps(rel: StepSource, now: Date = new Date()): Step[] {
 
   for (const c of liveContracts) {
     if (c.status === "SENT_FOR_SIGNING") {
-      theirs.push({ ...base, on: "client", kind: "contract-signing", since: c.updatedAt, contractId: c.id });
+      theirs.push({
+        ...base,
+        on: "client",
+        kind: "contract-signing",
+        since: c.sentAt ?? c.updatedAt,
+        reminders: { lastReminderAt: c.lastReminderAt, reminderCount: c.reminderCount },
+        contractId: c.id,
+      });
     }
   }
 
@@ -189,7 +221,8 @@ export function deriveSteps(rel: StepSource, now: Date = new Date()): Step[] {
       ...base,
       on: "client",
       kind: "gate-unpaid",
-      since: g.createdAt,
+      since: g.firstRequestedAt ?? g.createdAt,
+      reminders: { lastReminderAt: g.lastReminderAt, reminderCount: g.reminderCount },
       gateId: g.id,
       label: g.label,
       isDeposit: g.paymentType === "DEPOSIT",
@@ -290,4 +323,17 @@ export function formatDays(days: number): string {
 export function isWaitLate(step: ClientStep, now: Date = new Date()): boolean {
   if (step.kind === "gate-unpaid" && step.overdue) return true;
   return elapsedDays(step.since, now) > WAIT_LATE_AFTER_DAYS;
+}
+
+/**
+ * The reminder line under a client wait: "Resent today", "Resent 2 times,
+ * last on Nov 15"; payment gates read "Reminded ...". Null before any reminder.
+ */
+export function stepReminderLine(step: ClientStep, now: Date = new Date()): string | null {
+  return reminderLine(step.kind === "gate-unpaid" ? "Reminded" : "Resent", step.reminders, now);
+}
+
+/** The Resend / Send reminder / Nudge reads as a disabled "Resent" for 24 hours. */
+export function stepResentRecently(step: ClientStep, now: Date = new Date()): boolean {
+  return reminderCoolingDown(step.reminders.lastReminderAt, now);
 }

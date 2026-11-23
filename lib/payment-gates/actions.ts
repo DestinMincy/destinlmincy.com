@@ -197,6 +197,21 @@ async function projectIsSelectable(
   return Boolean(project);
 }
 
+/**
+ * `PaymentGate.firstRequestedAt` is when the gate first became ATTACHED, the
+ * start of the admin Today wait (Unit 17 R6). Written once: the condition on
+ * null keeps a later re-attach from resetting it.
+ */
+async function markFirstRequested(
+  clientRelationshipId: string,
+  paymentGateId: string,
+): Promise<void> {
+  await prisma.paymentGate.updateMany({
+    where: { id: paymentGateId, clientRelationshipId, firstRequestedAt: null },
+    data: { firstRequestedAt: new Date() },
+  });
+}
+
 function toPersistedData(values: PaymentGateFormValues) {
   return {
     label: values.label,
@@ -251,7 +266,11 @@ export async function createPaymentGateAction(
     }
 
     await prisma.paymentGate.create({
-      data: { clientRelationshipId, ...toPersistedData(values) },
+      data: {
+        clientRelationshipId,
+        ...toPersistedData(values),
+        ...(values.status === "ATTACHED" ? { firstRequestedAt: new Date() } : {}),
+      },
       select: { id: true },
     });
   } catch (error: unknown) {
@@ -323,6 +342,9 @@ export async function updatePaymentGateAction(
         formError: "That payment gate no longer exists.",
       };
     }
+    if (values.status === "ATTACHED") {
+      await markFirstRequested(clientRelationshipId, paymentGateId);
+    }
   } catch (error: unknown) {
     console.error("Failed to update payment gate", error);
     return { status: "error", values, errors: {}, formError: SAVE_ERROR };
@@ -379,6 +401,9 @@ export async function updatePaymentGateStatusAction(
     });
     if (result.count === 0) {
       return { status: "error", error: "Payment gate not found." };
+    }
+    if (statusRaw === "ATTACHED") {
+      await markFirstRequested(clientRelationshipId, paymentGateId);
     }
   } catch (error: unknown) {
     console.error("Failed to update payment gate status", error);

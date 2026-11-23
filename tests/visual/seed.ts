@@ -26,6 +26,10 @@ const pool = new Pool({ connectionString: url.toString() });
 const prisma = new PrismaClient({ adapter: new PrismaPg(pool, { disposeExternalPool: true }) });
 
 const d = (iso: string) => new Date(`${iso}T15:00:00Z`);
+// Reminder tracking (Unit 17 R6) is relative to now, so A01 shows the board's
+// day counts ("9 days", "Resent today") whenever the screenshots are taken.
+const NOW = Date.now();
+const daysAgo = (days: number) => new Date(NOW - days * 24 * 60 * 60 * 1000);
 
 async function wipe() {
   await prisma.$executeRawUnsafe(
@@ -191,6 +195,7 @@ async function main() {
             ? "The dashboard shows every open order with its pickup time. Try it with this week's orders."
             : null,
         updatedAt: status === "READY_FOR_REVIEW" ? d("2026-11-13") : d(target),
+        readyForReviewAt: status === "READY_FOR_REVIEW" ? daysAgo(5) : null,
       },
     });
     if (status === "APPROVED") {
@@ -307,6 +312,7 @@ async function main() {
       signerEmail: "sam@laurelbakery.test",
       docusignEnvelopeId: "env-visual-addendum",
       docusignStatus: "sent",
+      sentAt: daysAgo(6),
       s3Key: "contracts/visual/addendum.pdf",
       s3Bucket: "visual",
       createdAt: d("2026-11-16"),
@@ -354,6 +360,9 @@ async function main() {
       dueDate: d("2026-11-16"),
       stripeUrl: "https://invoice.stripe.com/i/visual_fh",
       createdAt: d("2026-11-09"),
+      firstRequestedAt: daysAgo(9),
+      reminderCount: 2,
+      lastReminderAt: daysAgo(3),
     },
   });
   await prisma.milestone.create({
@@ -370,6 +379,9 @@ async function main() {
       signerEmail: "lee@talltimber.test",
       docusignEnvelopeId: "env-visual-tall",
       docusignStatus: "sent",
+      sentAt: daysAgo(4),
+      reminderCount: 1,
+      lastReminderAt: new Date(NOW),
       s3Key: "contracts/visual/tall.pdf",
       s3Bucket: "visual",
       createdAt: d("2026-11-14"),

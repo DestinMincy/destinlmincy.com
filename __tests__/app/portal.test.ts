@@ -63,6 +63,7 @@ function busyOverview(): Overview {
             approvalRequired: true,
             targetDate: d("2026-10-02"),
             updatedAt: d("2026-10-02"),
+            readyForReviewAt: null,
             approvedAt: d("2026-10-02"),
           },
           {
@@ -71,7 +72,8 @@ function busyOverview(): Overview {
             status: "READY_FOR_REVIEW",
             approvalRequired: true,
             targetDate: d("2026-11-20"),
-            updatedAt: d("2026-11-13"),
+            updatedAt: d("2026-11-15"),
+            readyForReviewAt: d("2026-11-13"),
             approvedAt: null,
           },
         ],

@@ -287,8 +287,10 @@ export interface PortalSummaryMilestone {
   status: string;
   approvalRequired: boolean;
   targetDate: Date | null;
-  /** Last change to the milestone (stands in for "ready since"). */
+  /** Last change to the milestone ("ready since" when readyForReviewAt is unset). */
   updatedAt: Date;
+  /** When the milestone last entered READY_FOR_REVIEW (Unit 17 R6). */
+  readyForReviewAt: Date | null;
   /** When the latest APPROVED decision was recorded, if any. */
   approvedAt: Date | null;
 }
@@ -325,6 +327,7 @@ export async function listPortalProjectSummaries(
           approvalRequired: true,
           targetDate: true,
           updatedAt: true,
+          readyForReviewAt: true,
           approvals: {
             where: { action: "APPROVED" },
             orderBy: { createdAt: "desc" },

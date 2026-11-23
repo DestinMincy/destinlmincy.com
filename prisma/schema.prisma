@@ -271,6 +271,10 @@ model PaymentGate {
   requiredBeforeWork   Boolean           @default(false)
   stripeUrl            String?
   stripeId             String?
+  /// When the invoice was first attached (status ATTACHED). Reminders never change it.
+  firstRequestedAt     DateTime?
+  lastReminderAt       DateTime?
+  reminderCount        Int               @default(0)
   createdAt            DateTime          @default(now())
   updatedAt            DateTime          @updatedAt
 
@@ -319,6 +323,10 @@ model Milestone {
   clientFacingUpdate  String?
   paymentDependencyId String?
   approvalRequired    Boolean @default(false)
+  /// When the milestone last entered READY_FOR_REVIEW (a new review cycle).
+  readyForReviewAt    DateTime?
+  lastReminderAt      DateTime?
+  reminderCount       Int     @default(0)
 
   clientRelationship ClientRelationship  @relation(fields: [clientRelationshipId], references: [id], onDelete: Cascade)
   project            Project             @relation(fields: [projectId, clientRelationshipId], references: [id, clientRelationshipId], onDelete: Cascade)
@@ -395,6 +403,11 @@ model Contract {
   /// Makes an abandoned claim distinguishable from a live send so an admin
   /// can reconcile the contract against DocuSign.
   docusignSendClaimedAt     DateTime?
+  /// First successful send to DocuSign. A resend never changes it.
+  sentAt                    DateTime?
+  /// Last admin Resend (DocuSign resend); at most one per 24 hours.
+  lastReminderAt            DateTime?
+  reminderCount             Int            @default(0)
   createdAt                 DateTime       @default(now())
   updatedAt                 DateTime       @updatedAt
 

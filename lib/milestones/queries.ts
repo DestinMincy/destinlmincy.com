@@ -85,6 +85,15 @@ async function isPaymentDependencyInScope(
  */
 const SERIALIZABLE = { isolationLevel: "Serializable" } as const;
 
+/**
+ * Written when a milestone enters READY_FOR_REVIEW from another status (or is
+ * created in it), the start of the admin Today review wait (Unit 17 R6). A
+ * new review round also clears the previous round's reminders.
+ */
+function enterReview(now: Date = new Date()) {
+  return { readyForReviewAt: now, lastReminderAt: null, reminderCount: 0 };
+}
+
 export async function createMilestone(
   data: CreateMilestoneInput,
 ): Promise<MilestoneWriteResult> {
@@ -117,6 +126,7 @@ export async function createMilestone(
         clientFacingUpdate: data.clientFacingUpdate ?? null,
         paymentDependencyId: data.paymentDependencyId ?? null,
         approvalRequired: data.approvalRequired ?? false,
+        ...(data.status === "READY_FOR_REVIEW" ? enterReview() : {}),
       },
       select: { id: true },
     });
@@ -151,7 +161,7 @@ export async function updateMilestone(
         clientRelationshipId: relationshipId,
         ...(options.projectId ? { projectId: options.projectId } : {}),
       },
-      select: { projectId: true, updatedAt: true },
+      select: { projectId: true, updatedAt: true, status: true },
     });
     if (!current) return { status: "milestone-missing" };
 
@@ -183,7 +193,12 @@ export async function updateMilestone(
           ? { updatedAt: options.expectedUpdatedAt }
           : {}),
       },
-      data,
+      data: {
+        ...data,
+        ...(data.status === "READY_FOR_REVIEW" && current.status !== "READY_FOR_REVIEW"
+          ? enterReview()
+          : {}),
+      },
     });
     if (updated.count === 0) return { status: "stale" };
 

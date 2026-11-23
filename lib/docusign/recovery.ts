@@ -3,7 +3,7 @@ import {
   completeSignedContract,
   type CompletionDependencies,
 } from "@/lib/docusign/completion";
-import { isPendingEnvelopeId } from "@/lib/docusign/workflow";
+import { firstSentAt, isPendingEnvelopeId } from "@/lib/docusign/workflow";
 
 /**
  * Admin recovery for DocuSign sends and envelope status (Unit 08).
@@ -91,6 +91,7 @@ export async function recoverInterruptedSend(
       id: true,
       docusignEnvelopeId: true,
       docusignSendClaimedAt: true,
+      sentAt: true,
     },
   });
 
@@ -132,6 +133,7 @@ export async function recoverInterruptedSend(
         docusignStatus: envelope.status,
         status: "SENT_FOR_SIGNING",
         docusignSendClaimedAt: null,
+        ...firstSentAt(contract.sentAt, now),
       },
     });
     if (adopted.count === 0) return { status: "not-pending" };

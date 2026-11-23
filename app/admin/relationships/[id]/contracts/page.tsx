@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 
 import { DocuSignRecoveryButton } from "@/components/admin/DocuSignRecoveryButton";
 import { RelationshipHeader } from "@/components/admin/RelationshipHeader";
+import { ResendContractButton } from "@/components/admin/ResendContractButton";
 import { SendToDocuSignButton } from "@/components/admin/SendToDocuSignButton";
 import { contractStatusPill, shortDate } from "@/components/admin/contracts/format";
 import { getRelationshipHead } from "@/components/admin/contracts/queries";
@@ -11,6 +12,7 @@ import { requireAdminForPage } from "@/lib/auth/require-admin";
 import { listContracts } from "@/lib/contracts/queries";
 import { prisma } from "@/lib/db/client";
 import { isPendingEnvelopeId } from "@/lib/docusign/workflow";
+import { reminderCoolingDown, reminderLine } from "@/lib/reminders";
 
 import "@/app/styles/admin-c.css";
 
@@ -68,6 +70,7 @@ export default async function ContractsPage({ params }: ContractsPageProps) {
 
   // Templates are global; generation picks one for this client (A19).
   const generateHref = `/admin/relationships/${id}/contracts/generate`;
+  const now = new Date();
 
   return (
     <div className="ad-page">
@@ -117,6 +120,12 @@ export default async function ContractsPage({ params }: ContractsPageProps) {
                   contract.docusignEnvelopeId != null &&
                   !sendPending &&
                   !isFinal;
+                // Resend goes through the same envelope (Unit 17 R6).
+                const canResend =
+                  contract.status === "SENT_FOR_SIGNING" &&
+                  contract.docusignEnvelopeId != null &&
+                  !sendPending;
+                const reminded = canResend ? reminderLine("Resent", contract, now) : null;
                 const status = contractStatusPill(
                   contract.status,
                   contract.s3Key != null,
@@ -145,6 +154,7 @@ export default async function ContractsPage({ params }: ContractsPageProps) {
                             DocuSign didn’t confirm the envelope
                           </span>
                         ) : null}
+                        {reminded ? <span className="ac-sub">{reminded}</span> : null}
                       </span>
                     </td>
                     <td data-label="Updated">
@@ -172,6 +182,13 @@ export default async function ContractsPage({ params }: ContractsPageProps) {
                           <SendToDocuSignButton
                             clientRelationshipId={id}
                             contractId={contract.id}
+                          />
+                        ) : null}
+                        {canResend ? (
+                          <ResendContractButton
+                            clientRelationshipId={id}
+                            contractId={contract.id}
+                            resentRecently={reminderCoolingDown(contract.lastReminderAt, now)}
                           />
                         ) : null}
                         {sendPending ? (

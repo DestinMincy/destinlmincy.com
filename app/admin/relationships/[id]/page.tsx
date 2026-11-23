@@ -11,9 +11,10 @@ import { AttachClientUserForm } from "@/components/admin/AttachClientUserForm";
 import { LifecycleControl } from "@/components/admin/LifecycleControl";
 import { RelationshipHeader } from "@/components/admin/RelationshipHeader";
 import { RemoveMembershipButton } from "@/components/admin/RemoveMembershipButton";
+import { WaitAction } from "@/components/admin/today/WaitAction";
 import { firstName, shortDate, shortDay } from "@/lib/admin/format";
 import { getRelationshipOverview } from "@/lib/admin/relationship";
-import { deriveSteps, stepHref, stepTitle } from "@/lib/admin/steps";
+import { deriveSteps, isWaitLate, stepHref, stepReminderLine, stepTitle } from "@/lib/admin/steps";
 import type { Step } from "@/lib/admin/steps";
 import { requireAdminForPage } from "@/lib/auth/require-admin";
 import { PROJECT_STATUS_LABELS, PROJECT_STATUS_TONE } from "@/lib/client-work/types";
@@ -30,8 +31,22 @@ interface RelationshipDetailPageProps {
   params: Promise<{ id: string }>;
 }
 
-function stepRow(step: Step, waitingOn: string) {
+interface StepRow {
+  title: string;
+  detail: string | null;
+  pill: [string, string];
+  action: [string, string] | null;
+  /** Client waits: the reminder line and the 14-day / overdue red (Unit 17 R6). */
+  reminded?: string | null;
+  late?: boolean;
+}
+
+function stepRow(step: Step, waitingOn: string, now: Date): StepRow {
   const href = stepHref(step);
+  const wait =
+    step.on === "client"
+      ? { reminded: stepReminderLine(step, now), late: isWaitLate(step, now) }
+      : {};
   switch (step.kind) {
     case "send-proposal":
       return { title: stepTitle(step), detail: null, pill: ["Proposal", "blue"], action: null };
@@ -50,6 +65,7 @@ function stepRow(step: Step, waitingOn: string) {
         detail: `Waiting on ${waitingOn} since ${shortDate(step.since)}`,
         pill: ["Client", "gold"],
         action: null,
+        ...wait,
       };
     case "contract-signing":
       return {
@@ -57,6 +73,7 @@ function stepRow(step: Step, waitingOn: string) {
         detail: `Waiting on ${waitingOn} since ${shortDate(step.since)}`,
         pill: ["Client", "gold"],
         action: null,
+        ...wait,
       };
     case "gate-unpaid":
       return {
@@ -64,6 +81,7 @@ function stepRow(step: Step, waitingOn: string) {
         detail: [step.amount, step.dueDate ? `due ${shortDay(step.dueDate)}` : null].filter(Boolean).join(", ") || null,
         pill: ["Invoice sent", "gold"],
         action: ["Open", href],
+        ...wait,
       };
   }
 }
@@ -94,7 +112,8 @@ export default async function RelationshipDetailPage({ params }: RelationshipDet
 
   const { relationship, activity } = overview;
   const base = `/admin/relationships/${relationship.id}`;
-  const steps = deriveSteps(relationship);
+  const now = new Date();
+  const steps = deriveSteps(relationship, now);
   const waitingOn = firstName(relationship.primaryContactName) ?? "the client";
 
   return (
@@ -114,18 +133,26 @@ export default async function RelationshipDetailPage({ params }: RelationshipDet
             ) : (
               <ul className="at-rows">
                 {steps.map((step) => {
-                  const row = stepRow(step, waitingOn);
+                  const row = stepRow(step, waitingOn, now);
                   return (
                     <li key={stepKey(step)} className="at-row">
                       <div className="at-row__text">
                         <p className="at-row__title">{row.title}</p>
-                        {row.detail ? <p className="lbl">{row.detail}</p> : null}
+                        {row.detail ? (
+                          <p className={row.late ? "lbl at-late" : "lbl"}>{row.detail}</p>
+                        ) : null}
+                        {row.reminded ? <p className="lbl at-reminded">{row.reminded}</p> : null}
                       </div>
                       <span className={`pill pill--${row.pill[1]}`}>{row.pill[0]}</span>
                       {row.action ? (
                         <Link className="btn btn--sm btn--secondary" href={row.action[1]}>
                           {row.action[0]}
                         </Link>
+                      ) : step.on === "client" ? (
+                        // A cell even when R6 has no button for this item, so the pill lines up.
+                        <span className="at-act">
+                          <WaitAction step={step} now={now} className="at-resend" />
+                        </span>
                       ) : (
                         <span />
                       )}

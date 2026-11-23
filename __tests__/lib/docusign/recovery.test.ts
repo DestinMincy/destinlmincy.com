@@ -60,6 +60,7 @@ function pendingContract(overrides: Record<string, unknown> = {}) {
     docusignSendClaimedAt: new Date(
       NOW.getTime() - SEND_CLAIM_STALE_AFTER_MS - 1000,
     ),
+    sentAt: null,
     ...overrides,
   }));
   contract.updateMany.mock.mockImplementation(async () => ({ count: 1 }));
@@ -153,9 +154,29 @@ test("a stale claim adopts the envelope DocuSign actually created", async () => 
     docusignStatus: "delivered",
     status: "SENT_FOR_SIGNING",
     docusignSendClaimedAt: null,
+    // First send to DocuSign (Unit 17 R6): the Today wait starts here.
+    sentAt: NOW,
   });
   // Conditional on the claim, so a concurrent finalize is not clobbered.
   assert.equal(write.where.docusignEnvelopeId, "pending:claim-abc");
+});
+
+test("adopting an envelope keeps an existing first-sent time", async () => {
+  const firstSent = new Date(NOW.getTime() - 3 * 24 * 60 * 60 * 1000);
+  pendingContract({ sentAt: firstSent });
+
+  await recoverInterruptedSend(
+    "rel-1",
+    "c1",
+    deps({
+      findEnvelopesForContract: async () => [
+        { envelopeId: "env-created-1", status: "sent" },
+      ],
+    }),
+    NOW,
+  );
+
+  assert.equal("sentAt" in argsOf(contract.updateMany).data, false);
 });
 
 test("the claim is released only when DocuSign confirms no envelope exists", async () => {
