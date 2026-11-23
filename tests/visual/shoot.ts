@@ -32,7 +32,7 @@ async function resolveIds(): Promise<Record<string, string>> {
     adapter: new PrismaPg(new Pool({ connectionString: process.env.DATABASE_URL }), {
       disposeExternalPool: true,
     }),
-  });
+  }).$extends({});
   try {
     const laurel = await prisma.clientRelationship.findUniqueOrThrow({ where: { slug: "laurel-bakery" } });
     const project = await prisma.project.findFirstOrThrow({ where: { clientRelationshipId: laurel.id, name: "Order system" } });

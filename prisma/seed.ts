@@ -15,7 +15,7 @@ pool.on("error", (error) => {
 const adapter = new PrismaPg(pool, {
   disposeExternalPool: true,
 });
-const prisma = new PrismaClient({ adapter });
+const prisma = new PrismaClient({ adapter }).$extends({});
 
 async function main() {
   await prisma.clientRelationship.deleteMany({

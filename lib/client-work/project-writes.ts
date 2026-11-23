@@ -1,7 +1,6 @@
-import type { Prisma } from "@/lib/generated/prisma/client";
 import type { ProjectStatus } from "@/lib/generated/prisma/enums";
 import { projectStatusStartsWork } from "@/lib/client-work/types";
-import { prisma } from "@/lib/db/client";
+import { prisma, type TransactionClient } from "@/lib/db/client";
 import { PAYMENT_GATE_SATISFIED_STATUSES } from "@/lib/payment-gates/types";
 
 export interface ProjectWriteInput {
@@ -24,7 +23,7 @@ export type ProjectWriteResult =
   | "payment-gate-blocked";
 
 async function applicationSiteIsSelectable(
-  transaction: Prisma.TransactionClient,
+  transaction: TransactionClient,
   clientRelationshipId: string,
   applicationSiteId: string,
   currentApplicationSiteId?: string | null,
@@ -57,7 +56,7 @@ async function applicationSiteIsSelectable(
  * sees that on the project page instead.
  */
 async function startIsBlockedByPaymentGate(
-  transaction: Prisma.TransactionClient,
+  transaction: TransactionClient,
   clientRelationshipId: string,
   projectId: string,
   currentStatus: ProjectStatus,

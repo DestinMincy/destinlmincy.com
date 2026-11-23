@@ -26,7 +26,9 @@ if (
 }
 
 const pool = new Pool({ connectionString: url.toString() });
-const prisma = new PrismaClient({ adapter: new PrismaPg(pool, { disposeExternalPool: true }) });
+const prisma = new PrismaClient({
+  adapter: new PrismaPg(pool, { disposeExternalPool: true }),
+}).$extends({});
 
 const d = (iso: string) => new Date(`${iso}T15:00:00Z`);
 // Reminder tracking (Unit 17 R6) is relative to now, so A01 shows the board's
