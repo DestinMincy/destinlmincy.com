@@ -25,11 +25,20 @@ mock.module("@/lib/docusign/completion", {
   namedExports: { completeSignedContract },
 });
 
+const notifyContractSent = mock.fn<
+  (clientRelationshipId: string, contractId: string) => Promise<unknown>
+>(async () => ({ status: "sent" }));
+
+mock.module("@/lib/notifications/events", {
+  namedExports: { notifyContractSent },
+});
+
 type Recovery = typeof import("@/lib/docusign/recovery");
 
 let recoverInterruptedSend: Recovery["recoverInterruptedSend"];
 let reconcileContractStatus: Recovery["reconcileContractStatus"];
 let mapEnvelopeStatus: Recovery["mapEnvelopeStatus"];
+let checkSendStatus: Recovery["checkSendStatus"];
 let SEND_CLAIM_STALE_AFTER_MS: Recovery["SEND_CLAIM_STALE_AFTER_MS"];
 
 before(async () => {
@@ -37,6 +46,7 @@ before(async () => {
     recoverInterruptedSend,
     reconcileContractStatus,
     mapEnvelopeStatus,
+    checkSendStatus,
     SEND_CLAIM_STALE_AFTER_MS,
   } = await import("@/lib/docusign/recovery"));
 });
@@ -44,6 +54,7 @@ before(async () => {
 beforeEach(() => {
   resetModels(contract);
   completeSignedContract.mock.resetCalls();
+  notifyContractSent.mock.resetCalls();
   completeSignedContract.mock.mockImplementation(async () => ({
     status: "completed",
   }));
@@ -72,6 +83,7 @@ function deps(
   return {
     findEnvelopesForContract: async () => [],
     getEnvelopeStatus: async () => ({ envelopeId: "env-1", status: "sent" }),
+    getClientSigner: async () => ({ status: "sent", signedAt: null }),
     ...overrides,
   };
 }
@@ -497,4 +509,329 @@ test("a completed envelope with no archival dependencies does not complete", asy
 
   assert.equal(result.status, "archive-incomplete");
   assert.equal(completeSignedContract.mock.callCount(), 0);
+});
+
+// ── The client signer decides between SENT_FOR_SIGNING and CLIENT_SIGNED ─────
+
+function sentContract(overrides: Record<string, unknown> = {}) {
+  contract.findFirst.mock.mockImplementation(async () => ({
+    id: "c1",
+    status: "SENT_FOR_SIGNING",
+    docusignEnvelopeId: "env-1",
+    sentAt: new Date("2026-06-01T00:00:00.000Z"),
+    ...overrides,
+  }));
+  contract.updateMany.mock.mockImplementation(async () => ({ count: 1 }));
+}
+
+test("an envelope still out for signature whose client has signed becomes CLIENT_SIGNED", async () => {
+  sentContract();
+  const signedAt = new Date("2026-06-10T08:30:00.000Z");
+  const asked: string[] = [];
+
+  const result = await reconcileContractStatus(
+    "rel-1",
+    "c1",
+    deps({
+      getEnvelopeStatus: async () => ({ envelopeId: "env-1", status: "sent" }),
+      getClientSigner: async (envelopeId) => {
+        asked.push(envelopeId);
+        return { status: "completed", signedAt };
+      },
+    }),
+  );
+
+  assert.deepEqual(result, {
+    status: "updated",
+    contractStatus: "CLIENT_SIGNED",
+    docusignStatus: "sent",
+  });
+  assert.deepEqual(asked, ["env-1"], "the recipient is read through listRecipients");
+  assert.deepEqual(argsOf(contract.updateMany).data, {
+    status: "CLIENT_SIGNED",
+    docusignStatus: "sent",
+    clientSignedAt: signedAt,
+  });
+});
+
+test("an envelope the client has not signed stays SENT_FOR_SIGNING", async () => {
+  sentContract();
+
+  const result = await reconcileContractStatus(
+    "rel-1",
+    "c1",
+    deps({
+      getEnvelopeStatus: async () => ({ envelopeId: "env-1", status: "delivered" }),
+      getClientSigner: async () => ({ status: "delivered", signedAt: null }),
+    }),
+  );
+
+  assert.deepEqual(result, {
+    status: "updated",
+    contractStatus: "SENT_FOR_SIGNING",
+    docusignStatus: "delivered",
+  });
+  assert.deepEqual(argsOf(contract.updateMany).where.status, {
+    notIn: ["COMPLETE", "VOIDED", "CLIENT_SIGNED"],
+  });
+});
+
+test("reconciliation never walks CLIENT_SIGNED back to SENT_FOR_SIGNING", async () => {
+  sentContract({ status: "CLIENT_SIGNED" });
+  // The guarded status write matches nothing for a CLIENT_SIGNED row.
+  contract.updateMany.mock.mockImplementation(async (args: unknown) => {
+    const where = (args as { where: { status: unknown } }).where;
+    return { count: where.status === "CLIENT_SIGNED" ? 1 : 0 };
+  });
+
+  const result = await reconcileContractStatus(
+    "rel-1",
+    "c1",
+    deps({
+      getEnvelopeStatus: async () => ({ envelopeId: "env-1", status: "sent" }),
+      // DocuSign momentarily reporting the signer as not done.
+      getClientSigner: async () => ({ status: "sent", signedAt: null }),
+    }),
+  );
+
+  assert.deepEqual(result, {
+    status: "updated",
+    contractStatus: "CLIENT_SIGNED",
+    docusignStatus: "sent",
+  });
+  for (const call of contract.updateMany.mock.calls) {
+    const args = call.arguments[0] as { where: { status: unknown }; data: Record<string, unknown> };
+    if (args.where.status === "CLIENT_SIGNED") {
+      assert.deepEqual(Object.keys(args.data), ["docusignStatus"]);
+    }
+  }
+});
+
+test("a failed recipient read changes nothing", async () => {
+  sentContract();
+
+  await assert.rejects(
+    reconcileContractStatus(
+      "rel-1",
+      "c1",
+      deps({
+        getClientSigner: async () => {
+          throw new Error("DocuSign is down");
+        },
+      }),
+    ),
+  );
+  assert.equal(contract.updateMany.mock.callCount(), 0);
+});
+
+test("a completed envelope passes DocuSign's dates to archival", async () => {
+  sentContract({ status: "CLIENT_SIGNED" });
+  const completedAt = new Date("2026-06-12T10:00:00.000Z");
+  const signedAt = new Date("2026-06-10T08:30:00.000Z");
+
+  await reconcileContractStatus(
+    "rel-1",
+    "c1",
+    deps({
+      getEnvelopeStatus: async () => ({
+        envelopeId: "env-1",
+        status: "completed",
+        completedAt,
+      }),
+      getClientSigner: async () => ({ status: "completed", signedAt }),
+      completion: {
+        downloadSignedPdf: async () => Buffer.from("%PDF"),
+        uploadToPrivateS3: async (key: string) => ({ bucket: "b", key }),
+      },
+    }),
+  );
+
+  const [envelope] = completeSignedContract.mock.calls[0]?.arguments ?? [];
+  assert.deepEqual(envelope, {
+    contractId: "c1",
+    clientRelationshipId: "rel-1",
+    envelopeId: "env-1",
+    docusignStatus: "completed",
+    completedAt,
+    clientSignedAt: signedAt,
+  });
+});
+
+// ── A recovered send still emails the signer, once ───────────────────────────
+
+test("adopting an envelope sends the contract-sent email exactly once", async () => {
+  pendingContract();
+
+  await recoverInterruptedSend(
+    "rel-1",
+    "c1",
+    deps({
+      findEnvelopesForContract: async () => [
+        { envelopeId: "env-created-1", status: "sent" },
+      ],
+    }),
+    NOW,
+  );
+
+  assert.equal(notifyContractSent.mock.callCount(), 1);
+  assert.deepEqual(notifyContractSent.mock.calls[0]?.arguments, ["rel-1", "c1"]);
+});
+
+test("a recovery that loses the adoption race sends no email", async () => {
+  pendingContract();
+  contract.updateMany.mock.mockImplementation(async () => ({ count: 0 }));
+
+  const result = await recoverInterruptedSend(
+    "rel-1",
+    "c1",
+    deps({
+      findEnvelopesForContract: async () => [
+        { envelopeId: "env-created-1", status: "sent" },
+      ],
+    }),
+    NOW,
+  );
+
+  assert.deepEqual(result, { status: "not-pending" });
+  assert.equal(notifyContractSent.mock.callCount(), 0);
+});
+
+test("adopting an envelope for a contract already sent once sends no second email", async () => {
+  pendingContract({ sentAt: new Date("2026-06-01T00:00:00.000Z") });
+
+  await recoverInterruptedSend(
+    "rel-1",
+    "c1",
+    deps({
+      findEnvelopesForContract: async () => [
+        { envelopeId: "env-created-1", status: "sent" },
+      ],
+    }),
+    NOW,
+  );
+
+  assert.equal(notifyContractSent.mock.callCount(), 0);
+});
+
+test("releasing a claim sends no email", async () => {
+  pendingContract();
+
+  const result = await recoverInterruptedSend("rel-1", "c1", deps(), NOW);
+
+  assert.deepEqual(result, { status: "claim-released" });
+  assert.equal(notifyContractSent.mock.callCount(), 0);
+});
+
+// ── A19 "Check status" ───────────────────────────────────────────────────────
+
+test("check status: nothing stored and nothing at DocuSign means it is safe to send", async () => {
+  contract.findFirst.mock.mockImplementation(async () => ({
+    id: "c1",
+    docusignEnvelopeId: null,
+    sentAt: null,
+  }));
+
+  const result = await checkSendStatus("rel-1", "c1", deps(), NOW);
+
+  assert.deepEqual(result, { kind: "no-envelope" });
+  assert.equal(contract.updateMany.mock.callCount(), 0);
+});
+
+test("check status: an envelope DocuSign created for an unrecorded send is adopted", async () => {
+  contract.findFirst.mock.mockImplementation(async () => ({
+    id: "c1",
+    docusignEnvelopeId: null,
+    sentAt: null,
+  }));
+  contract.updateMany.mock.mockImplementation(async () => ({ count: 1 }));
+
+  const result = await checkSendStatus(
+    "rel-1",
+    "c1",
+    deps({
+      findEnvelopesForContract: async () => [
+        { envelopeId: "env-lost-1", status: "sent" },
+      ],
+    }),
+    NOW,
+  );
+
+  assert.deepEqual(result, {
+    kind: "adopted",
+    envelopeId: "env-lost-1",
+    docusignStatus: "sent",
+  });
+  const write = argsOf(contract.updateMany);
+  // Conditional on the empty envelope id, so a concurrent send keeps its claim.
+  assert.deepEqual(write.where, {
+    id: "c1",
+    clientRelationshipId: "rel-1",
+    docusignEnvelopeId: null,
+  });
+  assert.equal(write.data.status, "SENT_FOR_SIGNING");
+  assert.deepEqual(write.data.sentAt, NOW);
+  assert.equal(notifyContractSent.mock.callCount(), 1);
+});
+
+test("check status: two envelopes are reported, never adopted", async () => {
+  contract.findFirst.mock.mockImplementation(async () => ({
+    id: "c1",
+    docusignEnvelopeId: null,
+    sentAt: null,
+  }));
+
+  const result = await checkSendStatus(
+    "rel-1",
+    "c1",
+    deps({
+      findEnvelopesForContract: async () => [
+        { envelopeId: "env-a", status: "sent" },
+        { envelopeId: "env-b", status: "sent" },
+      ],
+    }),
+    NOW,
+  );
+
+  assert.deepEqual(result, { kind: "ambiguous", envelopeIds: ["env-a", "env-b"] });
+  assert.equal(contract.updateMany.mock.callCount(), 0);
+});
+
+test("check status: a failed DocuSign lookup propagates", async () => {
+  contract.findFirst.mock.mockImplementation(async () => ({
+    id: "c1",
+    docusignEnvelopeId: null,
+    sentAt: null,
+  }));
+
+  await assert.rejects(
+    checkSendStatus(
+      "rel-1",
+      "c1",
+      deps({
+        findEnvelopesForContract: async () => {
+          throw new Error("DocuSign is down");
+        },
+      }),
+      NOW,
+    ),
+  );
+});
+
+test("check status: a pending claim goes through send recovery", async () => {
+  pendingContract();
+
+  const result = await checkSendStatus("rel-1", "c1", deps(), NOW);
+
+  assert.deepEqual(result, {
+    kind: "recovered",
+    result: { status: "claim-released" },
+  });
+});
+
+test("check status: a stored envelope is reconciled", async () => {
+  sentContract();
+
+  const result = await checkSendStatus("rel-1", "c1", deps(), NOW);
+
+  assert.equal(result.kind, "reconciled");
 });

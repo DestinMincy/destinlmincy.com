@@ -30,6 +30,14 @@ export interface CompletedEnvelope {
   envelopeId: string;
   /** The raw DocuSign status string, stored on the contract. */
   docusignStatus: string;
+  /** When DocuSign says the envelope completed. Falls back to the archive time. */
+  completedAt?: Date | null;
+  /**
+   * When the client signer signed, if this notification says so. Only fills
+   * an empty `clientSignedAt` (a missed "client signed" notification); a date
+   * already stored is kept.
+   */
+  clientSignedAt?: Date | null;
 }
 
 export type CompletionResult =
@@ -106,11 +114,27 @@ export async function completeSignedContract(
         signedS3Key: stored.key,
         signedS3Bucket: stored.bucket,
         signedPdfArchiveClaimedAt: null,
+        completedAt: envelope.completedAt ?? now,
       },
     });
     if (completed.count === 0) {
       // A later delivery took over an expired claim and owns completion now.
       return { status: "in-progress" };
+    }
+
+    if (envelope.clientSignedAt) {
+      // Best effort: the contract is complete either way.
+      await prisma.contract
+        .updateMany({
+          where: { id: envelope.contractId, clientSignedAt: null },
+          data: { clientSignedAt: envelope.clientSignedAt },
+        })
+        .catch((error: unknown) => {
+          console.error(
+            "Failed to store the client signed date",
+            error instanceof Error ? error.message : String(error),
+          );
+        });
     }
 
     await resolveArchiveFailures(envelope.contractId);

@@ -126,9 +126,13 @@ async function bodyOf(response: Response): Promise<Record<string, unknown>> {
   return (await response.json()) as Record<string, unknown>;
 }
 
-/** The `data` payload of the nth `contract.update` call. */
+/**
+ * The `data` of the nth status write. Every write that is not a completion
+ * goes through a guarded `updateMany` (`lib/docusign/progress.ts`), and it is
+ * the first write the handler makes.
+ */
 function updateData(call = 0): Record<string, unknown> {
-  return argsOf(contract.update, call).data;
+  return argsOf(contract.updateMany, call).data;
 }
 
 /**
@@ -141,9 +145,8 @@ function completionData(): Record<string, unknown> {
 
 /** The contract status the handler wrote, through either write path. */
 function writtenStatus(): unknown {
-  return contract.update.mock.callCount() > 0
-    ? updateData().status
-    : completionData().status;
+  // A completion's first write is the archive claim, which carries no status.
+  return updateData().status ?? completionData().status;
 }
 
 /** No write may mark the contract COMPLETE. */
@@ -680,10 +683,16 @@ for (const [dsStatus, expected] of MAPPED_STATUSES) {
       assert.equal(completionData().docusignStatus, dsStatus);
       return;
     }
-    assert.equal(contract.update.mock.callCount(), 1);
-    assert.deepEqual(argsOf(contract.update).where, {
+    assert.equal(contract.updateMany.mock.callCount(), 1);
+    assert.deepEqual(argsOf(contract.updateMany).where, {
       id: "contract-1",
-      status: { notIn: ["COMPLETE", "VOIDED"] },
+      // A late "sent"/"delivered" must not walk CLIENT_SIGNED back either.
+      status: {
+        notIn:
+          expected === "VOIDED"
+            ? ["COMPLETE", "VOIDED"]
+            : ["COMPLETE", "VOIDED", "CLIENT_SIGNED"],
+      },
     });
     assert.equal(updateData().status, expected);
     assert.equal(updateData().docusignStatus, dsStatus);
@@ -708,7 +717,7 @@ test("leaves the contract status alone for an unrecognised status string", async
 
   await POST(connectXml("env-1", "authoritativecopy"));
 
-  assert.equal(contract.update.mock.callCount(), 1);
+  assert.equal(contract.updateMany.mock.callCount(), 1);
   assert.equal(updateData().status, undefined);
 });
 
@@ -803,17 +812,247 @@ test("does not re-archive when DocuSign replays a completion", async () => {
 
 test("a status write re-checks the terminal state, so a late notification cannot regress COMPLETE", async () => {
   // The read saw SENT_FOR_SIGNING, but a concurrent completion committed
-  // before this write: Prisma reports the guarded row as not found.
+  // before this write: the guarded write matches no row.
   knownContract();
-  contract.update.mock.mockImplementation(async () => {
-    throw Object.assign(new Error("Record to update not found."), { code: "P2025" });
-  });
+  contract.updateMany.mock.mockImplementation(async () => ({ count: 0 }));
 
   const response = await POST(connectXml("env-123", "delivered"));
 
   assert.equal(response.status, 200);
-  assert.deepEqual(argsOf(contract.update).where.status, {
-    notIn: ["COMPLETE", "VOIDED"],
+  assert.deepEqual(argsOf(contract.updateMany).where.status, {
+    notIn: ["COMPLETE", "VOIDED", "CLIENT_SIGNED"],
+  });
+});
+
+// ── The client signer (recipient 1) ──────────────────────────────────────────
+
+/** A JSON Connect message whose envelope summary lists both signers. */
+function connectJsonWithSigners(
+  envelopeStatus: string,
+  clientSigner: Record<string, unknown>,
+  summary: Record<string, unknown> = {},
+) {
+  return jsonRequest({
+    event: "recipient-completed",
+    data: {
+      envelopeId: "env-123",
+      recipientId: "1",
+      envelopeSummary: {
+        status: envelopeStatus,
+        ...summary,
+        recipients: {
+          signers: [
+            { recipientId: "2", routingOrder: "2", status: "sent" },
+            { recipientId: "1", routingOrder: "1", ...clientSigner },
+          ],
+        },
+      },
+    },
+  });
+}
+
+/** A legacy XML Connect message with one `<RecipientStatus>` per signer. */
+function connectXmlWithSigners(
+  envelopeStatus: string,
+  clientStatus: string,
+  clientSigned = "",
+): NextRequest {
+  return xmlRequest(
+    `<DocuSignEnvelopeInformation><EnvelopeStatus>` +
+      `<RecipientStatuses>` +
+      `<RecipientStatus><Type>Signer</Type><RoutingOrder>2</RoutingOrder>` +
+      `<Status>Created</Status></RecipientStatus>` +
+      `<RecipientStatus><Type>Signer</Type><RoutingOrder>1</RoutingOrder>` +
+      `<Status>${clientStatus}</Status>${clientSigned}</RecipientStatus>` +
+      `</RecipientStatuses>` +
+      `<EnvelopeID>env-123</EnvelopeID><Status>${envelopeStatus}</Status>` +
+      `</EnvelopeStatus></DocuSignEnvelopeInformation>`,
+  );
+}
+
+test("the client signer completing writes CLIENT_SIGNED with DocuSign's signed time", async () => {
+  knownContract();
+
+  const response = await POST(
+    connectJsonWithSigners("sent", {
+      status: "completed",
+      signedDateTime: "2026-11-20T15:04:05.000Z",
+    }),
+  );
+
+  assert.equal(response.status, 200);
+  assert.equal(contract.updateMany.mock.callCount(), 1);
+  assert.deepEqual(updateData(), {
+    status: "CLIENT_SIGNED",
+    docusignStatus: "sent",
+    clientSignedAt: new Date("2026-11-20T15:04:05.000Z"),
+  });
+  // Completion still belongs to the archive step.
+  assert.equal(downloadSignedPdf.mock.callCount(), 0);
+});
+
+test("a recipient-completed event for recipient 1 is enough without a recipients list", async () => {
+  knownContract();
+
+  await POST(
+    jsonRequest({
+      event: "recipient-completed",
+      data: {
+        envelopeId: "env-123",
+        recipientId: "1",
+        envelopeSummary: { status: "delivered" },
+      },
+    }),
+  );
+
+  assert.equal(updateData().status, "CLIENT_SIGNED");
+  assert.ok(
+    updateData().clientSignedAt instanceof Date,
+    "with no signed time in the payload, the receipt time is stored",
+  );
+});
+
+test("the admin signer completing does not read as the client signing", async () => {
+  knownContract();
+
+  await POST(
+    jsonRequest({
+      event: "recipient-completed",
+      data: {
+        envelopeId: "env-123",
+        recipientId: "2",
+        envelopeSummary: {
+          status: "sent",
+          recipients: {
+            signers: [
+              { recipientId: "1", status: "sent" },
+              { recipientId: "2", status: "completed" },
+            ],
+          },
+        },
+      },
+    }),
+  );
+
+  assert.equal(updateData().status, "SENT_FOR_SIGNING");
+});
+
+test("a client signer who has only viewed the envelope stays SENT_FOR_SIGNING", async () => {
+  knownContract();
+
+  await POST(connectJsonWithSigners("delivered", { status: "delivered" }));
+
+  assert.deepEqual(updateData(), {
+    status: "SENT_FOR_SIGNING",
+    docusignStatus: "delivered",
+  });
+});
+
+test("legacy XML: the routing order 1 recipient completing writes CLIENT_SIGNED", async () => {
+  knownContract();
+
+  await POST(
+    connectXmlWithSigners(
+      "Sent",
+      "Completed",
+      "<Signed>2026-11-20T15:04:05.000Z</Signed>",
+    ),
+  );
+
+  assert.equal(updateData().status, "CLIENT_SIGNED");
+  assert.deepEqual(
+    updateData().clientSignedAt,
+    new Date("2026-11-20T15:04:05.000Z"),
+  );
+});
+
+test("legacy XML: a signed time with no offset is not trusted", async () => {
+  knownContract();
+  const before = Date.now();
+
+  await POST(
+    connectXmlWithSigners("Sent", "Completed", "<Signed>2026-01-02T03:04:05</Signed>"),
+  );
+
+  const stored = updateData().clientSignedAt as Date;
+  assert.ok(
+    stored.getTime() >= before,
+    "an account-local time without an offset must fall back to the receipt time",
+  );
+});
+
+test("a late sent or delivered notification cannot downgrade CLIENT_SIGNED", async () => {
+  knownContract({ status: "CLIENT_SIGNED" });
+  // The guarded status write matches no row for a CLIENT_SIGNED contract.
+  contract.updateMany.mock.mockImplementation(async (args: unknown) => {
+    const where = (args as { where: { status: unknown } }).where;
+    return { count: where.status === "CLIENT_SIGNED" ? 1 : 0 };
+  });
+
+  for (const late of ["sent", "delivered"]) {
+    const response = await POST(connectXml("env-123", late));
+    assert.equal(response.status, 200);
+  }
+
+  for (const call of contract.updateMany.mock.calls) {
+    const args = call.arguments[0] as {
+      where: { status: unknown };
+      data: Record<string, unknown>;
+    };
+    if (args.data.status !== undefined) {
+      // Every status write excludes CLIENT_SIGNED rows.
+      assert.deepEqual(args.where.status, {
+        notIn: ["COMPLETE", "VOIDED", "CLIENT_SIGNED"],
+      });
+    } else {
+      // The only write that reaches the row keeps the raw status current.
+      assert.equal(args.where.status, "CLIENT_SIGNED");
+      assert.deepEqual(Object.keys(args.data), ["docusignStatus"]);
+    }
+  }
+});
+
+test("a redelivered client-signed notification keeps the first signed date", async () => {
+  knownContract({ status: "CLIENT_SIGNED" });
+  contract.updateMany.mock.mockImplementation(async (args: unknown) => {
+    const where = (args as { where: { status: unknown } }).where;
+    return { count: where.status === "CLIENT_SIGNED" ? 1 : 0 };
+  });
+
+  await POST(
+    connectJsonWithSigners("sent", {
+      status: "completed",
+      signedDateTime: "2026-11-25T00:00:00.000Z",
+    }),
+  );
+
+  const reaching = contract.updateMany.mock.calls
+    .map((call) => call.arguments[0] as { where: { status: unknown }; data: object })
+    .filter((args) => args.where.status === "CLIENT_SIGNED");
+  assert.equal(reaching.length, 1);
+  assert.ok(!("clientSignedAt" in reaching[0].data));
+});
+
+test("completion stores DocuSign's completed time and fills a missing client signed date", async () => {
+  knownContract({ status: "CLIENT_SIGNED" });
+
+  await POST(
+    connectJsonWithSigners(
+      "completed",
+      { status: "completed", signedDateTime: "2026-11-20T15:04:05.000Z" },
+      { completedDateTime: "2026-11-21T09:00:00.000Z" },
+    ),
+  );
+
+  assert.equal(completionData().status, "COMPLETE");
+  assert.deepEqual(
+    completionData().completedAt,
+    new Date("2026-11-21T09:00:00.000Z"),
+  );
+  const fill = argsOf(contract.updateMany, 2);
+  assert.deepEqual(fill.where, { id: "contract-1", clientSignedAt: null });
+  assert.deepEqual(fill.data, {
+    clientSignedAt: new Date("2026-11-20T15:04:05.000Z"),
   });
 });
 
@@ -850,8 +1089,13 @@ test("archives the signed PDF to S3 before marking the contract COMPLETE", async
   assert.deepEqual(body, Buffer.from("signed-pdf"));
   assert.equal(contentType, "application/pdf");
 
+  const { completedAt, ...completion } = completionData();
+  assert.ok(
+    completedAt instanceof Date,
+    "with no completed time in the notification, the archive time is stored",
+  );
   assert.deepEqual(
-    completionData(),
+    completion,
     {
       status: "COMPLETE",
       docusignStatus: "Completed",

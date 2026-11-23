@@ -2,6 +2,12 @@ import { createRequire } from "node:module";
 
 import type docusign from "docusign-esign";
 
+import {
+  CLIENT_SIGNER_RECIPIENT_ID,
+  type ClientSignerState,
+  parseDocuSignTimestamp,
+} from "@/lib/docusign/envelope-state";
+
 type DocuSignSdk = typeof docusign;
 
 let sdk: DocuSignSdk | undefined;
@@ -194,7 +200,7 @@ export function buildEnvelopeDefinition(
   const clientSigner: docusign.Signer = {
     email: options.signerEmail,
     name: options.signerName,
-    recipientId: "1",
+    recipientId: CLIENT_SIGNER_RECIPIENT_ID,
     routingOrder: "1",
     // Makes the signer embeddable, so the portal's "Review and sign" can open
     // a recipient view (createClientSigningView). SIGN_AT_DOCUSIGN keeps
@@ -314,7 +320,9 @@ export async function createClientSigningView(
   const envelopesApi = new (loadDocuSign().EnvelopesApi)(client);
 
   const recipients = await envelopesApi.listRecipients(accountId, envelopeId, {});
-  const signer = recipients.signers?.find((s) => s.recipientId === "1");
+  const signer = recipients.signers?.find(
+    (s) => s.recipientId === CLIENT_SIGNER_RECIPIENT_ID,
+  );
   if (!signer?.clientUserId || !signer.email || !signer.name) {
     return { status: "not-embeddable" };
   }
@@ -326,7 +334,7 @@ export async function createClientSigningView(
       email: signer.email,
       userName: signer.name,
       clientUserId: signer.clientUserId,
-      recipientId: "1",
+      recipientId: CLIENT_SIGNER_RECIPIENT_ID,
     },
   });
   if (!view.url) throw new Error("DocuSign returned no signing URL.");
@@ -395,7 +403,7 @@ export async function findEnvelopesForContract(
  */
 export async function getEnvelopeStatus(
   envelopeId: string,
-): Promise<{ envelopeId: string; status: string }> {
+): Promise<{ envelopeId: string; status: string; completedAt: Date | null }> {
   const { client, accountId } = await getDocuSignApiClient();
   const envelopesApi = new (loadDocuSign().EnvelopesApi)(client);
 
@@ -403,6 +411,30 @@ export async function getEnvelopeStatus(
   return {
     envelopeId: envelope.envelopeId ?? envelopeId,
     status: envelope.status ?? "sent",
+    completedAt: parseDocuSignTimestamp(envelope.completedDateTime),
+  };
+}
+
+/**
+ * Reads the client signer (recipient "1") from DocuSign, for "Sync status".
+ * The envelope status stays "sent"/"delivered" until both parties have
+ * signed, so this is the only way to learn the client is done. Returns null
+ * when the envelope has no such recipient.
+ */
+export async function getClientSignerState(
+  envelopeId: string,
+): Promise<ClientSignerState | null> {
+  const { client, accountId } = await getDocuSignApiClient();
+  const envelopesApi = new (loadDocuSign().EnvelopesApi)(client);
+
+  const recipients = await envelopesApi.listRecipients(accountId, envelopeId, {});
+  const signer = recipients.signers?.find(
+    (s) => s.recipientId === CLIENT_SIGNER_RECIPIENT_ID,
+  );
+  if (!signer) return null;
+  return {
+    status: signer.status ?? "",
+    signedAt: parseDocuSignTimestamp(signer.signedDateTime),
   };
 }
 

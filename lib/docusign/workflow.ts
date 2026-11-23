@@ -68,9 +68,7 @@ export async function sendContractToDocuSign(
       sentAt: true,
       s3Key: true,
       s3Bucket: true,
-      templateVersion: {
-        select: { contractTemplate: { select: { name: true } } },
-      },
+      title: true,
     },
   });
 
@@ -90,12 +88,9 @@ export async function sendContractToDocuSign(
   let providerEnvelopeId: string | undefined;
   try {
     const pdfBuffer = await dependencies.getPdf(contract.s3Key);
-    const documentName =
-      contract.templateVersion?.contractTemplate?.name ?? "Contract";
-
     const envelope = await dependencies.createEnvelope({
       pdfBuffer,
-      documentName,
+      documentName: contract.title,
       signerEmail: contract.signerEmail ?? "",
       signerName: contract.signerEmail ?? "",
       adminEmail: dependencies.admin.email,
@@ -132,7 +127,7 @@ export async function sendContractToDocuSign(
 
     return { status: "sent", envelopeId: envelope.envelopeId };
   } catch (error: unknown) {
-    await prisma.contract
+    const kept = await prisma.contract
       .updateMany({
         where: { id: contract.id, docusignEnvelopeId: claimId },
         data: providerEnvelopeId
@@ -146,7 +141,17 @@ export async function sendContractToDocuSign(
       })
       .catch((releaseError: unknown) => {
         console.error("Failed to release the DocuSign send claim", releaseError);
+        return null;
       });
+    // The envelope exists and this write recorded the send, so it is a first
+    // send like any other: the signer still gets the email, once. (The write
+    // is conditional on the claim, which the success path above had not
+    // cleared, so the two can never both send.)
+    if (providerEnvelopeId && kept?.count === 1 && !contract.sentAt) {
+      queueNotification("contract sent", () =>
+        notifyContractSent(clientRelationshipId, contract.id),
+      );
+    }
     throw error;
   }
 }

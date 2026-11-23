@@ -1,10 +1,24 @@
 import { prisma } from "@/lib/db/client";
-import type { Prisma } from "@/lib/generated/prisma/client";
 import {
   completeSignedContract,
   type CompletionDependencies,
 } from "@/lib/docusign/completion";
+import {
+  type ClientSignerState,
+  hasClientSigned,
+  mapEnvelopeStatus,
+} from "@/lib/docusign/envelope-state";
+import {
+  applyInProgressEnvelope,
+  applyUnmappedEnvelopeStatus,
+  applyVoidedEnvelope,
+} from "@/lib/docusign/progress";
 import { firstSentAt, isPendingEnvelopeId } from "@/lib/docusign/workflow";
+import { queueNotification } from "@/lib/notifications/dispatch";
+import { notifyContractSent } from "@/lib/notifications/events";
+
+/** The same mapping the Connect webhook uses. */
+export { mapEnvelopeStatus };
 
 /**
  * Admin recovery for DocuSign sends and envelope status (Unit 08).
@@ -39,6 +53,8 @@ export const SEND_CLAIM_STALE_AFTER_MS = 10 * 60 * 1000;
 export interface DocuSignEnvelopeSummary {
   envelopeId: string;
   status: string;
+  /** When the envelope completed, when DocuSign reports it. */
+  completedAt?: Date | null;
 }
 
 export interface RecoveryDependencies {
@@ -54,6 +70,13 @@ export interface RecoveryDependencies {
   ) => Promise<DocuSignEnvelopeSummary[]>;
   /** Reads one envelope's current status. */
   getEnvelopeStatus: (envelopeId: string) => Promise<DocuSignEnvelopeSummary>;
+  /**
+   * Reads the envelope's client signer (recipient "1") through DocuSign's
+   * `listRecipients`. The envelope status stays "sent"/"delivered" until both
+   * parties sign, so this is what tells CLIENT_SIGNED from SENT_FOR_SIGNING.
+   * Null means the envelope has no such recipient.
+   */
+  getClientSigner: (envelopeId: string) => Promise<ClientSignerState | null>;
   /** Archival dependencies, used when reconciliation finds a completed envelope. */
   completion?: CompletionDependencies;
 }
@@ -138,6 +161,7 @@ export async function recoverInterruptedSend(
       },
     });
     if (adopted.count === 0) return { status: "not-pending" };
+    notifyFirstSend(clientRelationshipId, contract);
     return {
       status: "envelope-adopted",
       envelopeId: envelope.envelopeId,
@@ -171,24 +195,6 @@ export type ReconcileStatusResult =
   /** Archival could not run or did not finish; the contract stays open. */
   | { status: "archive-incomplete"; reason: string };
 
-/** The same mapping the Connect webhook uses. */
-export function mapEnvelopeStatus(
-  docusignStatus: string,
-): "SENT_FOR_SIGNING" | "COMPLETE" | "VOIDED" | null {
-  switch (docusignStatus.toLowerCase()) {
-    case "sent":
-    case "delivered":
-      return "SENT_FOR_SIGNING";
-    case "completed":
-      return "COMPLETE";
-    case "voided":
-    case "declined":
-      return "VOIDED";
-    default:
-      return null;
-  }
-}
-
 const TERMINAL_CONTRACT_STATUSES = ["COMPLETE", "VOIDED"] as const;
 
 /**
@@ -197,9 +203,14 @@ const TERMINAL_CONTRACT_STATUSES = ["COMPLETE", "VOIDED"] as const;
  *
  * The protections the webhook path relies on are preserved here:
  *
- * - A COMPLETE or VOIDED contract is never walked backwards.
+ * - A COMPLETE or VOIDED contract is never walked backwards, and a
+ *   CLIENT_SIGNED contract never returns to SENT_FOR_SIGNING.
  * - COMPLETE is written only by `completeSignedContract`, which archives the
  *   signed PDF first and leaves the contract open if archival fails.
+ *
+ * An envelope that is still "sent"/"delivered" is read one level deeper: the
+ * client signer's own status (`getClientSigner`, DocuSign `listRecipients`)
+ * decides between SENT_FOR_SIGNING and CLIENT_SIGNED.
  */
 export async function reconcileContractStatus(
   clientRelationshipId: string,
@@ -226,9 +237,7 @@ export async function reconcileContractStatus(
   const mapped = mapEnvelopeStatus(envelope.status);
 
   if (!mapped) {
-    await updateUnlessTerminal(contract.id, {
-      docusignStatus: envelope.status,
-    });
+    await applyUnmappedEnvelopeStatus(contract.id, envelope.status);
     return { status: "unmapped", docusignStatus: envelope.status };
   }
 
@@ -239,6 +248,11 @@ export async function reconcileContractStatus(
         reason: "Signed PDF archival is not configured.",
       };
     }
+    // The client's signed date is a nicety here, so a failed recipient read
+    // must not stop a completed envelope from being archived.
+    const signer = await dependencies
+      .getClientSigner(contract.docusignEnvelopeId)
+      .catch(() => null);
     // Archival owns the COMPLETE write, so a failed download or upload leaves
     // the contract open and retryable rather than falsely complete.
     const result = await completeSignedContract(
@@ -247,6 +261,8 @@ export async function reconcileContractStatus(
         clientRelationshipId,
         envelopeId: contract.docusignEnvelopeId,
         docusignStatus: envelope.status,
+        completedAt: envelope.completedAt ?? null,
+        clientSignedAt: hasClientSigned(signer) ? (signer?.signedAt ?? null) : null,
       },
       dependencies.completion,
     );
@@ -272,31 +288,139 @@ export async function reconcileContractStatus(
     }
   }
 
-  await updateUnlessTerminal(contract.id, {
-    status: mapped,
+  if (mapped === "VOIDED") {
+    await applyVoidedEnvelope(contract.id, envelope.status);
+    return {
+      status: "updated",
+      contractStatus: "VOIDED",
+      docusignStatus: envelope.status,
+    };
+  }
+
+  // Still out for signature: ask DocuSign whether the client has signed. A
+  // failed read throws, so nothing is written on a guess.
+  const signer = await dependencies.getClientSigner(contract.docusignEnvelopeId);
+  const outcome = await applyInProgressEnvelope(contract.id, {
     docusignStatus: envelope.status,
+    signer,
   });
   return {
     status: "updated",
-    contractStatus: mapped,
+    // "unchanged" means the contract was already at least this far along.
+    contractStatus: outcome === "unchanged" ? contract.status : outcome,
     docusignStatus: envelope.status,
   };
 }
 
 /**
- * The terminal check above is a read; a concurrent completion can commit
- * between it and this write. Re-checking in the `where` stops a stale
- * "sent"/"delivered" reconciliation from regressing a COMPLETE contract.
+ * The "contract sent" email for a send the app never saw finish (Unit 17).
+ * A normal send emails the signer from `sendContractToDocuSign`; an adopted
+ * envelope went out without that step ever running. Callers reach this only
+ * after winning the conditional adoption write, and it sends only when the
+ * contract had no `sentAt` before, so the email goes out exactly once.
  */
-async function updateUnlessTerminal(
+function notifyFirstSend(
+  clientRelationshipId: string,
+  contract: { id: string; sentAt: Date | null },
+): void {
+  if (contract.sentAt) return;
+  queueNotification("contract sent", () =>
+    notifyContractSent(clientRelationshipId, contract.id),
+  );
+}
+
+export type CheckSendResult =
+  /** The contract held a pending claim; this is what recovering it found. */
+  | { kind: "recovered"; result: RecoverSendResult }
+  /** The contract has an envelope; this is what syncing its status found. */
+  | { kind: "reconciled"; result: ReconcileStatusResult }
+  /**
+   * No claim and no envelope id were stored, but DocuSign holds exactly one
+   * envelope for this contract. It was adopted.
+   */
+  | { kind: "adopted"; envelopeId: string; docusignStatus: string }
+  /** DocuSign has no envelope for this contract. It is safe to send. */
+  | { kind: "no-envelope" }
+  | { kind: "ambiguous"; envelopeIds: string[] }
+  | { kind: "contract-missing" };
+
+/**
+ * A19 "Check status", for a send DocuSign did not confirm. Whatever state the
+ * failed send left behind, this asks DocuSign what exists before anything is
+ * sent again:
+ *
+ * - a pending claim goes through `recoverInterruptedSend`;
+ * - a stored envelope id goes through `reconcileContractStatus`;
+ * - nothing stored (the send released its claim after an error) is checked
+ *   against DocuSign by the `appContractId` custom field, and a lone envelope
+ *   is adopted so a resend cannot create a second one.
+ */
+export async function checkSendStatus(
+  clientRelationshipId: string,
   contractId: string,
-  data: { status?: "SENT_FOR_SIGNING" | "VOIDED"; docusignStatus: string },
-): Promise<void> {
-  await prisma.contract.updateMany({
-    where: { id: contractId, status: { notIn: [...TERMINAL_CONTRACT_STATUSES] } },
-    data: data satisfies Pick<
-      Prisma.ContractUncheckedUpdateManyInput,
-      keyof typeof data
-    >,
+  dependencies: RecoveryDependencies,
+  now: Date = new Date(),
+): Promise<CheckSendResult> {
+  const contract = await prisma.contract.findFirst({
+    where: { id: contractId, clientRelationshipId },
+    select: { id: true, docusignEnvelopeId: true, sentAt: true },
   });
+  if (!contract) return { kind: "contract-missing" };
+
+  if (isPendingEnvelopeId(contract.docusignEnvelopeId)) {
+    return {
+      kind: "recovered",
+      result: await recoverInterruptedSend(
+        clientRelationshipId,
+        contractId,
+        dependencies,
+        now,
+      ),
+    };
+  }
+  if (contract.docusignEnvelopeId) {
+    return {
+      kind: "reconciled",
+      result: await reconcileContractStatus(
+        clientRelationshipId,
+        contractId,
+        dependencies,
+      ),
+    };
+  }
+
+  // A throw propagates, as in recovery: "no envelope" must come from
+  // DocuSign, never from a failed lookup.
+  const envelopes = await dependencies.findEnvelopesForContract(contract.id);
+  if (envelopes.length === 0) return { kind: "no-envelope" };
+  if (envelopes.length > 1) {
+    return {
+      kind: "ambiguous",
+      envelopeIds: envelopes.map((envelope) => envelope.envelopeId),
+    };
+  }
+
+  const envelope = envelopes[0]!;
+  // Conditional on the empty envelope id that was read, so a send that
+  // started meanwhile keeps its claim.
+  const adopted = await prisma.contract.updateMany({
+    where: { id: contract.id, clientRelationshipId, docusignEnvelopeId: null },
+    data: {
+      docusignEnvelopeId: envelope.envelopeId,
+      docusignStatus: envelope.status,
+      status: "SENT_FOR_SIGNING",
+      docusignSendClaimedAt: null,
+      ...firstSentAt(contract.sentAt, now),
+    },
+  });
+  if (adopted.count === 0) {
+    // Another request sent or adopted it first; report what is there now.
+    return checkSendStatus(clientRelationshipId, contractId, dependencies, now);
+  }
+  notifyFirstSend(clientRelationshipId, contract);
+  return {
+    kind: "adopted",
+    envelopeId: envelope.envelopeId,
+    docusignStatus: envelope.status,
+  };
 }

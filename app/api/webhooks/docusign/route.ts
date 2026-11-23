@@ -3,10 +3,19 @@ import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 
 import { prisma } from "@/lib/db/client";
-import type { Prisma } from "@/lib/generated/prisma/client";
 import { completeSignedContract } from "@/lib/docusign/completion";
+import {
+  CLIENT_SIGNER_RECIPIENT_ID,
+  type ClientSignerState,
+  mapEnvelopeStatus,
+  parseDocuSignTimestamp,
+} from "@/lib/docusign/envelope-state";
+import {
+  applyInProgressEnvelope,
+  applyUnmappedEnvelopeStatus,
+  applyVoidedEnvelope,
+} from "@/lib/docusign/progress";
 import { recordIntegrationEvent } from "@/lib/integrations/events";
-import type { ContractStatus } from "@/lib/generated/prisma/enums";
 
 // DocuSign sends Connect notifications as XML (multipart/form-data or application/xml).
 // We parse the relevant fields from the JSON-formatted Connect message if configured,
@@ -15,6 +24,13 @@ import type { ContractStatus } from "@/lib/generated/prisma/enums";
 interface DocuSignConnectEvent {
   envelopeId?: string;
   status?: string;
+  /**
+   * The client signer (recipient "1"), when the notification carries
+   * recipients. Absent means "not stated", never "not signed".
+   */
+  clientSigner?: ClientSignerState;
+  /** When the envelope completed, if the notification says so. */
+  completedAt?: Date | null;
 }
 
 /**
@@ -39,22 +55,59 @@ async function verifyHmac(rawBody: string, signature: string | null): Promise<bo
   }
 }
 
-function parseConnectEvent(body: unknown): DocuSignConnectEvent {
-  if (typeof body !== "object" || body === null) return {};
-  const b = body as Record<string, unknown>;
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
 
-  // DocuSign JSON Connect format: { data: { envelopeId, envelopeSummary: { status } } }
-  if (typeof b["data"] === "object" && b["data"] !== null) {
-    const data = b["data"] as Record<string, unknown>;
-    if (typeof data["envelopeId"] === "string") {
-      let nestedStatus: string | undefined;
-      if (typeof data["envelopeSummary"] === "object" && data["envelopeSummary"] !== null) {
-        const summary = data["envelopeSummary"] as Record<string, unknown>;
-        nestedStatus =
-          typeof summary["status"] === "string" ? summary["status"] : undefined;
+/**
+ * The client signer from a JSON Connect message: recipient "1" in
+ * `envelopeSummary.recipients.signers`, or the recipient a
+ * `recipient-completed` event names.
+ */
+function clientSignerFromJson(
+  event: unknown,
+  data: Record<string, unknown>,
+  summary: Record<string, unknown> | null,
+): ClientSignerState | undefined {
+  const signers = asRecord(summary?.["recipients"])?.["signers"];
+  if (Array.isArray(signers)) {
+    for (const raw of signers) {
+      const signer = asRecord(raw);
+      if (!signer || String(signer["recipientId"]) !== CLIENT_SIGNER_RECIPIENT_ID) {
+        continue;
       }
-      return { envelopeId: data["envelopeId"], status: nestedStatus };
+      return {
+        status: typeof signer["status"] === "string" ? signer["status"] : "",
+        signedAt: parseDocuSignTimestamp(signer["signedDateTime"]),
+      };
     }
+  }
+  if (
+    event === "recipient-completed" &&
+    String(data["recipientId"]) === CLIENT_SIGNER_RECIPIENT_ID
+  ) {
+    return { status: "completed", signedAt: null };
+  }
+  return undefined;
+}
+
+function parseConnectEvent(body: unknown): DocuSignConnectEvent {
+  const b = asRecord(body);
+  if (!b) return {};
+
+  // DocuSign JSON Connect format:
+  // { event, data: { envelopeId, envelopeSummary: { status, recipients } } }
+  const data = asRecord(b["data"]);
+  if (data && typeof data["envelopeId"] === "string") {
+    const summary = asRecord(data["envelopeSummary"]);
+    return {
+      envelopeId: data["envelopeId"],
+      status: typeof summary?.["status"] === "string" ? summary["status"] : undefined,
+      clientSigner: clientSignerFromJson(b["event"], data, summary),
+      completedAt: parseDocuSignTimestamp(summary?.["completedDateTime"]),
+    };
   }
 
   // Flat PascalCase (DocuSign legacy JSON) takes precedence over camelCase.
@@ -73,22 +126,44 @@ function parseConnectEvent(body: unknown): DocuSignConnectEvent {
   return { envelopeId, status };
 }
 
-// Map DocuSign envelope status strings to our ContractStatus enum values.
-function mapDocuSignStatus(
-  dsStatus: string,
-): "SENT_FOR_SIGNING" | "CLIENT_SIGNED" | "COMPLETE" | "VOIDED" | null {
-  switch (dsStatus.toLowerCase()) {
-    case "sent":
-    case "delivered":
-      return "SENT_FOR_SIGNING";
-    case "completed":
-      return "COMPLETE";
-    case "voided":
-    case "declined":
-      return "VOIDED";
-    default:
-      return null;
+function xmlField(xml: string, tag: string): string | undefined {
+  return new RegExp(`<${tag}>([^<]+)</${tag}>`, "i").exec(xml)?.[1];
+}
+
+/**
+ * The client signer from a legacy XML Connect message. XML recipient ids are
+ * GUIDs, so the signer is the `<RecipientStatus>` with routing order 1 (the
+ * admin countersigner is 2; see `buildEnvelopeDefinition`).
+ */
+function clientSignerFromXml(rawXml: string): ClientSignerState | undefined {
+  for (const match of rawXml.matchAll(
+    /<RecipientStatus>([\s\S]*?)<\/RecipientStatus>/gi,
+  )) {
+    const recipient = match[1];
+    if (xmlField(recipient, "RoutingOrder")?.trim() !== CLIENT_SIGNER_RECIPIENT_ID) {
+      continue;
+    }
+    return {
+      status: xmlField(recipient, "Status") ?? "",
+      signedAt: parseDocuSignTimestamp(xmlField(recipient, "Signed")),
+    };
   }
+  return undefined;
+}
+
+function parseConnectXml(rawBody: string): DocuSignConnectEvent {
+  // Strip <RecipientStatuses>…</RecipientStatuses> so that the envelope-level
+  // <Status> is not shadowed by a recipient-level <Status> that appears first.
+  const strippedXml = rawBody.replace(
+    /<RecipientStatuses[\s\S]*?<\/RecipientStatuses>/gi,
+    "",
+  );
+  return {
+    envelopeId: xmlField(strippedXml, "EnvelopeID"),
+    status: xmlField(strippedXml, "Status"),
+    clientSigner: clientSignerFromXml(rawBody),
+    completedAt: parseDocuSignTimestamp(xmlField(strippedXml, "Completed")),
+  };
 }
 
 export async function POST(req: NextRequest) {
@@ -115,18 +190,7 @@ export async function POST(req: NextRequest) {
     }
   } else {
     // DocuSign Connect default sends XML.
-    // Strip <RecipientStatuses>…</RecipientStatuses> so that the envelope-level
-    // <Status> is not shadowed by a recipient-level <Status> that appears first.
-    const strippedXml = rawBody.replace(
-      /<RecipientStatuses[\s\S]*?<\/RecipientStatuses>/gi,
-      "",
-    );
-    const envelopeIdMatch = /<EnvelopeID>([^<]+)<\/EnvelopeID>/i.exec(strippedXml);
-    const statusMatch = /<Status>([^<]+)<\/Status>/i.exec(strippedXml);
-    parsed = {
-      envelopeId: envelopeIdMatch?.[1],
-      status: statusMatch?.[1],
-    };
+    parsed = parseConnectXml(rawBody);
   }
 
   const { envelopeId, status: dsStatus } = parsed;
@@ -150,10 +214,10 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true });
   }
 
-  const newStatus = mapDocuSignStatus(dsStatus);
+  const newStatus = mapEnvelopeStatus(dsStatus);
   if (!newStatus) {
     // Intermediate status we don't map: update docusignStatus only.
-    await updateUnlessTerminal(contract.id, { docusignStatus: dsStatus });
+    await applyUnmappedEnvelopeStatus(contract.id, dsStatus);
     return NextResponse.json({ ok: true });
   }
 
@@ -165,6 +229,8 @@ export async function POST(req: NextRequest) {
       clientRelationshipId: contract.clientRelationshipId,
       envelopeId,
       docusignStatus: dsStatus,
+      completedAt: parsed.completedAt ?? null,
+      clientSignedAt: parsed.clientSigner?.signedAt ?? null,
     });
     switch (result.status) {
       case "completed":
@@ -188,36 +254,20 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  await updateUnlessTerminal(contract.id, {
-    status: newStatus,
+  if (newStatus === "VOIDED") {
+    await applyVoidedEnvelope(contract.id, dsStatus);
+    return NextResponse.json({ ok: true });
+  }
+
+  // Still out for signature. The envelope reads "sent"/"delivered" until both
+  // parties have signed, so the client signer's own status decides between
+  // SENT_FOR_SIGNING and CLIENT_SIGNED. The writes re-check the status, so a
+  // late "sent"/"delivered" never walks a CLIENT_SIGNED or COMPLETE contract
+  // back (see `lib/docusign/progress.ts`).
+  await applyInProgressEnvelope(contract.id, {
     docusignStatus: dsStatus,
+    signer: parsed.clientSigner ?? null,
   });
 
   return NextResponse.json({ ok: true });
-}
-
-const TERMINAL_STATUSES = ["COMPLETE", "VOIDED"] as const;
-
-/**
- * The terminal-state check above is a read; a concurrent completion can
- * commit between it and this write. Re-checking in the write's `where` keeps
- * a late "sent"/"delivered" notification from walking a COMPLETE contract
- * back. A row that became terminal raises P2025, which is acknowledged.
- */
-async function updateUnlessTerminal(
-  contractId: string,
-  data: { status?: ContractStatus; docusignStatus: string },
-): Promise<void> {
-  try {
-    await prisma.contract.update({
-      where: { id: contractId, status: { notIn: [...TERMINAL_STATUSES] } },
-      data: data satisfies Pick<
-        Prisma.ContractUncheckedUpdateInput,
-        keyof typeof data
-      >,
-    });
-  } catch (error: unknown) {
-    if ((error as { code?: unknown })?.code === "P2025") return;
-    throw error;
-  }
 }
