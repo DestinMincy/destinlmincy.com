@@ -24,7 +24,7 @@ Branch `unit-17-redesign`, cut from `fix/clerk-portal-onboarding`. Spec: `contex
 - **R8 Notes (done).** Notes (the public blog) live in the `notes` table (migration `20261122140000_add_notes`, which also imports the two former `content/blog/*.md` posts with their slugs, dates, summaries and tags, idempotently, so production gets them from `db:deploy`). The Markdown files and `gray-matter` are removed. `lib/blog.ts` keeps the remark pipeline and exports `renderMarkdown`, used by both the public article and the admin Preview. Public `/blog`, `/blog/[slug]`, the feed and the sitemap render per request and show only PUBLISHED notes whose `publishedAt` has passed, so a scheduled note appears on the first request after its time with no cron; the feed is no longer cached for an hour. Admin `/admin/notes` (A29, All / Drafts / Scheduled / Published pills), `/new` and `/[id]/edit` (A30, A31 Write / Preview). Every action checks the admin; the slug is locked on the server once published; publish and unpublish revalidate the blog paths. Unit 14's repo-managed decision is reversed in `context/specs/14-blog.md` and `context/architecture.md`.
 - **R9 Notifications (done, owner decision).** `lib/notifications/` sends email through Amazon SES (`@aws-sdk/client-sesv2`, From `NOTIFY_FROM_EMAIL`, admin copies to `NOTIFY_ADMIN_EMAIL`). Client emails (to ACTIVE client users, not INVITED): a milestone needing approval enters review, an invoice is first attached, a contract is first sent. Admin emails: a client approves a milestone or requests changes (with the note). Manual "Send reminder" (payments) and "Nudge" / "Send a nudge" (milestones) on A01, A04, A13 and A26 use the same atomic 24-hour claim as contract Resend and roll back when nothing was sent. Sends run after the database write (`after()`), never throw, and log failures; unconfigured SES skips with one log line. `.env.example` and `docs/environment.md` document both variables, the IAM `ses:SendEmail` policy and the SES sandbox.
 
-Unit 17 status: R1 to R9 complete on `unit-17-redesign`. Every route in `tests/visual/routes.ts` renders at 1440 and 390 in both themes with no phone overflow.
+Unit 17 status: R1 to R9 and the 2026-11-23 follow-up pass complete on `unit-17-redesign`. Typecheck, 591 unit tests, 64 integration tests (local `destinlmincy_test`) and the build pass. Every route in `tests/visual/routes.ts` renders at 1440 and 390 in both themes with no phone overflow.
 
 ### Owner decisions (2026-11-20)
 
@@ -35,35 +35,69 @@ Asked because the boards promise behaviour the app did not have:
 3. Built in Unit 17: portal "Review and sign" (DocuSign embedded signing, R3), admin "Invite" with an Invited client-user status (Clerk invitations, R4), and the admin Today "Signals" panel backed by new event logging (R4). Each needs an additive migration beyond the spec's three data changes.
 4. Signals "Stripe: connected" is a real check: new dependency `stripe` and a `STRIPE_SECRET_KEY` env var, used only to verify the key.
 
+### Follow-up pass (2026-11-23)
+
+Owner asked for the open items to be finished. Owner decisions: collapse project statuses; merge the duplicate project fields; link payment gates to contracts; typed fee amounts; build paid and signed dates, contract titles, milestone numbers, Delete milestone and Delete payment, template Start from, A18 Preview and Publish, A19 inline panels, deliverable type and visibility; subscriptions stay display only; Notes image uploads through the existing private bucket; hide unsent contracts from clients; keep the Olympia stand-in art (the live site shows the same booking buttons); accept a second review email when approval is toggled off and on in one round; Copper & Ink and ELATUM facts confirmed as written; delete `GEMINI.md` and `NORA_PROMPT_Example.md`; ignore `output/` and `.codex-attachments/`; commit the `AGENTS.md` block.
+
+Shipped on `unit-17-redesign`:
+
+- Notifications: approval switched on during review emails the client once per round; the contract email goes only to the signer, and only when the signer is an active client user; nudges and reminder claims no longer bump `Milestone.updatedAt` (raw conditional updates).
+- Prisma: the client is built with `.$extends({})`, so unknown nested `where`/`data` fields fail `tsc`; variable-built query parts carry `satisfies` (rules in `context/code-standards.md`). `effect` is overridden to 3.22.5; `npm audit` reports 0.
+- Projects: `ProjectStatus` is PLANNED, IN_PROGRESS, PAUSED, COMPLETED, ARCHIVED (migration maps ACTIVE, ON_HOLD, COMPLETE); `startDate` and `clientFacingDescription` are the only fields (migration keeps the newer non-empty value); stored per-project `Milestone.number`; Delete milestone (refused when approval history exists); deliverable type and visibility on create, http(s) URLs only; archived projects 404 in the portal and their milestones cannot be reviewed. Milestone create retries a serialization or numbering conflict.
+- Payments: `PaymentGate.paidAt` (backfilled from `updatedAt`), optional `contractId`, Delete payment (refused when paid or depended on), a gate a milestone depends on cannot move project, overdue only after the due day ends in New York, date-only values format as calendar dates (`lib/dates/calendar.ts`).
+- Contracts: `CLIENT_SIGNED` written from DocuSign recipient 1 (webhook and Sync status) and never downgraded; `clientSignedAt` and `completedAt`; `Contract.title`; relative redirects in the sign route; recovered sends email the signer once; publishing requires a DRAFT template; A16 Start from, A18 Preview and Publish with "Can't publish yet", A19 inline panels with Check status; typed fee amounts (cents plus currency, computed total; published versions and contracts keep the old text shape; draft schedules converted only when every amount is a plain number); unsent contracts hidden from clients and their downloads 404.
+- Notes: image upload in the editor (PNG, JPEG, WebP, AVIF, 5 MB, alt text required) to `notes/` in the private bucket, served from `/media/notes/<name>` with immutable caching; Nginx allows 6 MB on the upload route.
+- Auth and billing: an attach retires matching INVITED rows and a stale invite never reactivates a removed user; the claim race no longer 500s; a restricted Stripe key reads as connected; the portal subscriptions page shows the relationship's record to every client user (no per-viewer `has()`); "Create account" on `/sign-up` only.
+- AWS (2026-11-23): SES production access requested (review pending); `mail.destinlmincy.com` MX and SPF records added for the custom MAIL FROM.
+- Copy review sheet: `context/copy-review.md` (431 rows). Rows C087 and C090 are now dead (strings removed), line numbers in later rows have shifted, and copy added in this pass is not yet in the sheet (it is listed in the step commits).
+
 ### Verification harness
 
 `tests/visual/`: `seed.ts` fills a dedicated local database `destinlmincy_visual` (it refuses any other database) with board-like data; `clerk-server-stub.ts` replaces `@clerk/nextjs/server` only under `next dev` with `VISUAL_AUTH_STUB=1` (see `next.config.ts`; `next build` and `next start` never load it), driven by a `vh_user` cookie; `shoot.ts` screenshots `routes.ts` at 1440 and 390, light and dark, into `test-results/visual/` and fails on any phone `scrollWidth > 390`.
 
 ### Open items (Unit 17)
 
-- Spec open items: Hostfully and OwnerRez "read-only" wording; salon name spelling; attorney review of Terms and Privacy; case-study `[RESULT]` metrics; Notes image uploads; dusk hero video render (GPU); real Olympia site screenshots.
-- `npm audit`: high-severity ReDoS in `effect` via the Prisma CLI config loader (dev tooling only). The only automatic fix downgrades Prisma to 6; left open.
-- `next dev` 16.4.6 appends a "nextjs-agent-rules" block to `AGENTS.md`. Left uncommitted: keeping it is the owner's call.
-- Admin top bar search ("Jump to a client, contract or invoice") and "New project" need routes; built in R4.
-- R2 copy and facts for the owner: Copper & Ink "Visit the site" points to `https://theolympiasalon.com` (inferred from the board); "Tina-Marie" is named in the M04 placeholder; empty-filter messages on Work: the board gives only Automation's ("No automation projects here yet. Most of that work ships inside bigger builds."), Tool setup reuses that sentence with "tool setup", AI agents and Websites have one-line versions (unreachable while those categories have projects). Confirm or replace.
-- R3 copy written where no board covers the state (confirm or replace): portal error state ("Something went wrong." plus a reload line); "Change request sent."; activity line "{template} signed by both."; "One/Three things need you" variants; signing notices on /portal/contracts ("Only the person named as the signer can sign this contract.", "This contract was sent before in-portal signing. Use the signing link in your DocuSign email.", "DocuSign did not open. Try again in a minute."); client labels for contract statuses the board does not show (CLIENT_SIGNED "Signed by you", GENERATED "Not sent yet", DRAFT "Draft", VOIDED "Voided"); PAST_DUE card drops the decline date (not stored).
-- R3 left out for lack of data: "Next update by Friday, Nov 21"; "Approving releases the milestone 2 invoice for payment and starts work on launch" (no automatic release exists); video duration on deliverables; "At launch" status (PENDING gates read "Pending"). There is no signed-at or paid-at timestamp: signed and paid dates use `updatedAt`. Contracts have no name of their own, so the portal shows the template name. "Your move" does not list a contract waiting on the client's signature (no board shows that item).
-- R3 old footer notes dropped: the subscriptions "To change, cancel..." panel and the contracts "Download links stay valid..." note. OVERRIDDEN subscriptions still read "Admin override" to the client.
-- R4 left out for lack of data or actions: A01 "discovery call Nov 11" and "proposal accepted Nov 12"; A02 "Reply to inquiry", "Discovery call Nov 20", and milestone ordinals ("Approve milestone 3" shows the title); A04 "Moved to Active automatically..." (activity dates come from createdAt/updatedAt and are approximate); A12 "Delete milestone" (no action); A14 type, visibility and upload fields (the create action reads label and URL only); A16 "Start from"; A18 Preview, Publish and the "Can't publish yet" notice; A19 inline Generated / DocuSign panels (the action redirects to A15); A21 Delete (no action). Resend, Send reminder and Nudge arrive in R6.
-- R4 copy written where no board covers the state (confirm or replace): Signals "Stripe: not set up", "Stripe: key rejected", "Stripe: could not reach Stripe", "DocuSign webhook: no events yet"; Today, list and overview empty states; "{label} unpaid" / "Pay {label}" for non-deposit gates; "Sign contract" next step; activity sentences; the search page copy; the new-project picker copy; "That email already has an invitation."; "Could not send the invitation. Try again in a moment."; add buttons the boards lack ("Add site or app", "New project", "Add milestone", "Add payment", "New subscription"); "No approvals or change requests yet.".
-- Project fields are duplicated (`startsAt`/`startDate`, `clientDescription`/`clientFacingDescription`): the edit form writes the older pair, the read pages prefer the newer pair and fall back. Pick one pair and migrate. The duplicate `ProjectStatus` values remain open (owner decision 1); the project form now offers Planned, In progress, On hold, Complete, Archived plus the stored value if it is a synonym.
-- Contracts have no title field; admin and portal show the template name (A15 "Template vN").
-- R5 template collisions: none locally (the local test databases had no colliding names). On production, read the NOTICE lines printed by `npm run db:deploy`, or run `SELECT id, name FROM contract_templates WHERE name LIKE '% (%)';`, and merge the renamed templates by hand if they duplicate each other.
-- R5 differs from the boards: A17 has no "Generate contract" button (generation needs a client, so it starts from A15); A28 has a "New template" button the board lacks (the only way into A16 now).
-- Prisma 7 does not type-check nested `where`/`data` fields in this project (generic inference skips excess-property checks), so `tsc` will not catch a query on a dropped or misspelled column. Integration tests and runtime checks are the guard; consider a lint or a typed query helper.
-- R6: payment "Send reminder" and milestone "Nudge" have no sending path yet (the spec says show the state, leave the button out). They arrive with R9 notifications through the `reminderButtons` slots in `components/admin/today/WaitAction.tsx`. A13's per-round "You marked it ready for review" history is not stored (only the latest `readyForReviewAt`). Copy written: "Resent 1 time, last on <Mon D>"; "Reminded ..." for every payment gate, not only deposits; "Resent ..." for milestones; "Resent through DocuSign."; "Already resent in the last 24 hours. Try again tomorrow."; "Only a contract out for signature can be resent."; "Could not reach DocuSign, so nothing was sent. Try again.". A15 keeps Sync status next to Resend (the board shows only Resend).
-- R7: no board shows filter pills or pagination on A24 to A27, so none were added. Left out: A26 "Send reminder" (R9), A25 "Generate" on draft rows (generation creates a new contract), A26 "On signing" due text (no field; shows "Not set"). Empty-state copy written ("No projects yet." and similar).
-- R8 choices to confirm: only drafts can be deleted (a published note is unpublished first); Unpublish keeps the publish date; the body may be empty on a draft but not on publish; publish times are entered and shown in America/New_York. Copy written: "Unpublish", "Save changes", "Publish date", "Delete this draft? This cannot be undone.", the four empty states, validation messages. Imported posts show "Updated" as the import time. Image uploads remain a later decision (spec open item).
-- R9 owner actions before notifications reach clients: request SES production access (the account is in the sandbox, which only delivers to verified addresses); grant the app's AWS credentials `ses:SendEmail` on the `destinlmincy.com` identity (policy in `docs/environment.md`); set `NOTIFY_FROM_EMAIL` and `NOTIFY_ADMIN_EMAIL`. Email copy is new and needs review (subjects and bodies are listed in the R9 commit and `lib/notifications/events.ts`). Known gaps: switching "approval required" on for a milestone already in review sends no email; every active client user gets the contract email, not only the signer; a nudge touches the milestone's `updatedAt`, so an open edit form reports it changed; never put `NOTIFY_FROM_EMAIL` in `.env` (integration tests load it and would try real sends).
-- Terms and Privacy carry an added visible notice "Draft pending attorney review. Not yet in effect." (the boards show none; the spec requires the draft to be marked).
-- Clerk instance: Apple, Facebook and Google sign-in are enabled, so M12/M13 show three provider buttons where the boards show only "Continue with Google". Clerk's sign-up button reads "Continue", the board "Create account". Both are Clerk dashboard or localization choices.
-- The Olympia slide art shows "Book Now" buttons although the salon takes no online bookings; it is the stand-in art the spec already lists for replacement.
-- `content/blog/agents-as-a-service-explained.md` description ends "how DLM Agency builds them"; the M08 board reads "how they get built". Not changed (the board may be abbreviating).
+Owner actions:
+
+- Copy: fill in the Decision column of `context/copy-review.md`.
+- Attorney review of Terms and Privacy; the case-study `[RESULT]` metrics.
+- Clerk dashboard: turn off Apple and Facebook sign-in so M12/M13 show only Google (not done: Claude in Chrome was not connected and the built-in browser was not signed in to Clerk). Check `/sign-up` ("Create account") and `/sign-in` ("Continue") against the real instance.
+- Board A18 still draws `{{depositAmount}}` in the fee amount column, which typed amounts no longer allow: redraw or annotate.
+- At deploy:
+  - Grant the app's AWS credentials `ses:SendEmail` and `s3:PutObject`/`s3:GetObject` on `notes/*` (policies in `docs/environment.md`).
+  - Set `NOTIFY_FROM_EMAIL`, `NOTIFY_ADMIN_EMAIL` and optionally `STRIPE_SECRET_KEY`. Never put `NOTIFY_FROM_EMAIL` in the local `.env` (integration tests would try real sends).
+  - Copy `deploy/nginx/destinlmincy.com.conf` (6 MB body limit for note images) and reload Nginx.
+  - After `npm run db:deploy`, check renamed templates (`SELECT id, name FROM contract_templates WHERE name LIKE '% (%)';`) and draft fee schedules left as text (query in the comment of migration `20261124120300`). Migration `20261124100100` keeps the newer of two differing project values; audit production rows first if both columns were edited.
+- SES production access: requested 2026-11-23, review pending. Until AWS approves, email reaches verified addresses only.
+
+Defaults taken in the follow-up pass (confirm or change):
+
+- A contract-attached payment gate does not block work; the work-start gate stays keyed on the project.
+- `paidAt` is when the gate is marked Paid; there is no editable "Paid on" date.
+- Milestone numbers leave gaps after a delete; A13 shows "of N" only while numbers run unbroken; deleting the highest number lets the next milestone reuse it (only milestones without approval history can be deleted); Delete always shows and the server explains a refusal.
+- Note images are not tied to a note and are never deleted; an image in a draft is public to anyone holding its random URL.
+- Subscriptions are display only (recorded in `context/architecture.md` and spec 10); a mistyped entitlement key no longer shows in the portal.
+- An attach retires a leftover INVITED row but does not revoke its Clerk invitation.
+
+Open questions for the owner:
+
+- External `http(s)` images in Notes Markdown still render (spec 17 allowed it). Restrict to app URLs?
+- Admin milestone tables order by target date (A11 note) while numbers order the portal, so admin can read 1, 4, 2, 3. Order admin by number?
+- A `CLIENT_SIGNED` contract appears nowhere on Today, though the countersignature is the admin's move. Add a "Countersign contract" row?
+- Should publishing a template require a Signature block? DocuSign places signatures by anchor text only that block prints.
+- A25 draws "Generate" on draft rows; not built.
+
+Still not stored or not built (from R3 to R7): A01/A02 activity details ("discovery call Nov 11"), "Next update by", video durations on deliverables, "At launch" gate status, A13 per-round review history, A26 "On signing" due text, A14 uploads (deliverables stay links).
+
+Technical:
+
+- Query parts built outside a Prisma call are only checked when they carry `satisfies` (convention in `context/code-standards.md`).
+- Remove the `effect` override once `@prisma/config` ships `effect` above 3.22.0.
+- The DocuSign Connect `CLIENT_SIGNED` parsing (XML and JSON) has not been checked against a live account.
+- Some timestamps (approved, created) still format in the server's time zone; date-only values and signed and paid dates use New York days.
+- The Notes image editor and the A16/A18/A19 screens are covered by tests and the screenshot pass, not by a live S3 or DocuSign run.
+- Clerk sign-in shows three providers until the dashboard change above.
+- `content/blog` is gone; the M08 board's "how they get built" versus the imported note's "how DLM Agency builds them" is unchanged.
 
 ## Current Goal
 
