@@ -6,26 +6,20 @@ import { PAYMENT_GATE_SATISFIED_STATUSES } from "@/lib/payment-gates/types";
 const CONTRACT_NAME_SELECT = {
   id: true,
   status: true,
-  templateVersion: {
-    select: { versionNumber: true, contractTemplate: { select: { name: true } } },
-  },
+  title: true,
 } satisfies Prisma.ContractSelect;
 
 interface NamedContract {
-  templateVersion: {
-    versionNumber: number;
-    contractTemplate: { name: string };
-  } | null;
+  title: string;
 }
 
 /**
- * "Web app build v2": a contract has no name of its own, so it reads as the
- * template version it was generated from (the same wording as A15).
+ * "Order system agreement": the contract's own title (`Contract.title`), the
+ * same name A15's Contract column shows. It is set at generation and does
+ * not change when the template is renamed.
  */
 export function contractName(contract: NamedContract): string {
-  return contract.templateVersion
-    ? `${contract.templateVersion.contractTemplate.name} v${contract.templateVersion.versionNumber}`
-    : "No template";
+  return contract.title;
 }
 
 export interface ListPaymentGatesFilters {

@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 
 import { SigningRefresh } from "@/components/portal/contracts/SigningRefresh";
 import { findClientMembershipByClerkUserId } from "@/lib/auth/client-membership";
+import { formatInstantDay } from "@/lib/dates/calendar";
 import type { ContractStatus } from "@/lib/generated/prisma/enums";
 import { listPortalContractRows } from "@/lib/portal/queries";
 
@@ -42,12 +43,6 @@ const SIGNING_NOTICES: Record<string, { text: string; tone: string }> = {
     tone: "notice--bad",
   },
 };
-
-const signedDate = new Intl.DateTimeFormat("en-US", {
-  month: "short",
-  day: "numeric",
-  timeZone: "UTC",
-});
 
 export default async function PortalContractsPage({
   searchParams,
@@ -131,7 +126,8 @@ export default async function PortalContractsPage({
                     <td data-label="Signed">
                       {contract.signedAt ? (
                         <span className="tab">
-                          {signedDate.format(contract.signedAt)}
+                          {/* An instant: the day it fell on in New York. */}
+                          {formatInstantDay(contract.signedAt)}
                         </span>
                       ) : (
                         "None"
