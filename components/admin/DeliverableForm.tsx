@@ -4,9 +4,17 @@ import Link from "next/link";
 import { useActionState } from "react";
 
 import { FormField } from "@/components/admin/FormField";
+import {
+  DELIVERABLE_TYPE_LABELS,
+  DELIVERABLE_VISIBILITY_LABELS,
+} from "@/components/admin/work/pills";
 import type {
   DeliverableFormState,
   DeliverableFormValues,
+} from "@/lib/milestones/types";
+import {
+  DELIVERABLE_TYPE_VALUES,
+  DELIVERABLE_VISIBILITY_VALUES,
 } from "@/lib/milestones/types";
 
 type DeliverableAction = (
@@ -34,9 +42,11 @@ export function DeliverableForm({
   });
 
   const values = state.status === "idle" ? initialValues : state.values;
+  // Remount on a returned error so the selects show the submitted choices.
+  const formKey = state.status === "idle" ? "idle" : JSON.stringify(values);
 
   return (
-    <form className="panel aw-form" action={formAction} noValidate>
+    <form key={formKey} className="panel aw-form" action={formAction} noValidate>
       {state.formError ? (
         <p className="notice notice--bad" role="alert">
           {state.formError}
@@ -56,6 +66,40 @@ export function DeliverableForm({
           />
         )}
       </FormField>
+
+      <div className="aw-form__row">
+        <FormField id="type" label="Type" error={state.errors.type}>
+          {(control) => (
+            <select {...control} className="select" defaultValue={values.type}>
+              {DELIVERABLE_TYPE_VALUES.map((value) => (
+                <option key={value} value={value}>
+                  {DELIVERABLE_TYPE_LABELS[value]}
+                </option>
+              ))}
+            </select>
+          )}
+        </FormField>
+
+        <FormField
+          id="visibility"
+          label="Visible to"
+          error={state.errors.visibility}
+        >
+          {(control) => (
+            <select
+              {...control}
+              className="select"
+              defaultValue={values.visibility}
+            >
+              {DELIVERABLE_VISIBILITY_VALUES.map((value) => (
+                <option key={value} value={value}>
+                  {DELIVERABLE_VISIBILITY_LABELS[value]}
+                </option>
+              ))}
+            </select>
+          )}
+        </FormField>
+      </div>
 
       <FormField id="url" label="URL (optional)" error={state.errors.url}>
         {(control) => (

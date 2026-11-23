@@ -7,12 +7,17 @@ import { prisma } from "@/lib/db/client";
 import {
   addMilestoneApproval,
   createMilestone,
+  createProjectDeliverable,
   updateMilestone,
 } from "./queries";
 
 const slugPrefix = `factory002-milestones-${Date.now()}`;
 
 after(async () => {
+  // Deliverables restrict the delete of their milestone, so they go first.
+  await prisma.deliverable.deleteMany({
+    where: { clientRelationship: { slug: { startsWith: slugPrefix } } },
+  });
   await prisma.clientRelationship.deleteMany({
     where: { slug: { startsWith: slugPrefix } },
   });
@@ -283,6 +288,53 @@ test("switching approval on in review is reported for that cycle, not after a re
   assert.deepEqual(reentered, { status: "saved", id: created.id });
 });
 
+// ── Deliverables (A14) ───────────────────────────────────────────────────────
+
+test("a deliverable stores its type and visibility and stays inside its project", async () => {
+  const mine = await fixture("deliverable");
+  const other = await fixture("deliverable-other");
+  const inB = await createMilestone({
+    clientRelationshipId: mine.relationship.id,
+    projectId: mine.projectB.id,
+    title: "Project B milestone",
+  });
+  assert.equal(inB.status, "saved");
+  if (inB.status !== "saved") return;
+
+  const base = {
+    clientRelationshipId: mine.relationship.id,
+    projectId: mine.projectA.id,
+    label: "Walkthrough",
+    url: "https://example.com/walkthrough",
+    type: "VIDEO",
+    visibility: "ADMIN_ONLY",
+  } as const;
+
+  // A milestone of another project in the same relationship.
+  assert.deepEqual(
+    await createProjectDeliverable({ ...base, milestoneId: inB.id }),
+    { status: "milestone-missing" },
+  );
+  // A project of another relationship.
+  assert.deepEqual(
+    await createProjectDeliverable({ ...base, projectId: other.projectA.id, milestoneId: null }),
+    { status: "project-missing" },
+  );
+  assert.equal(
+    await prisma.deliverable.count({ where: { clientRelationshipId: mine.relationship.id } }),
+    0,
+  );
+
+  const saved = await createProjectDeliverable({ ...base, milestoneId: null });
+  assert.equal(saved.status, "saved");
+  if (saved.status !== "saved") return;
+
+  const stored = await prisma.deliverable.findUniqueOrThrow({ where: { id: saved.id } });
+  assert.equal(stored.type, "VIDEO");
+  assert.equal(stored.visibility, "ADMIN_ONLY");
+  assert.equal(stored.projectId, mine.projectA.id);
+  assert.equal(stored.milestoneId, null);
+});
 
 // ── Approval eligibility and transitions (Unit 11) ───────────────────────────
 

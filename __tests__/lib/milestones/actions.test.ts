@@ -5,7 +5,10 @@ import {
   mockPackage,
   neutraliseServerOnly,
 } from "@/__tests__/helpers/mock-package";
-import { EMPTY_MILESTONE_FORM_VALUES } from "@/lib/milestones/types";
+import {
+  EMPTY_DELIVERABLE_FORM_VALUES,
+  EMPTY_MILESTONE_FORM_VALUES,
+} from "@/lib/milestones/types";
 
 /**
  * The milestone actions map the scoped write results to form state. The
@@ -16,6 +19,7 @@ const revalidatePath = mock.fn<(path: string) => void>();
 const redirect = mock.fn<(url: string) => never>();
 const createMilestone = mock.fn<(input: unknown) => Promise<unknown>>();
 const updateMilestone = mock.fn<(...args: unknown[]) => Promise<unknown>>();
+const createProjectDeliverable = mock.fn<(input: unknown) => Promise<unknown>>();
 
 neutraliseServerOnly();
 mockPackage("@/lib/auth/require-admin", { getAdminUser });
@@ -23,13 +27,20 @@ mockPackage("next/cache", { revalidatePath });
 mockPackage("next/navigation", { redirect });
 mock.module("@/lib/db/client", { namedExports: { prisma: {} } });
 mock.module("@/lib/milestones/queries", {
-  namedExports: { createMilestone, updateMilestone },
+  namedExports: { createMilestone, updateMilestone, createProjectDeliverable },
 });
 
 type Actions = typeof import("@/lib/milestones/actions");
 
 let createMilestoneAction: Actions["createMilestoneAction"];
 let updateMilestoneAction: Actions["updateMilestoneAction"];
+let createDeliverableAction: Actions["createDeliverableAction"];
+
+const DELIVERABLE_IDLE = {
+  status: "idle" as const,
+  values: EMPTY_DELIVERABLE_FORM_VALUES,
+  errors: {},
+};
 
 const IDLE = { status: "idle" as const, values: EMPTY_MILESTONE_FORM_VALUES, errors: {} };
 const TOKEN = "2026-10-15T12:00:00.000Z";
@@ -41,15 +52,25 @@ function form(fields: Record<string, string>): FormData {
 }
 
 before(async () => {
-  ({ createMilestoneAction, updateMilestoneAction } = await import(
-    "@/lib/milestones/actions"
-  ));
+  ({ createMilestoneAction, updateMilestoneAction, createDeliverableAction } =
+    await import("@/lib/milestones/actions"));
 });
 
 beforeEach(() => {
-  for (const fn of [getAdminUser, revalidatePath, redirect, createMilestone, updateMilestone]) {
+  for (const fn of [
+    getAdminUser,
+    revalidatePath,
+    redirect,
+    createMilestone,
+    updateMilestone,
+    createProjectDeliverable,
+  ]) {
     fn.mock.resetCalls();
   }
+  createProjectDeliverable.mock.mockImplementation(async () => ({
+    status: "saved",
+    id: "del-1",
+  }));
   getAdminUser.mock.mockImplementation(async () => ({ id: "admin-1" }));
   redirect.mock.mockImplementation((_url: string) => {
     throw new Error("REDIRECT");
@@ -129,6 +150,107 @@ test("a stale update comes back as a form error", async () => {
 
   assert.equal(state.status, "error");
   assert.match(state.formError ?? "", /changed after you opened it/);
+});
+
+test("a deliverable is saved with the chosen type and visibility", async () => {
+  await assert.rejects(
+    createDeliverableAction(
+      "rel-1",
+      "proj-1",
+      "ms-1",
+      DELIVERABLE_IDLE,
+      form({
+        label: " Walkthrough ",
+        type: "VIDEO",
+        visibility: "ADMIN_ONLY",
+        url: "https://example.com/walkthrough",
+      }),
+    ),
+    /REDIRECT/,
+  );
+
+  assert.deepEqual(createProjectDeliverable.mock.calls[0]?.arguments[0], {
+    clientRelationshipId: "rel-1",
+    projectId: "proj-1",
+    milestoneId: "ms-1",
+    label: "Walkthrough",
+    url: "https://example.com/walkthrough",
+    type: "VIDEO",
+    visibility: "ADMIN_ONLY",
+  });
+});
+
+test("a deliverable defaults to a link the client can see", async () => {
+  await assert.rejects(
+    createDeliverableAction(
+      "rel-1",
+      "proj-1",
+      null,
+      DELIVERABLE_IDLE,
+      form({ label: "Staging" }),
+    ),
+    /REDIRECT/,
+  );
+
+  const input = createProjectDeliverable.mock.calls[0]?.arguments[0] as Record<string, unknown>;
+  assert.equal(input.type, "LINK");
+  assert.equal(input.visibility, "CLIENT");
+  assert.equal(input.url, null);
+  assert.equal(input.milestoneId, null);
+});
+
+test("a deliverable with an unknown type, visibility or unsafe link is not saved", async () => {
+  const state = await createDeliverableAction(
+    "rel-1",
+    "proj-1",
+    null,
+    DELIVERABLE_IDLE,
+    form({
+      label: "Staging",
+      type: "UPLOAD",
+      visibility: "EVERYONE",
+      url: "javascript:alert(1)",
+    }),
+  );
+
+  assert.equal(state.status, "error");
+  assert.ok(state.errors.type);
+  assert.ok(state.errors.visibility);
+  assert.equal(state.errors.url, "Enter a valid http or https URL.");
+  assert.equal(createProjectDeliverable.mock.callCount(), 0);
+});
+
+test("a deliverable for a milestone outside the project comes back as a form error", async () => {
+  createProjectDeliverable.mock.mockImplementation(async () => ({
+    status: "milestone-missing",
+  }));
+
+  const state = await createDeliverableAction(
+    "rel-1",
+    "proj-1",
+    "ms-elsewhere",
+    DELIVERABLE_IDLE,
+    form({ label: "Staging" }),
+  );
+
+  assert.equal(state.status, "error");
+  assert.equal(state.formError, "That milestone no longer exists.");
+  assert.equal(redirect.mock.callCount(), 0);
+});
+
+test("a non-admin cannot add a deliverable", async () => {
+  getAdminUser.mock.mockImplementation(async () => null);
+
+  const state = await createDeliverableAction(
+    "rel-1",
+    "proj-1",
+    null,
+    DELIVERABLE_IDLE,
+    form({ label: "Staging" }),
+  );
+
+  assert.equal(state.status, "error");
+  assert.equal(createProjectDeliverable.mock.callCount(), 0);
 });
 
 test("an update without a token is rejected before any write", async () => {

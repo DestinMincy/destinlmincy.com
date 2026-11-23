@@ -437,6 +437,66 @@ export async function createDeliverable(data: CreateDeliverableInput) {
   });
 }
 
+export interface CreateProjectDeliverableInput {
+  clientRelationshipId: string;
+  projectId: string;
+  milestoneId: string | null;
+  label: string;
+  url: string | null;
+  type: DeliverableType;
+  visibility: DeliverableVisibility;
+}
+
+export type DeliverableWriteResult =
+  | { status: "saved"; id: string }
+  | { status: "project-missing" }
+  /** The milestone is not one of this project's milestones. */
+  | { status: "milestone-missing" };
+
+/**
+ * Adds a link deliverable to a project (A14), optionally under one of that
+ * project's milestones. The project must belong to the relationship and the
+ * milestone to the project, so a deliverable can never be filed under another
+ * client's or another project's milestone.
+ */
+export async function createProjectDeliverable(
+  data: CreateProjectDeliverableInput,
+): Promise<DeliverableWriteResult> {
+  return prisma.$transaction(async (tx): Promise<DeliverableWriteResult> => {
+    const project = await tx.project.findFirst({
+      where: { id: data.projectId, clientRelationshipId: data.clientRelationshipId },
+      select: { id: true },
+    });
+    if (!project) return { status: "project-missing" };
+
+    if (data.milestoneId) {
+      const milestone = await tx.milestone.findFirst({
+        where: {
+          id: data.milestoneId,
+          clientRelationshipId: data.clientRelationshipId,
+          projectId: data.projectId,
+        },
+        select: { id: true },
+      });
+      if (!milestone) return { status: "milestone-missing" };
+    }
+
+    const created = await tx.deliverable.create({
+      data: {
+        clientRelationshipId: data.clientRelationshipId,
+        projectId: data.projectId,
+        milestoneId: data.milestoneId,
+        label: data.label,
+        url: data.url,
+        type: data.type,
+        visibility: data.visibility,
+      },
+      select: { id: true },
+    });
+    return { status: "saved", id: created.id };
+  });
+}
+
 export type UpdateDeliverableInput = Partial<
   Omit<CreateDeliverableInput, "clientRelationshipId">
 >;

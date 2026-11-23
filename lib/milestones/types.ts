@@ -1,5 +1,13 @@
-import type { MilestoneStatus } from "@/lib/generated/prisma/enums";
-import { MilestoneStatus as Status } from "@/lib/generated/prisma/enums";
+import type {
+  DeliverableType,
+  DeliverableVisibility,
+  MilestoneStatus,
+} from "@/lib/generated/prisma/enums";
+import {
+  DeliverableType as Type,
+  DeliverableVisibility as Visibility,
+  MilestoneStatus as Status,
+} from "@/lib/generated/prisma/enums";
 
 export type { MilestoneStatus };
 
@@ -53,8 +61,17 @@ export const EMPTY_MILESTONE_FORM_VALUES: MilestoneFormValues = {
   paymentDependencyId: "",
 } as const;
 
+export type { DeliverableType, DeliverableVisibility };
+
+/** In the order the A14 selects list them. */
+export const DELIVERABLE_TYPE_VALUES: DeliverableType[] = Object.values(Type);
+export const DELIVERABLE_VISIBILITY_VALUES: DeliverableVisibility[] =
+  Object.values(Visibility);
+
 export interface DeliverableFormValues {
   label: string;
+  type: DeliverableType;
+  visibility: DeliverableVisibility;
   url: string;
 }
 
@@ -69,5 +86,7 @@ export interface DeliverableFormState {
 
 export const EMPTY_DELIVERABLE_FORM_VALUES: DeliverableFormValues = {
   label: "",
+  type: "LINK",
+  visibility: "CLIENT",
   url: "",
 } as const;

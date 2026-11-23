@@ -4,9 +4,9 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { getAdminUser } from "@/lib/auth/require-admin";
-import { prisma } from "@/lib/db/client";
 import {
   createMilestone,
+  createProjectDeliverable,
   updateMilestone,
   type MilestoneWriteResult,
 } from "@/lib/milestones/queries";
@@ -17,11 +17,16 @@ import {
 } from "@/lib/notifications/events";
 import type {
   DeliverableFormState,
+  DeliverableFormValues,
   MilestoneFormState,
   MilestoneFormValues,
   MilestoneStatus,
 } from "@/lib/milestones/types";
-import { MILESTONE_STATUS_VALUES } from "@/lib/milestones/types";
+import {
+  DELIVERABLE_TYPE_VALUES,
+  DELIVERABLE_VISIBILITY_VALUES,
+  MILESTONE_STATUS_VALUES,
+} from "@/lib/milestones/types";
 
 const NOT_AUTHORIZED = "You are not authorized to do that.";
 const SAVE_ERROR = "Something went wrong while saving. Try again.";
@@ -233,6 +238,58 @@ export async function updateMilestoneAction(
   redirect(milestonesPath(clientRelationshipId, projectId));
 }
 
+const DELIVERABLE_URL_MAX_LENGTH = 2000;
+
+function isHttpUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === "http:" || url.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * A14 fields: label, type, visible to, and an optional link. The link must be
+ * http or https because the portal renders it as an anchor for the client.
+ */
+function parseDeliverableForm(formData: FormData): {
+  values: DeliverableFormValues;
+  errors: DeliverableFormState["errors"];
+} {
+  const label = String(formData.get("label") ?? "").trim();
+  const url = String(formData.get("url") ?? "").trim();
+  const typeRaw = String(formData.get("type") ?? "LINK");
+  const visibilityRaw = String(formData.get("visibility") ?? "CLIENT");
+
+  const type = DELIVERABLE_TYPE_VALUES.find((value) => value === typeRaw);
+  const visibility = DELIVERABLE_VISIBILITY_VALUES.find(
+    (value) => value === visibilityRaw,
+  );
+
+  const errors: DeliverableFormState["errors"] = {};
+  if (!label) errors.label = "Label is required.";
+  if (label.length > 200)
+    errors.label = "Label must be 200 characters or fewer.";
+  if (!type) errors.type = "Pick a type from the list.";
+  if (!visibility) errors.visibility = "Pick who can see it from the list.";
+  if (url.length > DELIVERABLE_URL_MAX_LENGTH) {
+    errors.url = `Keep the URL under ${DELIVERABLE_URL_MAX_LENGTH} characters.`;
+  } else if (url && !isHttpUrl(url)) {
+    errors.url = "Enter a valid http or https URL.";
+  }
+
+  return {
+    values: {
+      label,
+      type: type ?? "LINK",
+      visibility: visibility ?? "CLIENT",
+      url,
+    },
+    errors,
+  };
+}
+
 export async function createDeliverableAction(
   clientRelationshipId: string,
   projectId: string,
@@ -241,46 +298,40 @@ export async function createDeliverableAction(
   formData: FormData,
 ): Promise<DeliverableFormState> {
   const admin = await getAdminUser();
-  const label = String(formData.get("label") ?? "").trim();
-  const url = String(formData.get("url") ?? "").trim();
-
-  const errors: Partial<Record<"label" | "url", string>> = {};
-  if (!label) errors.label = "Label is required.";
-  if (label.length > 200)
-    errors.label = "Label must be 200 characters or fewer.";
+  const { values, errors } = parseDeliverableForm(formData);
 
   if (!admin) {
-    return {
-      status: "error",
-      values: { label, url },
-      errors: {},
-      formError: NOT_AUTHORIZED,
-    };
+    return { status: "error", values, errors: {}, formError: NOT_AUTHORIZED };
   }
 
   if (Object.keys(errors).length > 0) {
-    return { status: "error", values: { label, url }, errors };
+    return { status: "error", values, errors };
   }
 
   try {
-    await prisma.deliverable.create({
-      data: {
-        clientRelationshipId,
-        projectId,
-        milestoneId: milestoneId || null,
-        label,
-        url: url || null,
-      },
-      select: { id: true },
+    const result = await createProjectDeliverable({
+      clientRelationshipId,
+      projectId,
+      milestoneId: milestoneId || null,
+      label: values.label,
+      url: values.url || null,
+      type: values.type,
+      visibility: values.visibility,
     });
+    if (result.status !== "saved") {
+      return {
+        status: "error",
+        values,
+        errors: {},
+        formError:
+          result.status === "project-missing"
+            ? "That project no longer exists."
+            : "That milestone no longer exists.",
+      };
+    }
   } catch (error: unknown) {
     console.error("Failed to create deliverable", error);
-    return {
-      status: "error",
-      values: { label, url },
-      errors: {},
-      formError: SAVE_ERROR,
-    };
+    return { status: "error", values, errors: {}, formError: SAVE_ERROR };
   }
 
   revalidatePath(deliverablesPath(clientRelationshipId, projectId));

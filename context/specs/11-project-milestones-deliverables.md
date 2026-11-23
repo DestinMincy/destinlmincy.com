@@ -28,6 +28,7 @@ Milestones give clients enough visibility without exposing internal task noise. 
 - Add link deliverables under milestones or projects.
 - Fields: label, URL, type, notes, visibility.
 - No file uploads in v1.
+- The add form (board A14) sets label, type (link, document, video, other), who it is visible to (client, or only you) and an optional http or https URL. The board's upload field is not built. A deliverable filed under a milestone must be in that milestone's project.
 
 ## Dependencies
 
