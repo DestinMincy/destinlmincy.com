@@ -212,7 +212,7 @@ async function main() {
       requiredBeforeWork: true,
       dueDate: d("2026-10-04"),
       stripeUrl: "https://invoice.stripe.com/i/visual_deposit",
-      updatedAt: d("2026-10-04"),
+      paidAt: d("2026-10-04"),
     },
   });
   const m2 = await prisma.paymentGate.create({
@@ -226,6 +226,7 @@ async function main() {
       dueDate: d("2026-11-22"),
       stripeUrl: "https://invoice.stripe.com/i/visual_m2",
       createdAt: d("2026-11-08"),
+      firstRequestedAt: d("2026-11-08"),
     },
   });
   await prisma.paymentGate.create({
@@ -347,7 +348,7 @@ async function main() {
     },
     include: { versions: true },
   });
-  await prisma.contract.create({
+  const agreement = await prisma.contract.create({
     data: {
       clientRelationshipId: laurel.id,
       projectId: orderSystem.id,
@@ -364,6 +365,12 @@ async function main() {
       createdAt: d("2026-09-28"),
       updatedAt: d("2026-10-03"),
     },
+  });
+
+  // A20, A21: the order system payments belong to its signed agreement.
+  await prisma.paymentGate.updateMany({
+    where: { id: { in: [deposit.id, m2.id] } },
+    data: { contractId: agreement.id },
   });
 
   // P06: an addendum out for Sam’s signature. P07: the refresh paid in full.
@@ -394,7 +401,7 @@ async function main() {
       requiredBeforeWork: true,
       dueDate: d("2026-03-14"),
       stripeUrl: "https://buy.stripe.com/visual_full",
-      updatedAt: d("2026-03-14"),
+      paidAt: d("2026-03-14"),
     },
   });
 

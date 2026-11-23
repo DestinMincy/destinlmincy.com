@@ -91,7 +91,8 @@ export const ROUTES: VisualRoute[] = [
   { name: "A18-template-edit", path: "/admin/contracts/templates/{draftTemplate}/edit", role: "admin" },
   { name: "A19-generate", path: "/admin/relationships/{rel}/contracts/generate?template={template}", role: "admin" },
   { name: "A20-payments", path: "/admin/relationships/{rel}/payment-gates", role: "admin" },
-  { name: "A21-payment-form", path: "/admin/relationships/{rel}/payment-gates/new", role: "admin" },
+  // The board is the edit form (Milestone 2), which carries Delete.
+  { name: "A21-payment-form", path: "/admin/relationships/{rel}/payment-gates/{gate}/edit", role: "admin" },
   { name: "A22-subscriptions", path: "/admin/relationships/{rel}/subscriptions", role: "admin" },
   { name: "A23-subscription-form", path: "/admin/relationships/{rel}/subscriptions/new", role: "admin" },
   { name: "A28-templates", path: "/admin/contracts/templates", role: "admin" },

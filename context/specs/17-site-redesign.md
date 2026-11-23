@@ -194,6 +194,17 @@ Add the fields that rule needs. Check what already exists first; reuse an existi
 
 Resend must go through the existing DocuSign and Stripe paths. Do not add a new sending mechanism. If a reminder action doesn't exist yet for an item type, show the state but leave the button out, and record that as an open item.
 
+### 2a. Payment gates: paid date, contract link, delete, due dates
+
+Added after the boards were built, to close gaps the stabilization pass recorded.
+
+- `PaymentGate.paidAt` (nullable). Written when a gate moves to `PAID`, kept while it stays `PAID`, cleared when it leaves `PAID`. Existing `PAID` rows were backfilled from `updatedAt`. It replaces `updatedAt` as the paid date on P01 and P07 ("Paid Oct 4"), in the A04 and P01 activity lists, and in "Paid this month" on A01 and A26. A paid date is an instant and reads as its New York day.
+- `PaymentGate.contractId` (nullable), with the relationship-scoped compound foreign key `(contractId, clientRelationshipId)` to `contracts (id, clientRelationshipId)`, `ON DELETE RESTRICT`. The gate form (A21) offers it as "Attached contract (optional)", limited to that relationship's contracts (voided ones only when already attached). A20 shows the contract under the payment label. The relationship and project scopes are unchanged, and the work-start gate is still keyed on the project.
+- A21 Delete: admin only, scoped to the relationship, behind the same browser confirm as "Delete draft" on Notes. Refused when the gate is `PAID` or when a milestone's `paymentDependencyId` points at it.
+- The gate update path refuses a project change that would leave a dependent milestone on a different project (a dependency must be a gate with no project or on the milestone's own project).
+- Overdue: a gate is overdue only after its due day has ended in `America/New_York`. It is not overdue on its due date. "Milestones due this week" and "Paid this month" on Today use New York days and months too.
+- Date-only values (payment due dates, milestone and project target dates, project start dates) are stored at UTC midnight and formatted as calendar dates through `lib/dates/calendar.ts`, never in the server's time zone.
+
 ### 3. Notes in the database
 
 Notes (the public blog) move from `content/blog/*.md` to a database table, so publishing no longer needs a commit and a deploy. This reverses Unit 14's "repo-managed posts" decision: update `context/specs/14-blog.md` and `context/architecture.md` to say so.

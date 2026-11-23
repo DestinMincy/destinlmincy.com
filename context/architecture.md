@@ -37,6 +37,7 @@ The repo is a Next.js App Router application under `app/`, `components/`, and `l
 - `lib/contracts/` - Template versioning, contract generation, PDF rendering, DocuSign orchestration.
 - `lib/storage/` - S3 object storage and signed URL helpers.
 - `lib/notifications/` - Email notifications through Amazon SES (Unit 17): client emails when something needs them (milestone ready for review, invoice attached, contract sent), admin emails on client approvals and change requests, and the manual payment reminder and milestone nudge (one per 24 hours, server-enforced). Delivery never fails the action that triggered it.
+- `lib/dates/` - Calendar-date formatting for date-only values and the New York business day (today, month start, past-due rule). Builds on the zone helpers in `lib/notes/time.ts`.
 - `lib/integrations/` - Integration event log (verified DocuSign webhook deliveries, signed-PDF archive failures) behind the admin Today Signals panel.
 - `lib/db/` - Prisma client initialization and future data access helpers.
 - `prisma/` - Prisma schema, migrations, and seed workflow.
@@ -55,7 +56,8 @@ Primary relational model:
 - Contracts reference a published immutable template version.
 - Contract templates are global (Unit 17): no client relationship owns them, one template serves every client, and each contract keeps the exact version it was generated from.
 - Generated and signed contract PDFs are S3 objects referenced by database metadata.
-- Payment gates reference Stripe invoice/payment-link identifiers or URLs.
+- Payment gates reference Stripe invoice/payment-link identifiers or URLs. A gate belongs to a relationship and may also name a project and the contract whose terms it comes from (`contractId`, relationship-scoped compound foreign key). `paidAt` records when it was marked paid. Overdue is derived: the due day has ended in `America/New_York`.
+- Date-only values (payment due dates, milestone and project target dates, project start dates) are stored at UTC midnight and are formatted and compared as calendar dates through `lib/dates/calendar.ts`, never in the server's time zone. "Today" and "this month" for the business are New York days.
 - Subscriptions reference Clerk subscription/customer/entitlement data and optionally attach to application/site or project records.
 
 ## Storage Model
