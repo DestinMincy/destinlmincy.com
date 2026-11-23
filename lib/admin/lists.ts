@@ -1,0 +1,288 @@
+import { sumAmounts } from "@/lib/admin/steps";
+import { prisma } from "@/lib/db/client";
+import type {
+  ContractStatus,
+  MilestoneStatus,
+  PaymentGateStatus,
+  ProjectStatus,
+  SubscriptionReferenceStatus,
+} from "@/lib/generated/prisma/enums";
+import { isPaymentGateOverdue } from "@/lib/payment-gates/types";
+
+/**
+ * Cross-client lists (Unit 17 R7, boards A24 to A27): read-only views over the
+ * existing tables, one per type, across every relationship. No writes here.
+ * Rows come back in "what needs attention first" order; status wording comes
+ * from the same helpers the relationship-scoped pages use.
+ */
+
+function byDateAsc(a: Date | null, b: Date | null): number {
+  if (a && b) return a.getTime() - b.getTime();
+  if (a) return -1;
+  if (b) return 1;
+  return 0;
+}
+
+// ── A24 Projects ────────────────────────────────────────────────────────
+
+const PROJECT_RANK: Record<ProjectStatus, number> = {
+  IN_PROGRESS: 0,
+  ACTIVE: 0,
+  ON_HOLD: 1,
+  PAUSED: 1,
+  PLANNED: 2,
+  COMPLETE: 3,
+  COMPLETED: 3,
+  ARCHIVED: 4,
+};
+
+export interface ProjectListRow {
+  id: string;
+  name: string;
+  status: ProjectStatus;
+  targetDate: Date | null;
+  relationship: { id: string; name: string };
+  /** The first milestone not yet approved or complete, if any. */
+  nextMilestone: { id: string; title: string; status: MilestoneStatus } | null;
+  /**
+   * Who moves the next milestone: the client while it waits on their review
+   * (the same rule as Today), otherwise you. Null when nothing is open.
+   */
+  on: "you" | "client" | null;
+}
+
+export async function listAllProjects(): Promise<ProjectListRow[]> {
+  const projects = await prisma.project.findMany({
+    select: {
+      id: true,
+      name: true,
+      status: true,
+      targetDate: true,
+      clientRelationship: { select: { id: true, name: true } },
+      milestones: {
+        where: { status: { notIn: ["APPROVED", "COMPLETE"] } },
+        orderBy: [{ targetDate: "asc" }, { createdAt: "asc" }],
+        take: 1,
+        select: { id: true, title: true, status: true, approvalRequired: true },
+      },
+    },
+  });
+
+  return projects
+    .map((p) => {
+      const next = p.milestones[0] ?? null;
+      const on: ProjectListRow["on"] = next
+        ? next.status === "READY_FOR_REVIEW" && next.approvalRequired
+          ? "client"
+          : "you"
+        : null;
+      return {
+        id: p.id,
+        name: p.name,
+        status: p.status,
+        targetDate: p.targetDate,
+        relationship: p.clientRelationship,
+        nextMilestone: next ? { id: next.id, title: next.title, status: next.status } : null,
+        on,
+      };
+    })
+    .sort(
+      (a, b) =>
+        PROJECT_RANK[a.status] - PROJECT_RANK[b.status] ||
+        byDateAsc(a.targetDate, b.targetDate) ||
+        a.name.localeCompare(b.name),
+    );
+}
+
+// ── A25 Contracts ───────────────────────────────────────────────────────
+
+const CONTRACT_RANK: Record<ContractStatus, number> = {
+  SENT_FOR_SIGNING: 0,
+  CLIENT_SIGNED: 1,
+  DRAFT: 2,
+  GENERATED: 2,
+  COMPLETE: 3,
+  VOIDED: 4,
+};
+
+export interface ContractListRow {
+  id: string;
+  status: ContractStatus;
+  templateName: string | null;
+  hasGeneratedPdf: boolean;
+  hasSignedPdf: boolean;
+  relationship: { id: string; name: string };
+  /** When the client's wait started: out for signature only. */
+  waitingSince: Date | null;
+  lastReminderAt: Date | null;
+  reminderCount: number;
+  updatedAt: Date;
+}
+
+export async function listAllContracts(): Promise<ContractListRow[]> {
+  const contracts = await prisma.contract.findMany({
+    select: {
+      id: true,
+      status: true,
+      s3Key: true,
+      signedS3Key: true,
+      sentAt: true,
+      lastReminderAt: true,
+      reminderCount: true,
+      updatedAt: true,
+      clientRelationship: { select: { id: true, name: true } },
+      templateVersion: { select: { contractTemplate: { select: { name: true } } } },
+    },
+  });
+
+  return contracts
+    .map((c) => ({
+      id: c.id,
+      status: c.status,
+      templateName: c.templateVersion?.contractTemplate.name ?? null,
+      hasGeneratedPdf: c.s3Key != null,
+      hasSignedPdf: c.signedS3Key != null,
+      relationship: c.clientRelationship,
+      // The wait counts from the first send; a resend never resets it.
+      waitingSince: c.status === "SENT_FOR_SIGNING" ? (c.sentAt ?? c.updatedAt) : null,
+      lastReminderAt: c.lastReminderAt,
+      reminderCount: c.reminderCount,
+      updatedAt: c.updatedAt,
+    }))
+    .sort(
+      (a, b) =>
+        CONTRACT_RANK[a.status] - CONTRACT_RANK[b.status] ||
+        byDateAsc(a.waitingSince, b.waitingSince) ||
+        b.updatedAt.getTime() - a.updatedAt.getTime(),
+    );
+}
+
+// ── A26 Payments ────────────────────────────────────────────────────────
+
+export interface PaymentListRow {
+  id: string;
+  label: string;
+  status: PaymentGateStatus;
+  amount: { toString(): string } | null;
+  currency: string;
+  dueDate: Date | null;
+  overdue: boolean;
+  stripeUrl: string | null;
+  relationship: { id: string; name: string };
+}
+
+export interface PaymentTotals {
+  /** Invoices sent and not yet paid (the same sum as Today). */
+  outstanding: string | null;
+  /** Unpaid payments past their due date. */
+  overdue: string | null;
+  /** Payments marked paid since the first of this month (the same sum as Today). */
+  paidThisMonth: string | null;
+}
+
+function paymentRank(row: PaymentListRow): number {
+  if (row.overdue) return 0;
+  switch (row.status) {
+    case "ATTACHED":
+      return 1;
+    case "PENDING":
+      return 2;
+    case "PAID":
+      return 3;
+    case "WAIVED":
+      return 4;
+  }
+}
+
+export async function listAllPayments(
+  now: Date = new Date(),
+): Promise<{ rows: PaymentListRow[]; totals: PaymentTotals }> {
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  const gates = await prisma.paymentGate.findMany({
+    select: {
+      id: true,
+      label: true,
+      status: true,
+      amount: true,
+      currency: true,
+      dueDate: true,
+      stripeUrl: true,
+      updatedAt: true,
+      clientRelationship: { select: { id: true, name: true } },
+    },
+  });
+
+  const rows: PaymentListRow[] = gates
+    .map((g) => ({
+      id: g.id,
+      label: g.label,
+      status: g.status,
+      amount: g.amount,
+      currency: g.currency,
+      dueDate: g.dueDate,
+      overdue: isPaymentGateOverdue(g, now),
+      stripeUrl: g.stripeUrl,
+      relationship: g.clientRelationship,
+    }))
+    .sort(
+      (a, b) =>
+        paymentRank(a) - paymentRank(b) ||
+        byDateAsc(a.dueDate, b.dueDate) ||
+        a.label.localeCompare(b.label),
+    );
+
+  return {
+    rows,
+    totals: {
+      outstanding: sumAmounts(gates.filter((g) => g.status === "ATTACHED")),
+      overdue: sumAmounts(rows.filter((r) => r.overdue)),
+      paidThisMonth: sumAmounts(
+        gates.filter((g) => g.status === "PAID" && g.updatedAt >= monthStart),
+      ),
+    },
+  };
+}
+
+// ── A27 Subscriptions ───────────────────────────────────────────────────
+
+const SUBSCRIPTION_RANK: Record<SubscriptionReferenceStatus, number> = {
+  PAST_DUE: 0,
+  ACTIVE: 1,
+  PAUSED: 2,
+  OVERRIDDEN: 3,
+  CANCELED: 4,
+};
+
+export interface SubscriptionListRow {
+  id: string;
+  serviceType: string;
+  status: SubscriptionReferenceStatus;
+  currentPeriodEndsAt: Date | null;
+  relationship: { id: string; name: string; primaryContactEmail: string | null };
+}
+
+export async function listAllSubscriptions(): Promise<SubscriptionListRow[]> {
+  const subscriptions = await prisma.subscriptionReference.findMany({
+    select: {
+      id: true,
+      serviceType: true,
+      status: true,
+      currentPeriodEndsAt: true,
+      clientRelationship: { select: { id: true, name: true, primaryContactEmail: true } },
+    },
+  });
+
+  return subscriptions
+    .map((s) => ({
+      id: s.id,
+      serviceType: s.serviceType,
+      status: s.status,
+      currentPeriodEndsAt: s.currentPeriodEndsAt,
+      relationship: s.clientRelationship,
+    }))
+    .sort(
+      (a, b) =>
+        SUBSCRIPTION_RANK[a.status] - SUBSCRIPTION_RANK[b.status] ||
+        byDateAsc(a.currentPeriodEndsAt, b.currentPeriodEndsAt),
+    );
+}

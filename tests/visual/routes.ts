@@ -95,4 +95,8 @@ export const ROUTES: VisualRoute[] = [
   { name: "A22-subscriptions", path: "/admin/relationships/{rel}/subscriptions", role: "admin" },
   { name: "A23-subscription-form", path: "/admin/relationships/{rel}/subscriptions/new", role: "admin" },
   { name: "A28-templates", path: "/admin/contracts/templates", role: "admin" },
+  { name: "A24-all-projects", path: "/admin/projects", role: "admin" },
+  { name: "A25-all-contracts", path: "/admin/contracts", role: "admin" },
+  { name: "A26-all-payments", path: "/admin/payments", role: "admin" },
+  { name: "A27-all-subscriptions", path: "/admin/subscriptions", role: "admin" },
 ];

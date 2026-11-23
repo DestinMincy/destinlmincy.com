@@ -1,0 +1,89 @@
+/*
+ * Admin cross-client lists (A24 to A27). Prefix: al-.
+ * Values from design/redesign/html/A24..A27. Colors through role tokens only.
+ */
+
+/* Page head with the Contracts / Templates tabs under it (A25). */
+.al-list-head {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* Row name link in the first column. */
+.al-name {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.al-name:hover {
+  color: var(--ink);
+}
+
+.al-none {
+  color: var(--muted);
+}
+
+/* A25 Waiting: days, then the "Resent ..." line under it. */
+.al-wait {
+  display: flex;
+  flex-direction: column;
+}
+
+.al-late {
+  color: var(--red-ink);
+}
+
+/* A26 Due date past due. */
+.al-overdue {
+  color: var(--red-ink);
+  font-weight: 600;
+}
+
+/* A26 money totals: three panels in a row. */
+.al-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin: 0;
+}
+
+.al-stat {
+  padding: 18px;
+  min-width: 0;
+}
+
+.al-stat dd {
+  margin: 0;
+}
+
+.al-stat__value {
+  font-weight: 600;
+  font-size: 22px;
+}
+
+.al-stat__value--bad {
+  color: var(--red-ink);
+}
+
+@media (max-width: 767px) {
+  .al-stats {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .al-wait {
+    align-items: flex-end;
+  }
+}
+
+/* A25 Resend form: the button, then any error under it. */
+.al-resend {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.al-resend .field-error {
+  display: block;
+  margin-top: 4px;
+}
