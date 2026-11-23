@@ -20,7 +20,10 @@ export const metadata: Metadata = {
   },
 };
 
-/** M08 Notes. Posts still come from content/blog (the database move is R8). */
+/** Rendered on every request so scheduled notes appear on time (no cron). */
+export const dynamic = "force-dynamic";
+
+/** M08 Notes. Published notes from the database, newest first. */
 export default async function BlogIndexPage() {
   const posts = await getAllPosts();
 

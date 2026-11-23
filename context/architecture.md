@@ -17,7 +17,7 @@ The repo is a Next.js App Router application under `app/`, `components/`, and `l
 | Signatures | DocuSign API | Signature workflow after app-owned contract generation |
 | Styling | Tailwind CSS plus CSS custom properties | Application styling while preserving brand tokens |
 | UI Components | Local components, likely shadcn/ui where useful | Accessible dashboard, editor, table, and form primitives |
-| Blog Content | Markdown files in `content/blog/` | Versioned posts without a CMS dependency |
+| Blog Content | `Note` rows in PostgreSQL (Markdown body), edited at `/admin/notes` | Publish without a commit or deploy (Unit 17 reverses Unit 14's repo-managed posts) |
 | App Data | PostgreSQL | Client relationships, contracts, projects, payments, milestones |
 | Dev Database | Dockerized Postgres container | Local development without early RDS spend |
 | Production Database | RDS Postgres when justified | Durable managed database once deployment/client need exists |
@@ -31,7 +31,7 @@ The repo is a Next.js App Router application under `app/`, `components/`, and `l
 - `app/` - Next.js routes, layouts, route groups, route handlers, and metadata.
 - `components/` - Reusable UI and feature components.
 - `components/editor/` - Contract template editor blocks and controls when implemented.
-- `content/blog/` - Repo-managed blog posts and post assets.
+- `lib/notes/` - Notes (the public blog): admin queries, validation, status rules and server actions. `lib/blog.ts` renders the public reads with remark.
 - `lib/auth/` - Clerk helpers, admin allowlist checks, relationship access checks.
 - `lib/billing/` - Clerk subscription entitlement helpers and Stripe payment-link/invoice helpers.
 - `lib/contracts/` - Template versioning, contract generation, PDF rendering, DocuSign orchestration.
@@ -63,7 +63,7 @@ Primary relational model:
 - **DocuSign**: envelope workflow, signer routing, signature status, and signature completion events.
 - **PostgreSQL**: app-owned domain data, relationships, contract metadata, template versions, payment gate records, milestones, deliverables, audit-friendly records.
 - **S3 private bucket**: generated contract PDFs and final signed PDFs.
-- **Repo files**: blog content and public copy during the first implementation pass.
+- **Repo files**: public marketing copy. Blog posts moved to PostgreSQL in Unit 17 (`notes` table); post images are absolute URLs until an upload location is decided.
 
 ## ORM And Migration Model
 
@@ -127,5 +127,5 @@ Primary relational model:
 8. Project payment gates and subscriptions are separate concepts.
 9. Subscription access defaults to paid-period-end cancellation behavior unless an admin override says otherwise.
 10. Public marketing and blog routes must remain crawlable and fast.
-11. Blog content starts file-backed; adding a CMS requires a separate spec.
+11. Blog content (Notes) is database-backed since Unit 17 and edited only in the admin hub; every Notes action checks the admin allowlist. Public reads show only `PUBLISHED` notes whose `publishedAt` has passed and render per request (no cron). Adding an external CMS requires a separate spec.
 12. Do not mix legacy Eleventy implementation with new Next.js runtime paths after the migration starts.

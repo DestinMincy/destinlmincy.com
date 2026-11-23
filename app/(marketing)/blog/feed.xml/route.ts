@@ -1,6 +1,9 @@
 import { getAllPosts } from "@/lib/blog";
 import { site } from "@/lib/site";
 
+/** Built per request so a scheduled note joins the feed once its time passes. */
+export const dynamic = "force-dynamic";
+
 export async function GET() {
   const posts = await getAllPosts();
 
@@ -35,7 +38,9 @@ export async function GET() {
   return new Response(rss, {
     headers: {
       "Content-Type": "application/rss+xml; charset=UTF-8",
-      "Cache-Control": "public, max-age=3600, s-maxage=3600",
+      // Not cached: a scheduled note must show on the first request
+      // after its publish time.
+      "Cache-Control": "public, max-age=0, must-revalidate",
     },
   });
 }

@@ -14,7 +14,7 @@ The product and architecture are documented under `context/`. Start with `contex
 | Documents | `@react-pdf/renderer` for contract PDFs, private S3 for storage |
 | Signatures | DocuSign (JWT auth, anchor tabs, Connect webhook) |
 | Payments | Stripe invoices and payment links, attached manually to payment gates |
-| Blog | Markdown files under `content/blog/` |
+| Notes (blog) | Markdown in the `notes` database table, edited at `/admin/notes` |
 | Runtime | Node.js on EC2 behind Nginx, managed by PM2 |
 
 ## Local development
@@ -55,7 +55,7 @@ Fill in Clerk keys and `ADMIN_EMAILS` in `.env.local` before signing in. `ADMIN_
 - `components/` shared UI and admin form components
 - `lib/` server utilities: auth, contracts, DocuSign, PDF, storage, payment gates, milestones, portal queries
 - `prisma/` schema, migrations, seed
-- `content/blog/` blog posts
+- `lib/notes/` Notes (blog) data and admin actions
 - `public/` fonts, images, preserved brand assets under `public/img/brand/`
 - `context/` product, architecture, workflow, design rules, unit specs
 - `docs/` data foundation and EC2 deployment runbook

@@ -99,4 +99,16 @@ export const ROUTES: VisualRoute[] = [
   { name: "A25-all-contracts", path: "/admin/contracts", role: "admin" },
   { name: "A26-all-payments", path: "/admin/payments", role: "admin" },
   { name: "A27-all-subscriptions", path: "/admin/subscriptions", role: "admin" },
+  { name: "A29-notes", path: "/admin/notes", role: "admin" },
+  { name: "A30-note-editor", path: "/admin/notes/{note}/edit", role: "admin" },
+  {
+    // A31: the same editor with the Preview tab open. Nothing is saved.
+    name: "A31-note-preview",
+    path: "/admin/notes/{note}/edit",
+    role: "admin",
+    prepare: async (page) => {
+      await page.getByRole("tab", { name: "Preview" }).click();
+      await page.locator(".an-preview__body h2").first().waitFor();
+    },
+  },
 ];

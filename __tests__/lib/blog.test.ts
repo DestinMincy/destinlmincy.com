@@ -1,95 +1,117 @@
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import path from "node:path";
-import test from "node:test";
+import test, { before, beforeEach, mock } from "node:test";
 
-import { getAllPosts, getPostBySlug, getPostSlugs } from "@/lib/blog";
+import { neutraliseServerOnly } from "@/__tests__/helpers/mock-package";
+import { argsOf, prismaModel, resetModels } from "@/__tests__/helpers/prisma-mock";
 
-const CONTENT_DIR = path.join(process.cwd(), "content/blog");
+const note = prismaModel("findFirst", "findMany");
 
-function markdownFilesOnDisk(): string[] {
-  return fs
-    .readdirSync(CONTENT_DIR)
-    .filter((file) => file.endsWith(".md"))
-    .map((file) => file.replace(/\.md$/, ""));
+neutraliseServerOnly();
+mock.module("@/lib/db/client", { namedExports: { prisma: { note } } });
+
+type Blog = typeof import("@/lib/blog");
+let getAllPosts: Blog["getAllPosts"];
+let getPostBySlug: Blog["getPostBySlug"];
+let renderMarkdown: Blog["renderMarkdown"];
+
+const ROW = {
+  slug: "agents-as-a-service-explained",
+  title: "What Is Agents-as-a-Service",
+  summary: "AI agents are more than chatbots.",
+  body: "Intro paragraph.\n\n## What a chatbot is not\n\nA chatbot responds.",
+  tags: ["ai-agents", "business"],
+  publishedAt: new Date("2026-06-15T12:00:00Z"),
+};
+
+before(async () => {
+  ({ getAllPosts, getPostBySlug, renderMarkdown } = await import("@/lib/blog"));
+});
+
+beforeEach(() => {
+  resetModels(note);
+});
+
+/** The where clause a public read sent, with `now` checked and stripped. */
+function publicWhere(where: Record<string, unknown>, before: number, after: number) {
+  const publishedAt = where.publishedAt as { lte: Date };
+  assert.ok(publishedAt.lte instanceof Date, "publishedAt.lte should be the request time");
+  assert.ok(publishedAt.lte.getTime() >= before && publishedAt.lte.getTime() <= after);
+  return { ...where, publishedAt: "<now>" };
 }
 
-test("getPostSlugs returns a slug for every markdown file in content/blog", () => {
-  const slugs = getPostSlugs();
-  const expected = markdownFilesOnDisk();
+test("getPostBySlug reads only a published note whose publishedAt has passed", async () => {
+  note.findFirst.mock.mockImplementation(async () => ROW);
+  const start = Date.now();
+  const post = await getPostBySlug(ROW.slug);
+  const end = Date.now();
 
-  assert.ok(expected.length > 0, "fixture check: content/blog has posts");
-  assert.deepEqual([...slugs].sort(), [...expected].sort());
+  const { where } = argsOf(note.findFirst);
+  assert.deepEqual(publicWhere(where, start, end), {
+    slug: ROW.slug,
+    status: "PUBLISHED",
+    publishedAt: "<now>",
+  });
+
+  assert.ok(post);
+  assert.equal(post.slug, ROW.slug);
+  assert.equal(post.title, ROW.title);
+  assert.equal(post.description, ROW.summary);
+  assert.equal(post.date, "2026-06-15");
+  assert.deepEqual(post.tags, ["ai-agents", "business"]);
+  assert.match(post.contentHtml ?? "", /<h2>What a chatbot is not<\/h2>/);
+  assert.match(post.contentHtml ?? "", /<p>Intro paragraph\.<\/p>/);
 });
 
-test("getPostSlugs strips the .md extension", () => {
-  for (const slug of getPostSlugs()) {
-    assert.ok(!slug.endsWith(".md"), `${slug} should not carry an extension`);
-    assert.ok(
-      fs.existsSync(path.join(CONTENT_DIR, `${slug}.md`)),
-      `${slug}.md should exist on disk`,
-    );
-  }
-});
-
-test("getPostBySlug returns null for an invalid slug", async () => {
+test("getPostBySlug returns null when no public note matches", async () => {
+  note.findFirst.mock.mockImplementation(async () => null);
   assert.equal(await getPostBySlug("no-such-post"), null);
 });
 
-test("getPostBySlug refuses slugs that walk out of content/blog", async () => {
-  // README.md really does exist at the repo root, so an unguarded
-  // path.join would happily read it.
-  assert.ok(fs.existsSync(path.join(process.cwd(), "README.md")));
-
-  assert.equal(await getPostBySlug("../../README"), null);
-  assert.equal(await getPostBySlug("../README"), null);
-  assert.equal(await getPostBySlug("../../package"), null);
-  assert.equal(await getPostBySlug("/etc/passwd"), null);
-  assert.equal(await getPostBySlug(""), null);
-});
-
-test("getPostBySlug still accepts the real kebab-case slugs", async () => {
-  for (const slug of getPostSlugs()) {
-    assert.ok(await getPostBySlug(slug), `${slug} should still resolve`);
+test("getPostBySlug refuses unsafe slugs without querying", async () => {
+  for (const slug of ["../../README", "../README", "/etc/passwd", "", "a b", "a--"]) {
+    assert.equal(await getPostBySlug(slug), null, `${JSON.stringify(slug)} should be refused`);
   }
+  assert.equal(note.findFirst.mock.calls.length, 0);
 });
 
-test("getPostBySlug returns parsed frontmatter and rendered html", async () => {
-  const [slug] = getPostSlugs();
-  const post = await getPostBySlug(slug);
+test("getAllPosts lists public notes newest first", async () => {
+  note.findMany.mock.mockImplementation(async () => [
+    ROW,
+    { ...ROW, slug: "introducing-elatum", publishedAt: new Date("2026-05-01T12:00:00Z"), tags: [] },
+  ]);
+  const start = Date.now();
+  const posts = await getAllPosts();
+  const end = Date.now();
 
-  assert.ok(post, "post should be found");
-  assert.equal(post.slug, slug);
-  assert.equal(typeof post.title, "string");
-  assert.ok(post.title.length > 0);
-  assert.equal(typeof post.description, "string");
-  assert.ok(post.description.length > 0);
-  assert.match(post.date, /^\d{4}-\d{2}-\d{2}/);
-  assert.ok(post.contentHtml && post.contentHtml.includes("<"));
-  assert.ok(
-    !post.contentHtml.includes("---\ntitle:"),
-    "frontmatter should be stripped from the rendered html",
+  const args = argsOf(note.findMany);
+  assert.deepEqual(publicWhere(args.where, start, end), {
+    status: "PUBLISHED",
+    publishedAt: "<now>",
+  });
+  assert.deepEqual(args.orderBy, [{ publishedAt: "desc" }, { slug: "asc" }]);
+
+  assert.deepEqual(
+    posts.map((p) => [p.slug, p.date]),
+    [
+      ["agents-as-a-service-explained", "2026-06-15"],
+      ["introducing-elatum", "2026-05-01"],
+    ],
   );
+  assert.equal(posts[1].tags, undefined, "an empty tag list reads as no tags");
 });
 
-test("getAllPosts returns every post", async () => {
-  const posts = await getAllPosts();
-  assert.equal(posts.length, getPostSlugs().length);
+test("dates are the publish day in the Notes time zone, not UTC", async () => {
+  // 02:30 UTC on Dec 3 is 9:30 p.m. on Dec 2 in New York.
+  note.findFirst.mock.mockImplementation(async () => ({
+    ...ROW,
+    publishedAt: new Date("2026-12-03T02:30:00Z"),
+  }));
+  const post = await getPostBySlug(ROW.slug);
+  assert.equal(post?.date, "2026-12-02");
 });
 
-test("getAllPosts returns a sorted array, newest first", async () => {
-  const posts = await getAllPosts();
-  assert.ok(posts.length > 1, "fixture check: needs more than one post to sort");
-
-  const dates = posts.map((post) => post.date);
-  const newestFirst = [...dates].sort((a, b) => (a > b ? -1 : 1));
-
-  assert.deepEqual(dates, newestFirst);
-
-  for (let i = 1; i < dates.length; i += 1) {
-    assert.ok(
-      dates[i - 1] >= dates[i],
-      `${dates[i - 1]} should not sort after ${dates[i]}`,
-    );
-  }
+test("renderMarkdown is the remark pipeline and strips raw HTML", async () => {
+  const out = await renderMarkdown("**bold** and <script>alert(1)</script>");
+  assert.match(out, /<strong>bold<\/strong>/);
+  assert.doesNotMatch(out, /<script>/);
 });

@@ -2,6 +2,9 @@ import type { MetadataRoute } from "next";
 
 import { getAllPosts } from "@/lib/blog";
 
+/** Built per request so scheduled notes are listed once they go live. */
+export const dynamic = "force-dynamic";
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const posts = await getAllPosts();
   const blogUrls = posts.map((post) => ({

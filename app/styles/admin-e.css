@@ -1,0 +1,232 @@
+/*
+ * Admin Notes (A29 to A31). Prefix: an-.
+ * Values from design/redesign/html/A29..A31. Colors through role tokens only.
+ */
+
+/* A29 filter pills: one list, server-side ?filter=. */
+.an-pills {
+  margin-top: -4px;
+}
+
+.an-pill {
+  gap: 8px;
+}
+
+.an-pill__count {
+  font-weight: 500;
+  opacity: 0.7;
+}
+
+.an-title {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.an-title:hover {
+  color: var(--ink);
+}
+
+/* A30/A31 editor: writing column, then a 340px side column. */
+.an-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 24px;
+  align-items: start;
+}
+
+.an-editor__notice {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.an-col {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.an-title-input {
+  resize: none;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-stretch: 112%;
+  font-size: 22px;
+  line-height: 1.25;
+}
+
+/* Write / Preview: tabs that switch views (buttons, not links). */
+.an-tabs {
+  padding: 0 12px;
+}
+
+.an-tabs button {
+  padding: 12px 14px;
+  border: 0;
+  background: none;
+  font-family: var(--font-body);
+  font-size: 14px;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.an-tabs button[aria-selected="true"] {
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: inset 0 -2px 0 var(--link);
+}
+
+.an-tabs button:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: -2px;
+}
+
+.an-mdbar {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  padding: 4px 12px;
+  border-top: 1px solid var(--rule);
+  background: var(--ground);
+}
+
+.an-mdbar__btn {
+  min-width: 40px;
+  padding: 0 8px;
+  color: var(--ink-2);
+}
+
+.an-mdbar__btn:hover {
+  color: var(--ink);
+}
+
+.an-body {
+  border-top: 1px solid var(--rule);
+}
+
+.an-body__input {
+  display: block;
+  border: 0;
+  border-radius: 0;
+  padding: 20px 24px;
+  background: var(--input);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 14px;
+  line-height: 1.7;
+  resize: none;
+}
+
+.an-body__input:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: -2px;
+}
+
+.an-body__error {
+  padding: 8px 24px 0;
+}
+
+.an-body__foot {
+  margin: 0;
+  padding: 10px 24px;
+  border-top: 1px solid var(--rule);
+}
+
+/* A31 Preview: the public article styles (mn-prose) inside the panel. */
+.an-preview-panel {
+  border-top: 1px solid var(--rule);
+}
+
+.an-preview {
+  max-width: 720px;
+  padding: 28px 32px;
+}
+
+/* The board's .prose p rule wins over .lbl here: 18px ink-2. */
+.an-preview > .lbl {
+  margin: 0 0 18px;
+  font-size: 18px;
+  line-height: 1.65;
+  color: var(--ink-2);
+}
+
+.an-preview__title {
+  margin: 8px 0 20px;
+  font-size: 40px;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+
+.an-preview__body {
+  min-height: 1em;
+}
+
+/* Side panels. */
+.an-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.an-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.an-dl {
+  grid-template-columns: 90px minmax(0, 1fr);
+}
+
+.an-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.an-help {
+  overflow-wrap: anywhere;
+}
+
+.an-summary {
+  resize: none;
+}
+
+.an-delete {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.an-delete__btn {
+  color: var(--red-text);
+}
+
+.an-delete__btn:hover {
+  color: var(--red-ink);
+}
+
+@media (max-width: 767px) {
+  .an-editor {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Boards stack label over value in the Publish panel on phone. */
+  .an-dl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .an-mdbar {
+    padding: 4px 6px;
+  }
+
+  .an-mdbar__btn {
+    min-width: 0;
+    padding: 0 6px;
+  }
+
+  .an-preview__title {
+    font-size: 38px;
+    line-height: 1.05;
+  }
+}

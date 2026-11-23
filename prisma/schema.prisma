@@ -64,6 +64,14 @@ enum ClientUserStatus {
   INVITED
 }
 
+/// Unit 17 Notes (the public blog at /blog). A PUBLISHED note with a future
+/// publishedAt reads as Scheduled; public pages show only PUBLISHED notes
+/// whose publishedAt has passed.
+enum NoteStatus {
+  DRAFT
+  PUBLISHED
+}
+
 /// Where an integration event came from (admin Today, Signals panel).
 enum IntegrationEventSource {
   DOCUSIGN_WEBHOOK
@@ -435,4 +443,24 @@ model IntegrationEvent {
   @@index([source, createdAt])
   @@index([contractId])
   @@map("integration_events")
+}
+
+/// A public note (Unit 17, data change 3). Replaces content/blog/*.md: the
+/// body is Markdown rendered by the same remark pipeline in lib/blog.ts.
+/// The slug is editable while DRAFT and locked once published.
+model Note {
+  id          String     @id @default(cuid())
+  title       String
+  slug        String     @unique
+  /// At most 160 characters (validated in lib/notes).
+  summary     String     @db.VarChar(160)
+  body        String
+  tags        String[]   @default([])
+  status      NoteStatus @default(DRAFT)
+  publishedAt DateTime?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  @@index([status, publishedAt])
+  @@map("notes")
 }

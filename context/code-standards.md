@@ -65,7 +65,7 @@
 
 ## Blog
 
-- Blog posts start as repo-managed Markdown or MDX.
+- Notes (the blog) are Markdown stored in the `notes` table and edited at `/admin/notes` (Unit 17 replaced the repo-managed files). Rendering stays on the remark pipeline in `lib/blog.ts`.
 - Each post requires title, description, date, slug, and Open Graph metadata.
 - Blog rendering must support sitemap and RSS generation.
 - Do not add a CMS in the first pass.
@@ -83,7 +83,7 @@
 
 - `app/` - routes, layouts, metadata, route handlers.
 - `components/` - reusable UI and feature components.
-- `content/blog/` - blog source files.
+- `lib/notes/` - Notes (public blog) queries, validation and admin actions; posts live in the `notes` table (Unit 17).
 - `lib/` - server utilities, auth/billing helpers, validation, data access.
 - `db/` or `prisma/` - schema and migrations after ORM choice.
 - `public/` - static assets.

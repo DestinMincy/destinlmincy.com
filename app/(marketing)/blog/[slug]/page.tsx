@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import "@/app/styles/marketing-c.css";
-import { getAllPosts, getPostBySlug, getPostSlugs } from "@/lib/blog";
+import { getAllPosts, getPostBySlug } from "@/lib/blog";
 import { site } from "@/lib/site";
 
 import { formatPostDate, readingMinutes, shortTitle } from "../post-meta";
@@ -12,9 +12,11 @@ interface BlogPostPageProps {
   params: Promise<{ slug: string }>;
 }
 
-export async function generateStaticParams() {
-  return getPostSlugs().map((slug) => ({ slug }));
-}
+/**
+ * Rendered on every request: notes live in the database, and a scheduled note
+ * must appear on the first request after its publish time with no cron.
+ */
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata({
   params,
@@ -41,7 +43,7 @@ export async function generateMetadata({
   };
 }
 
-/** M09 Notes article. Body is the remark-rendered Markdown from lib/blog. */
+/** M09 Notes article. Body is the note's Markdown rendered by lib/blog. */
 export default async function BlogPostPage({ params }: BlogPostPageProps) {
   const { slug } = await params;
   const post = await getPostBySlug(slug);
@@ -114,6 +116,3 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
     </article>
   );
 }
-
-// Satisfy Next.js for dynamic params not in generateStaticParams at runtime
-export const dynamicParams = true;

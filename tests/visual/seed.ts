@@ -7,6 +7,9 @@
  *
  *   DATABASE_URL=postgresql://.../destinlmincy_visual npx tsx tests/visual/seed.ts
  */
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
 import { PrismaPg } from "@prisma/adapter-pg";
 import { Pool } from "pg";
 
@@ -64,8 +67,67 @@ async function relationship(
   });
 }
 
+/**
+ * Notes (A29 to A31, M08, M09). The wipe empties the notes table, so the two
+ * imported posts are re-created by running the migration's own INSERTs
+ * (same slugs, dates, summaries, tags and bodies as production), plus one
+ * draft and one scheduled note so every A29 filter pill has content.
+ */
+async function seedNotes() {
+  const migration = readFileSync(
+    path.join(process.cwd(), "prisma/migrations/20261122140000_add_notes/migration.sql"),
+    "utf8",
+  ).replace(/\r\n/g, "\n");
+  const imports = migration
+    .slice(migration.indexOf('INSERT INTO "notes"'))
+    .split(/;\s*(?=INSERT INTO "notes")/)
+    .map((statement) => statement.trim().replace(/;$/, ""));
+  if (imports.length !== 2) throw new Error(`Expected 2 note imports, found ${imports.length}`);
+  for (const statement of imports) {
+    await prisma.$executeRawUnsafe(statement);
+  }
+
+  await prisma.note.create({
+    data: {
+      title: "What a chatbot is not, and why that matters to your front desk",
+      slug: "what-a-chatbot-is-not",
+      summary:
+        "AI agents are more than chatbots. Here is what Agents-as-a-Service means, what problems it solves, and how I build them.",
+      body: [
+        "A lot of the conversation around AI has settled into two camps: chatbots you talk to, and automation tools that connect your apps. Agents-as-a-Service is neither of those, exactly.",
+        "## What a chatbot is not",
+        "A chatbot responds to a prompt and gives you an answer. It does not take action. You ask it to draft an email and it drafts one. You still send it.",
+        "That is useful for some things. It is not the same as having someone handle the work.",
+        "## What an agent actually does",
+        "An agent has a goal and a set of tools. It observes state, decides what to do next, takes an action, and checks whether it got closer to the goal.",
+      ].join("\n\n"),
+      tags: ["ai-agents", "business"],
+      status: "DRAFT",
+      createdAt: d("2026-11-18"),
+      updatedAt: new Date(NOW - 2 * 60 * 1000),
+    },
+  });
+
+  // Dec 2, 9:00 a.m. Eastern while that is still ahead; a week out after.
+  const board = Date.parse("2026-12-02T14:00:00Z");
+  await prisma.note.create({
+    data: {
+      title: "Five chores I automate first for a new client",
+      slug: "five-chores-i-automate-first",
+      summary: "The repeatable work I hand to an agent first, and why it pays back fastest.",
+      body: "The first week with a new client, I look for the chores that repeat every day.",
+      tags: ["automation"],
+      status: "PUBLISHED",
+      publishedAt: new Date(board > NOW + 24 * 3600 * 1000 ? board : NOW + 7 * 24 * 3600 * 1000),
+      createdAt: d("2026-11-17"),
+      updatedAt: d("2026-11-17"),
+    },
+  });
+}
+
 async function main() {
   await wipe();
+  await seedNotes();
 
   // ── Laurel Bakery: the portal client (P01 to P08, A04) ──────────────────
   const laurel = await prisma.clientRelationship.create({

@@ -1,5 +1,7 @@
 # Unit 14: Blog
 
+> **Superseded in part by Unit 17 (data change 3).** Posts are no longer repo-managed. They are `Note` rows in the database, written and published from `/admin/notes` (A29 to A31), so publishing needs no commit or deploy. The two original Markdown posts were imported by migration `20261122140000_add_notes` and `content/blog/` was deleted. Unchanged: the `/blog` and `/blog/[slug]` URLs, the RSS feed at `/blog/feed.xml`, sitemap entries, per-post metadata, and the remark pipeline in `lib/blog.ts`. Public pages show only notes with `status = PUBLISHED` and `publishedAt <= now`, rendered per request so a scheduled note appears on the first request after its time. The Content Model section below is historical. See `context/specs/17-site-redesign.md`.
+
 ## Goal
 
 Add a public blog with repo-managed posts, SEO metadata, sitemap participation, and RSS.

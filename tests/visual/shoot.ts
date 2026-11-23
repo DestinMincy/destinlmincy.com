@@ -52,12 +52,12 @@ async function resolveIds(): Promise<Record<string, string>> {
       template: template.id,
       draftTemplate: draftTemplate.id,
     };
-    try {
-      const note = await (prisma as unknown as { note?: { findFirst: () => Promise<{ id: string } | null> } }).note?.findFirst();
-      if (note) ids.note = note.id;
-    } catch {
-      // Notes table arrives in R8.
-    }
+    // A30/A31 open the seeded draft, as the boards do.
+    const note = await prisma.note.findFirst({
+      where: { status: "DRAFT" },
+      orderBy: { createdAt: "asc" },
+    });
+    if (note) ids.note = note.id;
     return ids;
   } finally {
     await prisma.$disconnect();
