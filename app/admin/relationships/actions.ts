@@ -334,6 +334,7 @@ export async function attachClientUserAction(
 
   let clerkUserId: string;
   let clerkUserName: string | null;
+  let clerkUserEmails: string[];
 
   try {
     const client = await clerkClient();
@@ -356,6 +357,9 @@ export async function attachClientUserAction(
     }
 
     clerkUserId = match.id;
+    clerkUserEmails = match.emailAddresses
+      .filter((address) => address.verification?.status === "verified")
+      .map((address) => address.emailAddress.toLowerCase());
     clerkUserName =
       [match.firstName, match.lastName].filter(Boolean).join(" ") || null;
   } catch (error: unknown) {
@@ -398,25 +402,40 @@ export async function attachClientUserAction(
     };
   }
 
+  // A leftover invitation for this person must not outlive the attach: the
+  // claim on their next portal request would otherwise find it and could
+  // undo a later removal. It is retired first, in the same transaction, so
+  // the attach and a concurrent claim take the invite's row lock in the same
+  // order.
+  const retireInvites = prisma.clientUser.updateMany({
+    where: {
+      clientRelationshipId: relationshipId,
+      status: "INVITED",
+      email: { in: clerkUserEmails },
+    },
+    data: { status: "REMOVED" },
+  });
+
   try {
-    if (existing) {
-      await prisma.clientUser.update({
-        where: { id: existing.id },
-        data: { status: "ACTIVE", email, name: clerkUserName },
-        select: { id: true },
-      });
-    } else {
-      await prisma.clientUser.create({
-        data: {
-          clientRelationshipId: relationshipId,
-          clerkUserId,
-          email,
-          name: clerkUserName,
-          status: "ACTIVE",
-        },
-        select: { id: true },
-      });
-    }
+    await prisma.$transaction([
+      retireInvites,
+      existing
+        ? prisma.clientUser.update({
+            where: { id: existing.id },
+            data: { status: "ACTIVE", email, name: clerkUserName },
+            select: { id: true },
+          })
+        : prisma.clientUser.create({
+            data: {
+              clientRelationshipId: relationshipId,
+              clerkUserId,
+              email,
+              name: clerkUserName,
+              status: "ACTIVE",
+            },
+            select: { id: true },
+          }),
+    ]);
   } catch (error: unknown) {
     // A concurrent attach can win the race between the findUnique check
     // and this create, so the compound unique violation means the person

@@ -78,12 +78,25 @@ test("only verified emails, lowercased, are matched against invitations", async 
   });
 });
 
+const INVITED_AT = new Date("2026-11-10T12:00:00Z");
+const BEFORE_INVITE = new Date("2026-11-01T12:00:00Z");
+const AFTER_INVITE = new Date("2026-11-20T12:00:00Z");
+const INVITE = {
+  id: "inv-1",
+  clientRelationshipId: "rel-1",
+  invitedAt: INVITED_AT,
+  createdAt: INVITED_AT,
+};
+const RETIRE_INVITE = {
+  where: { id: "inv-1", status: "INVITED" },
+  data: { status: "REMOVED" },
+};
+
 test("a matching invitation becomes an active membership for that user", async () => {
   clientUser.count.mock.mockImplementation(async () => 1);
-  clientUser.findMany.mock.mockImplementation(async () => [
-    { id: "inv-1", clientRelationshipId: "rel-1" },
-  ]);
+  clientUser.findMany.mock.mockImplementation(async () => [INVITE]);
   clientUser.findFirst.mock.mockImplementation(async () => null);
+  clientUser.updateMany.mock.mockImplementation(async () => ({ count: 1 }));
 
   assert.equal(await claimInvitedMemberships("user_1"), 1);
   assert.deepEqual(argsOf(clientUser.updateMany), {
@@ -92,16 +105,107 @@ test("a matching invitation becomes an active membership for that user", async (
   });
 });
 
-test("a prior row in the same relationship is reactivated instead of duplicated", async () => {
+test("a row removed before the invitation was sent is reactivated instead of duplicated", async () => {
   clientUser.count.mock.mockImplementation(async () => 1);
-  clientUser.findMany.mock.mockImplementation(async () => [
-    { id: "inv-1", clientRelationshipId: "rel-1" },
-  ]);
-  clientUser.findFirst.mock.mockImplementation(async () => ({ id: "old-1" }));
+  clientUser.findMany.mock.mockImplementation(async () => [INVITE]);
+  clientUser.findFirst.mock.mockImplementation(async () => ({
+    id: "old-1",
+    status: "REMOVED",
+    updatedAt: BEFORE_INVITE,
+  }));
 
   assert.equal(await claimInvitedMemberships("user_1"), 1);
   assert.equal($transaction.mock.callCount(), 1);
+  assert.deepEqual(argsOf(clientUser.update, 0), {
+    where: { id: "old-1" },
+    data: { status: "ACTIVE" },
+  });
+  assert.deepEqual(argsOf(clientUser.update, 1), {
+    where: { id: "inv-1" },
+    data: { status: "REMOVED" },
+  });
   assert.equal(clientUser.updateMany.mock.callCount(), 0);
+});
+
+test("an invitation older than the removal never reactivates the removed row", async () => {
+  clientUser.count.mock.mockImplementation(async () => 1);
+  clientUser.findMany.mock.mockImplementation(async () => [INVITE]);
+  clientUser.findFirst.mock.mockImplementation(async () => ({
+    id: "old-1",
+    status: "REMOVED",
+    updatedAt: AFTER_INVITE,
+  }));
+
+  assert.equal(await claimInvitedMemberships("user_1"), 0);
+  assert.equal($transaction.mock.callCount(), 0);
+  assert.equal(clientUser.update.mock.callCount(), 0);
+  // The leftover invite is retired so it is not looked at again.
+  assert.equal(clientUser.updateMany.mock.callCount(), 1);
+  assert.deepEqual(argsOf(clientUser.updateMany), RETIRE_INVITE);
+});
+
+test("a removed user with a leftover invitation gets no membership back", async () => {
+  // No active membership, one leftover invite, a row removed after it.
+  clientUser.findFirst.mock.mockImplementation(async (args?: unknown) =>
+    (args as { where: { status?: string } }).where.status === "ACTIVE"
+      ? null
+      : { id: "old-1", status: "REMOVED", updatedAt: AFTER_INVITE },
+  );
+  clientUser.count.mock.mockImplementation(async () => 1);
+  clientUser.findMany.mock.mockImplementation(async () => [INVITE]);
+
+  assert.equal(await findClientMembershipByClerkUserId("user_1"), null);
+});
+
+test("an invitation for someone already active is retired without a second row", async () => {
+  clientUser.count.mock.mockImplementation(async () => 1);
+  clientUser.findMany.mock.mockImplementation(async () => [INVITE]);
+  clientUser.findFirst.mock.mockImplementation(async () => ({
+    id: "cu-1",
+    status: "ACTIVE",
+    updatedAt: AFTER_INVITE,
+  }));
+
+  assert.equal(await claimInvitedMemberships("user_1"), 1);
+  assert.equal($transaction.mock.callCount(), 0);
+  assert.deepEqual(argsOf(clientUser.updateMany), RETIRE_INVITE);
+});
+
+test("an admin attach that lands mid-claim does not fail the request", async () => {
+  // The first findFirst is the active-membership read (none yet), the second
+  // is the prior-row check (none yet), the third is the re-read after the
+  // claim, by which time the admin's attach has committed.
+  let reads = 0;
+  clientUser.findFirst.mock.mockImplementation(async () => {
+    reads += 1;
+    return reads < 3 ? null : ACTIVE_ROW;
+  });
+  clientUser.count.mock.mockImplementation(async () => 1);
+  clientUser.findMany.mock.mockImplementation(async () => [INVITE]);
+  let writes = 0;
+  clientUser.updateMany.mock.mockImplementation(async () => {
+    writes += 1;
+    if (writes === 1) {
+      throw Object.assign(new Error("Unique constraint failed"), { code: "P2002" });
+    }
+    return { count: 1 };
+  });
+
+  const membership = await findClientMembershipByClerkUserId("user_1");
+
+  assert.equal(membership?.clientRelationshipId, "rel-1");
+  assert.deepEqual(argsOf(clientUser.updateMany, 1), RETIRE_INVITE);
+});
+
+test("a database failure other than the attach race still surfaces", async () => {
+  clientUser.count.mock.mockImplementation(async () => 1);
+  clientUser.findMany.mock.mockImplementation(async () => [INVITE]);
+  clientUser.findFirst.mock.mockImplementation(async () => null);
+  clientUser.updateMany.mock.mockImplementation(async () => {
+    throw Object.assign(new Error("connection lost"), { code: "P1001" });
+  });
+
+  await assert.rejects(claimInvitedMemberships("user_1"), /connection lost/);
 });
 
 test("a Clerk failure claims nothing", async () => {

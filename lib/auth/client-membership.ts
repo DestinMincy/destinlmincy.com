@@ -36,7 +36,11 @@ export async function findClientMembershipByClerkUserId(
  * Links INVITED client users (Unit 17, owner decision) to the Clerk user
  * whose VERIFIED email they were invited at. Cheap when nothing is pending:
  * Clerk is only asked for the user's emails when an invitation exists.
- * Returns how many invitations were claimed.
+ * Returns how many invitations ended as an active membership for this user.
+ *
+ * An invitation never undoes a removal: a REMOVED row is reactivated only
+ * when the invitation was sent after the removal. An older invitation is a
+ * leftover and is retired instead.
  */
 export async function claimInvitedMemberships(clerkUserId: string): Promise<number> {
   const pending = await prisma.clientUser.count({ where: { status: "INVITED" } });
@@ -60,31 +64,69 @@ export async function claimInvitedMemberships(clerkUserId: string): Promise<numb
 
   const invites = await prisma.clientUser.findMany({
     where: { status: "INVITED", email: { in: emails } },
-    select: { id: true, clientRelationshipId: true },
+    select: { id: true, clientRelationshipId: true, invitedAt: true, createdAt: true },
   });
 
   let claimed = 0;
   for (const invite of invites) {
-    // The person may already have a (removed) row in that relationship from
-    // before: reactivate it and retire the invite instead of duplicating.
+    // The person may already have a row in that relationship from before.
     const prior = await prisma.clientUser.findFirst({
       where: { clientRelationshipId: invite.clientRelationshipId, clerkUserId },
-      select: { id: true },
+      select: { id: true, status: true, updatedAt: true },
     });
-    if (prior) {
-      await prisma.$transaction([
-        prisma.clientUser.update({ where: { id: prior.id }, data: { status: "ACTIVE" } }),
-        prisma.clientUser.update({ where: { id: invite.id }, data: { status: "REMOVED" } }),
-      ]);
-    } else {
-      await prisma.clientUser.updateMany({
-        where: { id: invite.id, status: "INVITED" },
-        data: { clerkUserId, status: "ACTIVE" },
-      });
+
+    if (!prior) {
+      try {
+        const linked = await prisma.clientUser.updateMany({
+          where: { id: invite.id, status: "INVITED" },
+          data: { clerkUserId, status: "ACTIVE" },
+        });
+        claimed += linked.count;
+      } catch (error: unknown) {
+        if (!isUniqueViolation(error)) throw error;
+        // An admin attached this person between the check above and the
+        // update. That row is their membership: retire the invite and carry on.
+        await retireInvite(invite.id);
+        claimed += 1;
+      }
+      continue;
     }
+
+    if (prior.status === "ACTIVE") {
+      await retireInvite(invite.id);
+      claimed += 1;
+      continue;
+    }
+
+    // `updatedAt` on a REMOVED row is when it was removed: nothing edits a
+    // removed client user afterwards.
+    const sentAt = invite.invitedAt ?? invite.createdAt;
+    if (sentAt.getTime() <= prior.updatedAt.getTime()) {
+      await retireInvite(invite.id);
+      continue;
+    }
+
+    // Invited again after the removal: reactivate the old row and retire the
+    // invite instead of duplicating the person.
+    await prisma.$transaction([
+      prisma.clientUser.update({ where: { id: prior.id }, data: { status: "ACTIVE" } }),
+      prisma.clientUser.update({ where: { id: invite.id }, data: { status: "REMOVED" } }),
+    ]);
     claimed += 1;
   }
   return claimed;
+}
+
+async function retireInvite(inviteId: string): Promise<void> {
+  await prisma.clientUser.updateMany({
+    where: { id: inviteId, status: "INVITED" },
+    data: { status: "REMOVED" },
+  });
+}
+
+/** Prisma P2002, read by code so this module needs no generated-client import. */
+function isUniqueViolation(error: unknown): boolean {
+  return (error as { code?: unknown } | null)?.code === "P2002";
 }
 
 async function findActiveMembership(
