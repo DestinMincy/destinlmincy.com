@@ -49,6 +49,7 @@ Shipped on `unit-17-redesign`:
 - Notes: image upload in the editor (PNG, JPEG, WebP, AVIF, 5 MB, alt text required) to `notes/` in the private bucket, served from `/media/notes/<name>` with immutable caching; Nginx allows 6 MB on the upload route.
 - Auth and billing: an attach retires matching INVITED rows and a stale invite never reactivates a removed user; the claim race no longer 500s; a restricted Stripe key reads as connected; the portal subscriptions page shows the relationship's record to every client user (no per-viewer `has()`); "Create account" on `/sign-up` only.
 - AWS (2026-11-23): SES production access requested (review pending); `mail.destinlmincy.com` MX and SPF records added for the custom MAIL FROM.
+- Dusk hero video rendered (Blender 5.3, OptiX) and encoded; dark mode now plays `hero-dusk-*.{webm,mp4}`.
 - Copy review sheet: `context/copy-review.md` (431 rows). Rows C087 and C090 are now dead (strings removed), line numbers in later rows have shifted, and copy added in this pass is not yet in the sheet (it is listed in the step commits).
 
 ### Verification harness

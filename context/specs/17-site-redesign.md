@@ -78,7 +78,7 @@ Rule: any surface lighter than mid-grey in dark (gold fills, selected chips, the
 The light hero video is a daytime scene and glares on dark, so dark gets its own render. It's the same scene, camera and timing at dusk: dark warm sky, blue ridgeline under cool ambient light, and the gold tops lighting up as the camera settles.
 
 - Posters are rendered and committed: `public/media/hero/hero-dusk-{landscape,portrait}-poster.{avif,jpg}`.
-- The dusk video is not rendered yet. A CPU frame takes about 10 minutes, and the clip is 192 frames. Until the video exists, dark mode shows the dusk poster with no video. The swap-in must need no code change: the component looks for `hero-dusk-{landscape,portrait}.{webm,mp4}`.
+- The dusk video is rendered and committed (2026-11-23: Blender 5.3 with OptiX on a GTX 1660 Ti, about 35 s a frame, then `encode_dusk.sh`): `public/media/hero/hero-dusk-{landscape,portrait}.{webm,mp4}`. The posters were regenerated from the same render.
 - To render it on a GPU machine:
 
   ```
