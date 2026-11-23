@@ -70,9 +70,13 @@ test("two concurrent completion notifications upload the signed PDF once", async
   ]);
 
   assert.equal(uploads.length, 1, "the signed PDF must be uploaded exactly once");
-  assert.deepEqual(
-    results.map(({ status }) => status).sort(),
-    ["completed", "in-progress"],
+  // The loser either sees the winner's claim in flight ("in-progress") or, when
+  // it starts after the winner has finished, the completed row
+  // ("already-complete"). Both are correct; only one may complete.
+  const statuses = results.map(({ status }) => status).sort();
+  assert.ok(
+    ["completed,in-progress", "already-complete,completed"].includes(statuses.join(",")),
+    `unexpected statuses: ${statuses.join(", ")}`,
   );
 
   const stored = await prisma.contract.findUniqueOrThrow({ where: { id: contract.id } });
