@@ -14,12 +14,27 @@ import { createClientSigningView } from "@/lib/docusign/client";
  * Authorization is server-side: an active membership in the contract's
  * relationship plus the caller's verified email matching the signer email.
  */
-function backToContracts(request: Request, notice?: string) {
-  const url = new URL("/portal/contracts", request.url);
-  if (notice) url.searchParams.set("signing", notice);
-  const response = NextResponse.redirect(url, 303);
-  response.headers.set("Cache-Control", "no-store");
-  return response;
+
+/**
+ * A same-site redirect with a relative `Location`. Behind nginx,
+ * `request.url` is the address the Node server is bound to
+ * (`http://localhost:3000/...`), so an absolute URL built from it would send
+ * the browser to localhost. A relative location is resolved by the browser
+ * against the address it actually used.
+ */
+function seeOther(location: string): NextResponse {
+  return new NextResponse(null, {
+    status: 303,
+    headers: { Location: location, "Cache-Control": "no-store" },
+  });
+}
+
+function backToContracts(notice?: string): NextResponse {
+  return seeOther(
+    notice
+      ? `/portal/contracts?signing=${encodeURIComponent(notice)}`
+      : "/portal/contracts",
+  );
 }
 
 export async function GET(
@@ -30,10 +45,7 @@ export async function GET(
 
   const { userId } = await auth();
   if (!userId) {
-    return NextResponse.redirect(
-      new URL(`/sign-in?redirect_url=/portal/contracts`, request.url),
-      303,
-    );
+    return seeOther("/sign-in?redirect_url=/portal/contracts");
   }
 
   const [membership, user] = await Promise.all([
@@ -53,8 +65,8 @@ export async function GET(
   if (resolved.status === "not-found") {
     return NextResponse.json({ error: "Not found." }, { status: 404 });
   }
-  if (resolved.status === "not-awaiting") return backToContracts(request);
-  if (resolved.status === "not-signer") return backToContracts(request, "not-signer");
+  if (resolved.status === "not-awaiting") return backToContracts();
+  if (resolved.status === "not-signer") return backToContracts("not-signer");
 
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? new URL(request.url).origin;
   try {
@@ -62,7 +74,7 @@ export async function GET(
       resolved.envelopeId,
       new URL("/portal/contracts", appUrl).toString(),
     );
-    if (view.status === "not-embeddable") return backToContracts(request, "email");
+    if (view.status === "not-embeddable") return backToContracts("email");
     const response = NextResponse.redirect(view.url, 303);
     response.headers.set("Cache-Control", "no-store");
     return response;
@@ -72,6 +84,6 @@ export async function GET(
       "Failed to create a DocuSign signing view",
       error instanceof Error ? error.message : String(error),
     );
-    return backToContracts(request, "error");
+    return backToContracts("error");
   }
 }
