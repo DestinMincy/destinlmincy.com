@@ -34,6 +34,17 @@
   color: var(--red-ink);
 }
 
+/* A26 "Send reminder" (Unit 17 R9): the error line sits under the button. */
+.al-remind {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.al-remind .field-error {
+  margin-top: 4px;
+}
+
 /* A26 Due date past due. */
 .al-overdue {
   color: var(--red-ink);

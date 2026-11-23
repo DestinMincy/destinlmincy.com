@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { ReminderButton } from "@/components/admin/ReminderButton";
 import { WorkPageHead } from "@/components/admin/work/Crumbs";
 import {
   firstName,
@@ -22,7 +23,7 @@ import { getProject } from "@/lib/client-work/queries";
 import { getMilestone, listMilestones } from "@/lib/milestones/queries";
 import { getPaymentGate } from "@/lib/payment-gates/queries";
 import { formatPaymentGateAmount } from "@/lib/payment-gates/types";
-import { reminderLine } from "@/lib/reminders";
+import { reminderCoolingDown, reminderLine } from "@/lib/reminders";
 
 import "@/app/styles/admin-b.css";
 
@@ -109,13 +110,20 @@ export default async function MilestoneDetailPage({
       {waitingOnClient ? (
         <div className="panel aw-wait">
           <span className="hex hex--gold" aria-hidden="true" />
-          <div>
+          <div className="aw-wait__body">
             <p className={`aw-wait__text${waitLate ? " aw-wait__text--late" : ""}`}>
               Waiting on {client} to approve since {shortDate(readySince)}.
             </p>
             {reminded ? <p className="lbl aw-wait__sub">{reminded}</p> : null}
           </div>
-          {/* "Send a nudge" arrives with client email notifications (Unit 17 R9). */}
+          <ReminderButton
+            kind="milestone"
+            clientRelationshipId={id}
+            itemId={milestone.id}
+            label="Send a nudge"
+            resentRecently={reminderCoolingDown(milestone.lastReminderAt, now)}
+            className="aw-wait__act"
+          />
         </div>
       ) : null}
 

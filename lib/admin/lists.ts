@@ -168,6 +168,8 @@ export interface PaymentListRow {
   dueDate: Date | null;
   overdue: boolean;
   stripeUrl: string | null;
+  /** The last "Send reminder" (Unit 17 R9); the button reads "Resent" for 24 hours. */
+  lastReminderAt: Date | null;
   relationship: { id: string; name: string };
 }
 
@@ -207,6 +209,7 @@ export async function listAllPayments(
       currency: true,
       dueDate: true,
       stripeUrl: true,
+      lastReminderAt: true,
       updatedAt: true,
       clientRelationship: { select: { id: true, name: true } },
     },
@@ -222,6 +225,7 @@ export async function listAllPayments(
       dueDate: g.dueDate,
       overdue: isPaymentGateOverdue(g, now),
       stripeUrl: g.stripeUrl,
+      lastReminderAt: g.lastReminderAt,
       relationship: g.clientRelationship,
     }))
     .sort(

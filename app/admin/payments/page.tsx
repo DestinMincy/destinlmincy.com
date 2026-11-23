@@ -6,9 +6,11 @@ import {
   GATE_STATUS_PILL,
   shortDate,
 } from "@/components/admin/contracts/format";
+import { ReminderButton } from "@/components/admin/ReminderButton";
 import { listAllPayments } from "@/lib/admin/lists";
 import { requireAdminForPage } from "@/lib/auth/require-admin";
 import { formatPaymentGateAmount } from "@/lib/payment-gates/types";
+import { reminderCoolingDown } from "@/lib/reminders";
 
 import "@/app/styles/admin-d.css";
 
@@ -20,7 +22,8 @@ export const metadata: Metadata = {
 export default async function AllPaymentsPage() {
   await requireAdminForPage();
 
-  const { rows, totals } = await listAllPayments(new Date());
+  const now = new Date();
+  const { rows, totals } = await listAllPayments(now);
 
   return (
     <div className="ad-page">
@@ -105,6 +108,16 @@ export default async function AllPaymentsPage() {
                         <Link className="btn btn--sm btn--secondary" href={`${base}/${gate.id}/edit`}>
                           Attach invoice
                         </Link>
+                      ) : gate.status === "ATTACHED" && gate.stripeUrl && gate.overdue ? (
+                        // The board's overdue row: Send reminder (Unit 17 R9).
+                        <ReminderButton
+                          kind="payment"
+                          clientRelationshipId={gate.relationship.id}
+                          itemId={gate.id}
+                          label="Send reminder"
+                          resentRecently={reminderCoolingDown(gate.lastReminderAt, now)}
+                          className="al-remind"
+                        />
                       ) : gate.status === "ATTACHED" && gate.stripeUrl ? (
                         <a
                           className="btn btn--sm btn--quiet"

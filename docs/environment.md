@@ -99,6 +99,45 @@ Set DocuSign up in this order:
 6. **Recovering an interrupted send.** Every envelope carries the app's contract id in an `appContractId` custom field. If a send crashes between claiming the contract and storing the envelope id, the contract shows "DocuSign: send unresolved" on the admin contracts page with a **Recover send** button. It asks DocuSign (filtering on that custom field) before changing anything: a found envelope is adopted, and the claim is released for a resend only when DocuSign confirms none exists. A claim younger than 10 minutes is left alone, and two or more envelopes are reported as ambiguous for you to resolve in DocuSign. Requires the same credentials as a send.
 7. **Reconciling a lost notification.** If Connect exhausts its retries, use **Sync status** on the admin contracts page to pull the envelope's current status. A completed envelope still goes through signed-PDF archival, so a contract never reads Complete without its signed PDF in S3. A COMPLETE or VOIDED contract is never walked backwards.
 
+## Email notifications (Amazon SES)
+
+| Variable | Required | Used for | Where to get it | Example |
+| --- | --- | --- | --- | --- |
+| `NOTIFY_FROM_EMAIL` | Optional (no email without it) | The From address of every notification email (`lib/notifications/send.ts`). May carry a display name | An address on a verified SES identity in `AWS_REGION` | `Destin Mincy <notifications@destinlmincy.com>` |
+| `NOTIFY_ADMIN_EMAIL` | Optional | Where the admin emails go, and the Reply-To on client emails so a client's reply reaches you | Your own inbox | `dlmincy@destinlmincy.com` |
+| `AWS_REGION` | Required for email | The SES region (shared with S3 above) | The region where the identity is verified | `us-east-1` |
+
+The emails (Unit 17 R9, owner decision 2026-11-20), each sent after the database write, outside the user's request (Next `after()`):
+
+- To the client (every ACTIVE client user of the relationship; INVITED and REMOVED users get nothing): a milestone that needs approval enters Ready for review; a payment gate becomes Attached with its Stripe link for the first time; a contract is sent for signature for the first time (DocuSign still emails the signer; this one points to the portal Contracts page).
+- To `NOTIFY_ADMIN_EMAIL`: a client approves a milestone; a client asks for changes (with their note).
+- From admin, by hand: "Send reminder" on an unpaid invoice (Today, Payments) and "Nudge" / "Send a nudge" on a milestone waiting for approval (Today, relationship overview, milestone page). One per item per 24 hours, enforced on the server; a reminder that sent nothing (SES not configured, SES error, no active client user) is not counted and the button says why.
+
+Links in the emails are plain URLs on `NEXT_PUBLIC_APP_URL` (falls back to `https://destinlmincy.com`). The app adds no tracking. Do not attach an SES configuration set with open or click tracking to the identity.
+
+With `NOTIFY_FROM_EMAIL` or `AWS_REGION` empty, nothing is sent: each event logs one line ("Email notifications are off ... skipped: ...") and the user's action is unaffected. A send that SES rejects is logged with the error message only and never fails the action. Local development, tests and the visual screenshot harness run this way.
+
+Credentials come from the AWS SDK default chain (the `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` above, a profile, or an instance role). They need `ses:SendEmail` on the sending identity. Policy for the `destinlmincy.com` identity in `us-east-1` (replace the account id):
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "SendNotificationEmail",
+      "Effect": "Allow",
+      "Action": "ses:SendEmail",
+      "Resource": "arn:aws:ses:us-east-1:<account-id>:identity/destinlmincy.com",
+      "Condition": {
+        "StringLike": { "ses:FromAddress": "*@destinlmincy.com" }
+      }
+    }
+  ]
+}
+```
+
+SES checks the recipient identity too while the account is in the sandbox. In the sandbox, SES delivers only to verified addresses and identities; anything else is rejected (logged as "Failed to send a notification email", and a manual reminder answers "Could not send the email, so nothing was sent"). Request production access (SES console, Account dashboard, Request production access) before clients rely on these emails; until then, verify the test recipients in SES (Configuration, Identities, Create identity, Email address). If SES rejects a sandbox send with an authorization error that names a recipient identity, add that identity's ARN (`arn:aws:ses:us-east-1:<account-id>:identity/*`) to `Resource` while testing. If the identity has a default configuration set, its ARN (`arn:aws:ses:us-east-1:<account-id>:configuration-set/<name>`) must be in `Resource` as well.
+
 ## Stripe
 
 | Variable | Required | Used for | Where to get it | Example |

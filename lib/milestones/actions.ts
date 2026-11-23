@@ -10,6 +10,8 @@ import {
   updateMilestone,
   type MilestoneWriteResult,
 } from "@/lib/milestones/queries";
+import { queueNotification } from "@/lib/notifications/dispatch";
+import { notifyMilestoneReadyForReview } from "@/lib/notifications/events";
 import type {
   DeliverableFormState,
   MilestoneFormState,
@@ -123,6 +125,25 @@ function milestoneData(values: MilestoneFormValues) {
   };
 }
 
+/**
+ * Board copy "You’ll get an email when something needs you" (Unit 17 R9): a
+ * milestone that needs approval and was saved as READY_FOR_REVIEW. The event
+ * itself sends only when this write is what put it into review (its
+ * `readyForReviewAt` is not older than `writeStartedAt`), so re-saving a
+ * milestone already in review emails nobody. Runs after the response.
+ */
+function notifyIfEnteredReview(
+  clientRelationshipId: string,
+  milestoneId: string,
+  values: MilestoneFormValues,
+  writeStartedAt: Date,
+): void {
+  if (values.status !== "READY_FOR_REVIEW" || !values.approvalRequired) return;
+  queueNotification("milestone ready for review", () =>
+    notifyMilestoneReadyForReview(clientRelationshipId, milestoneId, writeStartedAt),
+  );
+}
+
 export async function createMilestoneAction(
   clientRelationshipId: string,
   projectId: string,
@@ -141,12 +162,14 @@ export async function createMilestoneAction(
   }
 
   try {
+    const writeStartedAt = new Date();
     const result = await createMilestone({
       clientRelationshipId,
       projectId,
       ...milestoneData(values),
     });
     if (result.status !== "saved") return writeFailure(result, values);
+    notifyIfEnteredReview(clientRelationshipId, result.id, values, writeStartedAt);
   } catch (error: unknown) {
     console.error("Failed to create milestone", error);
     return { status: "error", values, errors: {}, formError: SAVE_ERROR };
@@ -181,6 +204,7 @@ export async function updateMilestoneAction(
   }
 
   try {
+    const writeStartedAt = new Date();
     const result = await updateMilestone(
       milestoneId,
       clientRelationshipId,
@@ -188,6 +212,7 @@ export async function updateMilestoneAction(
       { projectId, expectedUpdatedAt },
     );
     if (result.status !== "saved") return writeFailure(result, values);
+    notifyIfEnteredReview(clientRelationshipId, milestoneId, values, writeStartedAt);
   } catch (error: unknown) {
     console.error("Failed to update milestone", error);
     return { status: "error", values, errors: {}, formError: SAVE_ERROR };

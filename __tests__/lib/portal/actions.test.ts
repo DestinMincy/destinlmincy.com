@@ -27,6 +27,17 @@ mock.module("@/lib/auth/client-membership", {
 mock.module("@/lib/milestones/queries", {
   namedExports: { addMilestoneApproval },
 });
+// Unit 17 R9: the admin emails. The queued task is run right away here so
+// the test can see which event fired with what.
+const notifyAdminOfMilestoneDecision =
+  mock.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({ status: "sent", sent: 1 }));
+const queueNotification = mock.fn((_label: string, task: () => Promise<unknown>) => {
+  void task();
+});
+mock.module("@/lib/notifications/events", {
+  namedExports: { notifyAdminOfMilestoneDecision },
+});
+mock.module("@/lib/notifications/dispatch", { namedExports: { queueNotification } });
 
 type Actions = typeof import("@/lib/portal/actions");
 
@@ -71,6 +82,8 @@ beforeEach(() => {
     revalidatePath,
     findClientMembershipByClerkUserId,
     addMilestoneApproval,
+    notifyAdminOfMilestoneDecision,
+    queueNotification,
   ]) {
     fn.mock.resetCalls();
   }
@@ -422,4 +435,57 @@ test("a recorded change request succeeds and revalidates", async () => {
 
   assert.equal(result.status, "success");
   assert.ok(revalidatePath.mock.callCount() > 0);
+});
+
+// ── Admin notifications (Unit 17 R9) ─────────────────────────────────────────
+
+test("a recorded approval queues the admin email once, after the write", async () => {
+  signedInMember();
+  let recordedBeforeQueue = false;
+  queueNotification.mock.mockImplementation((_label, task) => {
+    recordedBeforeQueue = addMilestoneApproval.mock.callCount() === 1;
+    void task();
+  });
+
+  const result = await approveMilestone("ms-1", "rel-1");
+
+  assert.deepEqual(result, { status: "success" });
+  assert.equal(recordedBeforeQueue, true);
+  assert.equal(notifyAdminOfMilestoneDecision.mock.callCount(), 1);
+  assert.deepEqual(notifyAdminOfMilestoneDecision.mock.calls[0]?.arguments, [
+    "rel-1",
+    "ms-1",
+    { action: "APPROVED", actorName: "Dana Client" },
+  ]);
+});
+
+test("a recorded change request emails the admin with the client's note", async () => {
+  signedInMember();
+  addMilestoneApproval.mock.mockImplementation(async () => ({
+    status: "recorded",
+    milestoneStatus: "IN_PROGRESS",
+  }));
+
+  await requestMilestoneChanges("m1", "rel-1", IDLE, noteForm("  Bigger logo, please  "));
+
+  assert.equal(notifyAdminOfMilestoneDecision.mock.callCount(), 1);
+  assert.deepEqual(notifyAdminOfMilestoneDecision.mock.calls[0]?.arguments, [
+    "rel-1",
+    "m1",
+    { action: "CHANGES_REQUESTED", actorName: "Dana Client", note: "Bigger logo, please" },
+  ]);
+});
+
+test("an approval that was not recorded emails nobody", async () => {
+  signedInMember();
+  addMilestoneApproval.mock.mockImplementation(async () => ({
+    status: "not-reviewable",
+    milestoneStatus: "APPROVED",
+  }));
+
+  await approveMilestone("ms-1", "rel-1");
+  await requestMilestoneChanges("ms-1", "rel-1", IDLE, noteForm("Change it"));
+
+  assert.equal(queueNotification.mock.callCount(), 0);
+  assert.equal(notifyAdminOfMilestoneDecision.mock.callCount(), 0);
 });

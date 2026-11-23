@@ -5,6 +5,8 @@ import { redirect } from "next/navigation";
 
 import { getAdminUser } from "@/lib/auth/require-admin";
 import { prisma } from "@/lib/db/client";
+import { queueNotification } from "@/lib/notifications/dispatch";
+import { notifyPaymentRequested } from "@/lib/notifications/events";
 import type {
   PaymentGateFieldName,
   PaymentGateFormState,
@@ -200,16 +202,30 @@ async function projectIsSelectable(
 /**
  * `PaymentGate.firstRequestedAt` is when the gate first became ATTACHED, the
  * start of the admin Today wait (Unit 17 R6). Written once: the condition on
- * null keeps a later re-attach from resetting it.
+ * null keeps a later re-attach from resetting it. True when this call wrote
+ * it, which makes this the gate's first ATTACHED.
  */
 async function markFirstRequested(
   clientRelationshipId: string,
   paymentGateId: string,
-): Promise<void> {
-  await prisma.paymentGate.updateMany({
+): Promise<boolean> {
+  const marked = await prisma.paymentGate.updateMany({
     where: { id: paymentGateId, clientRelationshipId, firstRequestedAt: null },
     data: { firstRequestedAt: new Date() },
   });
+  return marked?.count === 1;
+}
+
+/**
+ * Board copy "You’ll get an email when something needs you" (Unit 17 R9):
+ * the client hears about a payment once, when the gate first becomes
+ * ATTACHED with its Stripe link (ATTACHED always requires one). Runs after
+ * the response and never fails the save.
+ */
+function notifyFirstRequest(clientRelationshipId: string, paymentGateId: string): void {
+  queueNotification("payment requested", () =>
+    notifyPaymentRequested(clientRelationshipId, paymentGateId),
+  );
 }
 
 function toPersistedData(values: PaymentGateFormValues) {
@@ -265,7 +281,7 @@ export async function createPaymentGateAction(
       };
     }
 
-    await prisma.paymentGate.create({
+    const created = await prisma.paymentGate.create({
       data: {
         clientRelationshipId,
         ...toPersistedData(values),
@@ -273,6 +289,9 @@ export async function createPaymentGateAction(
       },
       select: { id: true },
     });
+    if (values.status === "ATTACHED" && created?.id) {
+      notifyFirstRequest(clientRelationshipId, created.id);
+    }
   } catch (error: unknown) {
     console.error("Failed to create payment gate", error);
     return { status: "error", values, errors: {}, formError: SAVE_ERROR };
@@ -342,8 +361,11 @@ export async function updatePaymentGateAction(
         formError: "That payment gate no longer exists.",
       };
     }
-    if (values.status === "ATTACHED") {
-      await markFirstRequested(clientRelationshipId, paymentGateId);
+    if (
+      values.status === "ATTACHED" &&
+      (await markFirstRequested(clientRelationshipId, paymentGateId))
+    ) {
+      notifyFirstRequest(clientRelationshipId, paymentGateId);
     }
   } catch (error: unknown) {
     console.error("Failed to update payment gate", error);
@@ -402,8 +424,11 @@ export async function updatePaymentGateStatusAction(
     if (result.count === 0) {
       return { status: "error", error: "Payment gate not found." };
     }
-    if (statusRaw === "ATTACHED") {
-      await markFirstRequested(clientRelationshipId, paymentGateId);
+    if (
+      statusRaw === "ATTACHED" &&
+      (await markFirstRequested(clientRelationshipId, paymentGateId))
+    ) {
+      notifyFirstRequest(clientRelationshipId, paymentGateId);
     }
   } catch (error: unknown) {
     console.error("Failed to update payment gate status", error);

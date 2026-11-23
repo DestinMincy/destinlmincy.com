@@ -115,6 +115,27 @@
   color: var(--red-ink);
 }
 
+.aw-wait__body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* "Send a nudge" (Unit 17 R9): the error line sits under the button. */
+.aw-wait__act {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.aw-wait__act .field-error {
+  margin-top: 4px;
+}
+
+/* The nudge (or the disabled "Resent") stays on the right when it wraps. */
+.aw-wait > :last-child:not(.aw-wait__body) {
+  margin-left: auto;
+}
+
 .aw-wait .aw-wait__sub {
   margin: 2px 0 0;
   color: var(--muted);

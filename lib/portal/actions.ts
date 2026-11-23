@@ -6,6 +6,8 @@ import { revalidatePath } from "next/cache";
 import { findClientMembershipByClerkUserId } from "@/lib/auth/client-membership";
 import type { MilestoneApprovalResult } from "@/lib/milestones/queries";
 import { addMilestoneApproval } from "@/lib/milestones/queries";
+import { queueNotification } from "@/lib/notifications/dispatch";
+import { notifyAdminOfMilestoneDecision } from "@/lib/notifications/events";
 
 async function getAuthenticatedClientMembership(
   clientRelationshipId: string,
@@ -104,6 +106,14 @@ export async function approveMilestone(
     return { status: "error", error: describeApprovalRejection(result) };
   }
 
+  // "Destin will be notified" (Unit 17 R9). After the response; never fails this.
+  queueNotification("milestone approved", () =>
+    notifyAdminOfMilestoneDecision(clientRelationshipId, milestoneId, {
+      action: "APPROVED",
+      actorName: auth.actorName,
+    }),
+  );
+
   revalidatePath(`/portal/projects`);
   return { status: "success" };
 }
@@ -160,6 +170,15 @@ export async function requestMilestoneChanges(
       formError: describeApprovalRejection(result),
     };
   }
+
+  // "Destin sees this right away" (Unit 17 R9), with the client's note.
+  queueNotification("changes requested", () =>
+    notifyAdminOfMilestoneDecision(clientRelationshipId, milestoneId, {
+      action: "CHANGES_REQUESTED",
+      actorName: membership.actorName,
+      note,
+    }),
+  );
 
   revalidatePath(`/portal/projects`);
   return { status: "success", errors: {} };

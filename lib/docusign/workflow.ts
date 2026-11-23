@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 
 import { prisma } from "@/lib/db/client";
 import type { SendEnvelopeOptions } from "@/lib/docusign/client";
+import { queueNotification } from "@/lib/notifications/dispatch";
+import { notifyContractSent } from "@/lib/notifications/events";
 
 /** Marks a contract whose envelope is being created. Never a real DocuSign ID. */
 const PENDING_ENVELOPE_PREFIX = "pending:";
@@ -115,6 +117,14 @@ export async function sendContractToDocuSign(
     });
     if (finalized.count === 0) {
       throw new Error("The DocuSign send claim was lost before it was saved.");
+    }
+
+    // Board copy "You’ll get an email when something needs you" (Unit 17
+    // R9): the first successful send only. After the response; never fails it.
+    if (!contract.sentAt) {
+      queueNotification("contract sent", () =>
+        notifyContractSent(clientRelationshipId, contract.id),
+      );
     }
 
     return { status: "sent", envelopeId: envelope.envelopeId };

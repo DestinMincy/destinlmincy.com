@@ -36,6 +36,8 @@ The repo is a Next.js App Router application under `app/`, `components/`, and `l
 - `lib/billing/` - Clerk subscription entitlement helpers and Stripe payment-link/invoice helpers.
 - `lib/contracts/` - Template versioning, contract generation, PDF rendering, DocuSign orchestration.
 - `lib/storage/` - S3 object storage and signed URL helpers.
+- `lib/notifications/` - Email notifications through Amazon SES (Unit 17): client emails when something needs them (milestone ready for review, invoice attached, contract sent), admin emails on client approvals and change requests, and the manual payment reminder and milestone nudge (one per 24 hours, server-enforced). Delivery never fails the action that triggered it.
+- `lib/integrations/` - Integration event log (verified DocuSign webhook deliveries, signed-PDF archive failures) behind the admin Today Signals panel.
 - `lib/db/` - Prisma client initialization and future data access helpers.
 - `prisma/` - Prisma schema, migrations, and seed workflow.
 - `docker-compose.yml` - Dockerized local Postgres development service.
@@ -63,6 +65,7 @@ Primary relational model:
 - **DocuSign**: envelope workflow, signer routing, signature status, and signature completion events.
 - **PostgreSQL**: app-owned domain data, relationships, contract metadata, template versions, payment gate records, milestones, deliverables, audit-friendly records.
 - **S3 private bucket**: generated contract PDFs and final signed PDFs.
+- **Amazon SES**: outbound notification email from the verified `destinlmincy.com` identity (`NOTIFY_FROM_EMAIL`).
 - **Repo files**: public marketing copy. Blog posts moved to PostgreSQL in Unit 17 (`notes` table); post images are absolute URLs until an upload location is decided.
 
 ## ORM And Migration Model
