@@ -400,6 +400,9 @@ model Contract {
   clientRelationshipId      String
   projectId                 String?
   contractTemplateVersionId String?
+  /// The contract's own name (A15, A19, P06). Set at generation, where it
+  /// defaults to the template's name. Renaming the template never changes it.
+  title                     String         @default("Contract")
   fieldValues               Json?
   status                    ContractStatus @default(DRAFT)
   signerClerkUserId         String?
@@ -425,6 +428,10 @@ model Contract {
   /// Last admin Resend (DocuSign resend); at most one per 24 hours.
   lastReminderAt            DateTime?
   reminderCount             Int            @default(0)
+  /// When the client signer finished signing, from DocuSign. Written once.
+  clientSignedAt            DateTime?
+  /// When the envelope completed (both signatures), from DocuSign.
+  completedAt               DateTime?
   createdAt                 DateTime       @default(now())
   updatedAt                 DateTime       @updatedAt
 
