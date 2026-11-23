@@ -289,6 +289,56 @@ test("switching approval on in review is reported for that cycle, not after a re
   assert.deepEqual(reentered, { status: "saved", id: created.id });
 });
 
+// ── Milestone numbers ────────────────────────────────────────────────────────
+
+async function createNumbered(relationshipId: string, projectId: string, title: string) {
+  const result = await createMilestone({ clientRelationshipId: relationshipId, projectId, title });
+  assert.equal(result.status, "saved");
+  if (result.status !== "saved") throw new Error("milestone was not saved");
+  const { number } = await prisma.milestone.findUniqueOrThrow({
+    where: { id: result.id },
+    select: { number: true },
+  });
+  return { id: result.id, number };
+}
+
+test("milestones are numbered per project and a removed number is not handed out again", async () => {
+  const { relationship, projectA, projectB } = await fixture("numbers");
+
+  const first = await createNumbered(relationship.id, projectA.id, "One");
+  const second = await createNumbered(relationship.id, projectA.id, "Two");
+  const third = await createNumbered(relationship.id, projectA.id, "Three");
+  assert.deepEqual([first.number, second.number, third.number], [1, 2, 3]);
+
+  // Another project in the same relationship starts from 1.
+  const other = await createNumbered(relationship.id, projectB.id, "Other one");
+  assert.equal(other.number, 1);
+
+  // Removing the middle one leaves 1 and 3 as they were; the next is 4.
+  await prisma.milestone.delete({ where: { id: second.id } });
+  const fourth = await createNumbered(relationship.id, projectA.id, "Four");
+  assert.equal(fourth.number, 4);
+
+  const remaining = await prisma.milestone.findMany({
+    where: { projectId: projectA.id },
+    orderBy: { number: "asc" },
+    select: { number: true },
+  });
+  assert.deepEqual(remaining.map((m) => m.number), [1, 3, 4]);
+
+  // The database refuses a duplicate number within a project.
+  await assert.rejects(
+    prisma.milestone.create({
+      data: {
+        clientRelationshipId: relationship.id,
+        projectId: projectA.id,
+        number: 3,
+        title: "Duplicate",
+      },
+    }),
+  );
+});
+
 // ── Deliverables (A14) ───────────────────────────────────────────────────────
 
 test("a deliverable stores its type and visibility and stays inside its project", async () => {
@@ -348,6 +398,7 @@ async function reviewableMilestone(
     data: {
       clientRelationshipId: relationship.id,
       projectId: projectA.id,
+      number: 1,
       title: "Design review",
       status: overrides.status ?? "READY_FOR_REVIEW",
       approvalRequired: overrides.approvalRequired ?? true,

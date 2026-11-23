@@ -75,6 +75,7 @@ test("createMilestone with approvalRequired=true persists the flag", async () =>
   assert.deepEqual(argsOf(milestone.create).data, {
     clientRelationshipId: "rel-1",
     projectId: "proj-1",
+    number: 1,
     title: "Design sign-off",
     status: "IN_PROGRESS",
     targetDate,
@@ -82,6 +83,24 @@ test("createMilestone with approvalRequired=true persists the flag", async () =>
     paymentDependencyId: "gate-1",
     approvalRequired: true,
   });
+});
+
+test("createMilestone numbers the milestone one past the project's highest", async () => {
+  milestone.findFirst.mock.mockImplementation(async () => ({ number: 6 }));
+  milestone.create.mock.mockImplementation(async () => ({ id: "ms-new" }));
+
+  await createMilestone({
+    clientRelationshipId: "rel-1",
+    projectId: "proj-1",
+    title: "Launch",
+  });
+
+  assert.deepEqual(argsOf(milestone.findFirst), {
+    where: { projectId: "proj-1" },
+    orderBy: { number: "desc" },
+    select: { number: true },
+  });
+  assert.equal(argsOf(milestone.create).data.number, 7);
 });
 
 test("createMilestone defaults approvalRequired to false and status to PLANNED", async () => {

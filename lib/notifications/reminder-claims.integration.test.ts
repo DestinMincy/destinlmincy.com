@@ -82,6 +82,7 @@ async function milestoneInReview(
     data: {
       clientRelationshipId: relationship.id,
       projectId: project.id,
+      number: 1,
       title: "Order dashboard",
       status: "READY_FOR_REVIEW",
       approvalRequired: true,

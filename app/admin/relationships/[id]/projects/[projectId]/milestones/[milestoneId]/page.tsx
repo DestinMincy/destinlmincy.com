@@ -66,7 +66,14 @@ export default async function MilestoneDetailPage({
   const base = `/admin/relationships/${id}`;
   const projectHref = `${base}/projects/${projectId}`;
   const milestoneHref = `${projectHref}/milestones/${milestoneId}`;
-  const position = projectMilestones.findIndex((m) => m.id === milestoneId) + 1;
+  // "Milestone 3 of 4" (A13) uses the stored number. A deleted milestone
+  // leaves a gap, and "5 of 4" would read wrong, so the count is shown only
+  // while the project's numbers run 1 to the count with none missing.
+  const total = projectMilestones.length;
+  const unbroken = projectMilestones.every((m) => m.number <= total);
+  const numberLabel = unbroken
+    ? `Milestone ${milestone.number} of ${total}`
+    : `Milestone ${milestone.number}`;
   const client = firstName(relationship.primaryContactName) ?? relationship.name;
   const waitingOnClient =
     milestone.approvalRequired && milestone.status === "READY_FOR_REVIEW";
@@ -87,11 +94,7 @@ export default async function MilestoneDetailPage({
           { label: milestone.title },
         ]}
         title={milestone.title}
-        sub={
-          position > 0
-            ? `Milestone ${position} of ${projectMilestones.length}, ${project.name}`
-            : project.name
-        }
+        sub={`${numberLabel}, ${project.name}`}
         actions={
           <>
             <Link className="btn btn--sm btn--secondary" href={`${milestoneHref}/edit`}>

@@ -327,6 +327,9 @@ model Milestone {
   id                   String          @id @default(cuid())
   clientRelationshipId String
   projectId            String
+  /// Label within the project ("Milestone 3"). Assigned max + 1 on create and
+  /// never changed, so deleting a milestone leaves a gap.
+  number               Int
   title                String
   status               MilestoneStatus @default(PLANNED)
   targetDate           DateTime?
@@ -347,6 +350,7 @@ model Milestone {
   approvals          MilestoneApproval[]
 
   @@unique([id, clientRelationshipId])
+  @@unique([projectId, number])
   @@index([clientRelationshipId])
   @@index([projectId])
   @@map("milestones")

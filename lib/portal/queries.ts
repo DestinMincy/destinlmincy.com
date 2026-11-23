@@ -181,6 +181,8 @@ export interface PortalApproval {
 
 export interface PortalMilestone {
   id: string;
+  /** The milestone's stored number in its project ("Milestone 3"). */
+  number: number;
   title: string;
   status: string;
   targetDate: Date | null;
@@ -241,9 +243,10 @@ export async function getPortalProjectDetail(
       clientFacingDescription: true,
       applicationSite: { select: { type: true } },
       milestones: {
-        orderBy: { createdAt: "asc" },
+        orderBy: { number: "asc" },
         select: {
           id: true,
+          number: true,
           title: true,
           status: true,
           targetDate: true,
@@ -288,6 +291,8 @@ export async function getPortalProjectDetail(
 
 export interface PortalSummaryMilestone {
   id: string;
+  /** The milestone's stored number in its project ("milestone 3"). */
+  number: number;
   title: string;
   status: string;
   approvalRequired: boolean;
@@ -324,9 +329,10 @@ export async function listPortalProjectSummaries(
       targetDate: true,
       applicationSite: { select: { type: true } },
       milestones: {
-        orderBy: { createdAt: "asc" },
+        orderBy: { number: "asc" },
         select: {
           id: true,
+          number: true,
           title: true,
           status: true,
           approvalRequired: true,

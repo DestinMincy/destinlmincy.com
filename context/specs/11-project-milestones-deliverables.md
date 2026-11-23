@@ -15,6 +15,7 @@ Milestones give clients enough visibility without exposing internal task noise. 
 - Create milestones under projects.
 - Fields: title, status, target date, client-facing update, payment dependency, approval required.
 - Status options should be concise: planned, active, blocked, ready for review, approved, complete.
+- Each milestone has a stored `number`, unique within its project, shown wherever the boards number milestones ("Milestone 3 of 4", "Approve milestone 3"). A new milestone takes the project's highest number plus one. Numbers are never reassigned, so a deleted milestone leaves a gap; the "of 4" count is shown only while the numbers run unbroken.
 
 ### Approvals
 

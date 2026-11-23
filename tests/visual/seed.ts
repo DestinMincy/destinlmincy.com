@@ -245,11 +245,12 @@ async function main() {
     ["Order dashboard", "READY_FOR_REVIEW", "2026-11-20", m2.id],
     ["Launch", "PLANNED", "2026-12-06", null],
   ] as const;
-  for (const [title, status, target, dep] of milestones) {
+  for (const [index, [title, status, target, dep]] of milestones.entries()) {
     const m = await prisma.milestone.create({
       data: {
         clientRelationshipId: laurel.id,
         projectId: orderSystem.id,
+        number: index + 1,
         title,
         status,
         targetDate: d(target),
@@ -437,7 +438,7 @@ async function main() {
     },
   });
   await prisma.milestone.create({
-    data: { clientRelationshipId: foothills.id, projectId: fhProject.id, title: "Intake form", status: "IN_PROGRESS", targetDate: d("2026-11-20") },
+    data: { clientRelationshipId: foothills.id, projectId: fhProject.id, number: 1, title: "Intake form", status: "IN_PROGRESS", targetDate: d("2026-11-20") },
   });
 
   const tall = await relationship("Tall Timber Outfitters", "CONTRACTED", ["Lee Park", "lee@talltimber.test"], "2026-11-11");

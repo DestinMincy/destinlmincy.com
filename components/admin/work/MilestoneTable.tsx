@@ -9,6 +9,8 @@ import type {
 
 export interface MilestoneRow {
   id: string;
+  /** The milestone's stored number in its project. */
+  number: number;
   title: string;
   status: MilestoneStatus;
   targetDate: Date | null;
@@ -52,7 +54,7 @@ export function MilestoneTable({
         </tr>
       </thead>
       <tbody>
-        {milestones.map((milestone, index) => {
+        {milestones.map((milestone) => {
           const gate = milestone.paymentDependencyId
             ? gates.get(milestone.paymentDependencyId)
             : undefined;
@@ -60,7 +62,7 @@ export function MilestoneTable({
             <tr key={milestone.id}>
               <td data-label="Milestone">
                 <div className="aw-ms">
-                  <span className="lbl tab aw-ms__num">{index + 1}</span>
+                  <span className="lbl tab aw-ms__num">{milestone.number}</span>
                   <Link className="aw-name" href={`${hrefBase}/${milestone.id}`}>
                     {milestone.title}
                   </Link>

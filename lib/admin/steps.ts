@@ -64,6 +64,7 @@ export const STEP_SOURCE_SELECT = {
     where: { status: { notIn: ["APPROVED", "COMPLETE"] } },
     select: {
       id: true,
+      number: true,
       projectId: true,
       title: true,
       status: true,
@@ -100,6 +101,8 @@ export interface StepSource {
   } & Reminders)[];
   milestones: ({
     id: string;
+    /** The milestone's stored number in its project ("Approve milestone 3"). */
+    number: number;
     projectId: string;
     title: string;
     status: MilestoneStatus;
@@ -151,7 +154,13 @@ export type ClientStep = StepBase & {
         dueDate: Date | null;
         overdue: boolean;
       }
-    | { kind: "milestone-review"; milestoneId: string; projectId: string; title: string }
+    | {
+        kind: "milestone-review";
+        milestoneId: string;
+        projectId: string;
+        number: number;
+        title: string;
+      }
   );
 
 export type Step = YourStep | ClientStep;
@@ -189,6 +198,7 @@ export function deriveSteps(rel: StepSource, now: Date = new Date()): Step[] {
         reminders: { lastReminderAt: m.lastReminderAt, reminderCount: m.reminderCount },
         milestoneId: m.id,
         projectId: m.projectId,
+        number: m.number,
         title: m.title,
       });
     }
@@ -290,7 +300,7 @@ export function stepShort(step: Step): string {
     case "gate-unpaid":
       return step.isDeposit ? "Pay deposit" : `Pay ${step.label}`;
     case "milestone-review":
-      return `Approve “${step.title}”`;
+      return `Approve milestone ${step.number}`;
   }
 }
 

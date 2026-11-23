@@ -58,6 +58,7 @@ function busyOverview(): Overview {
         milestones: [
           {
             id: "ms-1",
+            number: 1,
             title: "Discovery",
             status: "APPROVED",
             approvalRequired: true,
@@ -68,6 +69,8 @@ function busyOverview(): Overview {
           },
           {
             id: "ms-2",
+            // Not its position: milestone 2 was deleted, and numbers are never reused.
+            number: 3,
             title: "Order dashboard",
             status: "READY_FOR_REVIEW",
             approvalRequired: true,
@@ -329,7 +332,7 @@ test("/portal lists only what the client can act on under Your move", async () =
   assert.match(html, /Two things need you\. Everything else is on track\./);
   // The milestone waiting on the client's approval.
   assert.match(html, /Review “Order dashboard”/);
-  assert.match(html, /Order system, milestone 2\. Ready since Nov 13\./);
+  assert.match(html, /Order system, milestone 3\. Ready since Nov 13\./);
   // The attached invoice opens its Stripe link; the pending gate is not a move.
   assert.match(html, /Pay Milestone 2, <span class="tab">\$2,400\.00<\/span>/);
   assert.match(

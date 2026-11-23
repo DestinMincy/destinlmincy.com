@@ -75,9 +75,9 @@ export default async function PortalProjectDetailPage({
 
   const subtitle = projectSubtitle(project);
 
-  const reviews: ReviewMilestone[] = project.milestones.flatMap((m, index) =>
+  const reviews: ReviewMilestone[] = project.milestones.flatMap((m) =>
     isClientReview(m)
-      ? [{ id: m.id, number: index + 1, title: m.title, update: m.clientFacingUpdate }]
+      ? [{ id: m.id, number: m.number, title: m.title, update: m.clientFacingUpdate }]
       : [],
   );
 

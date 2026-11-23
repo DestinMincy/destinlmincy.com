@@ -22,7 +22,7 @@ export type Move =
       title: string;
       projectId: string;
       projectName: string;
-      /** 1-based position of the milestone in its project. */
+      /** The milestone's stored number in its project. */
       number: number;
       readySince: Date;
     }
@@ -42,7 +42,7 @@ export type Move =
 export function buildMoves(overview: PortalOverview): Move[] {
   const moves: Move[] = [];
   for (const project of overview.projects) {
-    project.milestones.forEach((m, index) => {
+    project.milestones.forEach((m) => {
       if (!isClientReview(m)) return;
       moves.push({
         kind: "review",
@@ -50,7 +50,7 @@ export function buildMoves(overview: PortalOverview): Move[] {
         title: m.title,
         projectId: project.id,
         projectName: project.name,
-        number: index + 1,
+        number: m.number,
         readySince: readySince(m),
       });
     });

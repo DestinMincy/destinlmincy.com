@@ -133,10 +133,20 @@ export async function createMilestone(
       return { status: "payment-dependency-invalid" };
     }
 
+    // One past the project's highest number. Numbers are never reassigned,
+    // so a deleted milestone leaves a gap. The unique (projectId, number)
+    // index and the serializable transaction stop two creates sharing one.
+    const last = await tx.milestone.findFirst({
+      where: { projectId: data.projectId },
+      orderBy: { number: "desc" },
+      select: { number: true },
+    });
+
     const created = await tx.milestone.create({
       data: {
         clientRelationshipId: data.clientRelationshipId,
         projectId: data.projectId,
+        number: (last?.number ?? 0) + 1,
         title: data.title,
         status: data.status ?? "PLANNED",
         targetDate: data.targetDate ?? null,

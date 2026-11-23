@@ -123,6 +123,7 @@ async function main() {
     data: {
       clientRelationshipId: relationship.id,
       projectId: project.id,
+      number: 1,
       title: "Foundation verified",
     },
   });
