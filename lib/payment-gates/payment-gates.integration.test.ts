@@ -269,6 +269,7 @@ test("delete refuses a PAID gate and a gate a milestone depends on, else deletes
     data: {
       clientRelationshipId: rel,
       projectId: mine.projectA.id,
+      number: 1,
       title: "Discovery",
       paymentDependencyId: depended.id,
     },
@@ -324,6 +325,7 @@ test("a gate a milestone depends on cannot move to another project", async () =>
     data: {
       clientRelationshipId: rel,
       projectId: projectA.id,
+      number: 1,
       title: "Data model",
       paymentDependencyId: gate.id,
     },
@@ -400,6 +402,7 @@ test("due today is neither overdue nor dropped from this week in the New York ev
     data: {
       clientRelationshipId: rel,
       projectId: projectA.id,
+      number: 1,
       title: "Due today",
       status: "IN_PROGRESS",
       targetDate: dueDay,
