@@ -58,7 +58,7 @@ test("client work stays relationship-scoped and hides archived records", async (
       applicationSiteId: activeApplication.id,
       name: "Active project",
       status: "IN_PROGRESS",
-      clientDescription: "Visible to the client.",
+      clientFacingDescription: "Visible to the client.",
     },
   });
   await prisma.project.create({
@@ -105,9 +105,9 @@ test("client work stays relationship-scoped and hides archived records", async (
     name: invalidProjectName,
     status: "PLANNED",
     summary: null,
-    clientDescription: null,
+    clientFacingDescription: null,
     createsNewAsset: true,
-    startsAt: null,
+    startDate: null,
     targetDate: null,
   });
 
@@ -131,9 +131,9 @@ test("client work stays relationship-scoped and hides archived records", async (
       name: concurrentProjectName,
       status: "PLANNED",
       summary: null,
-      clientDescription: null,
+      clientFacingDescription: null,
       createsNewAsset: false,
-      startsAt: null,
+      startDate: null,
       targetDate: null,
     }),
     prisma.applicationSite.updateMany({

@@ -77,10 +77,10 @@ async function main() {
       name: "Next.js Relationship OS Foundation",
       status: "IN_PROGRESS",
       summary: "Seed project proving the app/site and project shell.",
-      clientDescription:
+      clientFacingDescription:
         "Rebuilding the public site and adding secure client operations.",
       createsNewAsset: false,
-      startsAt: new Date("2026-06-15T00:00:00.000Z"),
+      startDate: new Date("2026-06-15T00:00:00.000Z"),
       targetDate: new Date("2026-09-30T00:00:00.000Z"),
     },
   });

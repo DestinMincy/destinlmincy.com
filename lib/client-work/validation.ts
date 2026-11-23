@@ -144,8 +144,8 @@ export function parseProjectForm(
     applicationSiteId: readField(formData, "applicationSiteId"),
     createsNewAsset: formData.get("createsNewAsset") === "on",
     summary: readField(formData, "summary"),
-    clientDescription: readField(formData, "clientDescription"),
-    startsAt: readField(formData, "startsAt"),
+    clientFacingDescription: readField(formData, "clientFacingDescription"),
+    startDate: readField(formData, "startDate"),
     targetDate: readField(formData, "targetDate"),
   };
   const errors: Partial<Record<ProjectFieldName, string>> = {};
@@ -179,12 +179,12 @@ export function parseProjectForm(
     errors.summary = `Keep the internal summary under ${DESCRIPTION_MAX_LENGTH} characters.`;
   }
 
-  if (values.clientDescription.length > DESCRIPTION_MAX_LENGTH) {
-    errors.clientDescription = `Keep the client description under ${DESCRIPTION_MAX_LENGTH} characters.`;
+  if (values.clientFacingDescription.length > DESCRIPTION_MAX_LENGTH) {
+    errors.clientFacingDescription = `Keep the client description under ${DESCRIPTION_MAX_LENGTH} characters.`;
   }
 
-  if (values.startsAt && !isDateInput(values.startsAt)) {
-    errors.startsAt = "Enter a valid start date.";
+  if (values.startDate && !isDateInput(values.startDate)) {
+    errors.startDate = "Enter a valid start date.";
   }
 
   if (values.targetDate && !isDateInput(values.targetDate)) {
@@ -192,11 +192,11 @@ export function parseProjectForm(
   }
 
   if (
-    !errors.startsAt &&
+    !errors.startDate &&
     !errors.targetDate &&
-    values.startsAt &&
+    values.startDate &&
     values.targetDate &&
-    values.targetDate < values.startsAt
+    values.targetDate < values.startDate
   ) {
     errors.targetDate = "Target date cannot be before the start date.";
   }

@@ -60,8 +60,8 @@ test("project form accepts scoped work metadata", () => {
       status: "IN_PROGRESS",
       applicationSiteId: "site_123",
       summary: "Internal summary",
-      clientDescription: "Client-facing description",
-      startsAt: "2026-08-01",
+      clientFacingDescription: "Client-facing description",
+      startDate: "2026-08-01",
       targetDate: "2026-09-30",
     }),
   );
@@ -77,7 +77,7 @@ test("project form rejects contradictory asset choices and reversed dates", () =
     status: "PLANNED",
     applicationSiteId: "site_123",
     createsNewAsset: "on",
-    startsAt: "2026-09-30",
+    startDate: "2026-09-30",
     targetDate: "2026-09-01",
   });
   const result = parseProjectForm(data);

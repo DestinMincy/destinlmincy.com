@@ -30,9 +30,9 @@ const baseInput = {
   applicationSiteId: "",
   name: "Website rebuild",
   summary: null,
-  clientDescription: null,
+  clientFacingDescription: null,
   createsNewAsset: false,
-  startsAt: null,
+  startDate: null,
   targetDate: null,
 } as const;
 

@@ -91,7 +91,7 @@ export default async function PortalProjectDetailPage({
   const deliverableRows = [...deliverables.values()].sort(
     (a, b) => b.createdAt.getTime() - a.createdAt.getTime(),
   );
-  const description = project.clientFacingDescription ?? project.clientDescription;
+  const description = project.clientFacingDescription;
   const hasSide = deliverableRows.length > 0 || Boolean(description);
 
   return (

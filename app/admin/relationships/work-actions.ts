@@ -196,9 +196,9 @@ export async function createProjectAction(
       name: values.name,
       status: values.status,
       summary: values.summary || null,
-      clientDescription: values.clientDescription || null,
+      clientFacingDescription: values.clientFacingDescription || null,
       createsNewAsset: values.createsNewAsset,
-      startsAt: dateInputToDate(values.startsAt),
+      startDate: dateInputToDate(values.startDate),
       targetDate: dateInputToDate(values.targetDate),
     });
 
@@ -271,9 +271,9 @@ export async function updateProjectAction(
         name: values.name,
         status: values.status,
         summary: values.summary || null,
-        clientDescription: values.clientDescription || null,
+        clientFacingDescription: values.clientFacingDescription || null,
         createsNewAsset: values.createsNewAsset,
-        startsAt: dateInputToDate(values.startsAt),
+        startDate: dateInputToDate(values.startDate),
         targetDate: dateInputToDate(values.targetDate),
       },
     );

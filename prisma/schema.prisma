@@ -211,14 +211,13 @@ model Project {
   name                 String
   status               ProjectStatus @default(PLANNED)
   summary              String?
-  clientDescription    String?
   createsNewAsset      Boolean       @default(false)
-  startsAt             DateTime?
   targetDate           DateTime?
   createdAt            DateTime      @default(now())
   updatedAt            DateTime      @updatedAt
 
   startDate               DateTime?
+  /// What the client reads on the portal project page.
   clientFacingDescription String?
   archivedAt              DateTime?
 

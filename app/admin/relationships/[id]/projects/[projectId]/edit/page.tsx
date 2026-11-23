@@ -72,8 +72,8 @@ export default async function EditProjectPage({
             applicationSiteId: project.applicationSiteId ?? "",
             createsNewAsset: project.createsNewAsset,
             summary: project.summary ?? "",
-            clientDescription: project.clientDescription ?? "",
-            startsAt: dateToInputValue(project.startsAt),
+            clientFacingDescription: project.clientFacingDescription ?? "",
+            startDate: dateToInputValue(project.startDate),
             targetDate: dateToInputValue(project.targetDate),
           }}
           submitLabel="Save project"

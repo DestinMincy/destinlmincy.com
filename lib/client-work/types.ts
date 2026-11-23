@@ -99,8 +99,8 @@ export interface ProjectFormValues {
   applicationSiteId: string;
   createsNewAsset: boolean;
   summary: string;
-  clientDescription: string;
-  startsAt: string;
+  clientFacingDescription: string;
+  startDate: string;
   targetDate: string;
 }
 
@@ -119,8 +119,8 @@ export const EMPTY_PROJECT_FORM_VALUES: ProjectFormValues = {
   applicationSiteId: "",
   createsNewAsset: false,
   summary: "",
-  clientDescription: "",
-  startsAt: "",
+  clientFacingDescription: "",
+  startDate: "",
   targetDate: "",
 } as const;
 

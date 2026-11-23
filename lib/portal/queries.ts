@@ -144,7 +144,7 @@ export interface PortalProject {
   name: string;
   status: string;
   targetDate: Date | null;
-  clientDescription: string | null;
+  clientFacingDescription: string | null;
 }
 
 export async function listPortalProjects(
@@ -161,7 +161,7 @@ export async function listPortalProjects(
       name: true,
       status: true,
       targetDate: true,
-      clientDescription: true,
+      clientFacingDescription: true,
     },
   });
   return rows;
@@ -202,9 +202,7 @@ export interface PortalDeliverable {
 }
 
 export interface PortalProjectDetail extends PortalProject {
-  /** startDate, else the older startsAt column. */
   startDate: Date | null;
-  clientFacingDescription: string | null;
   /** ApplicationSiteType of the linked application or site, if any. */
   siteType: string | null;
   milestones: PortalMilestone[];
@@ -230,9 +228,7 @@ export async function getPortalProjectDetail(
       name: true,
       status: true,
       targetDate: true,
-      clientDescription: true,
       startDate: true,
-      startsAt: true,
       clientFacingDescription: true,
       applicationSite: { select: { type: true } },
       milestones: {
@@ -270,10 +266,9 @@ export async function getPortalProjectDetail(
 
   if (!project) return null;
 
-  const { applicationSite, startsAt, ...rest } = project;
+  const { applicationSite, ...rest } = project;
   return {
     ...rest,
-    startDate: project.startDate ?? startsAt,
     siteType: applicationSite?.type ?? null,
   };
 }

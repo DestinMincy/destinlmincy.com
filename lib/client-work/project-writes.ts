@@ -8,9 +8,9 @@ export interface ProjectWriteInput {
   name: string;
   status: ProjectStatus;
   summary: string | null;
-  clientDescription: string | null;
+  clientFacingDescription: string | null;
   createsNewAsset: boolean;
-  startsAt: Date | null;
+  startDate: Date | null;
   targetDate: Date | null;
 }
 
@@ -114,9 +114,9 @@ export async function createProjectForRelationship(
           name: input.name,
           status: input.status,
           summary: input.summary,
-          clientDescription: input.clientDescription,
+          clientFacingDescription: input.clientFacingDescription,
           createsNewAsset: input.createsNewAsset,
-          startsAt: input.startsAt,
+          startDate: input.startDate,
           targetDate: input.targetDate,
         },
         select: { id: true },
@@ -174,9 +174,9 @@ export async function updateProjectForRelationship(
           name: input.name,
           status: input.status,
           summary: input.summary,
-          clientDescription: input.clientDescription,
+          clientFacingDescription: input.clientFacingDescription,
           createsNewAsset: input.createsNewAsset,
-          startsAt: input.startsAt,
+          startDate: input.startDate,
           targetDate: input.targetDate,
         },
       });

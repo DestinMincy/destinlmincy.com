@@ -143,13 +143,13 @@ export function ProjectForm({
       </div>
 
       <div className="aw-form__row">
-        <FormField id="startsAt" label="Start date" error={state.errors.startsAt}>
+        <FormField id="startDate" label="Start date" error={state.errors.startDate}>
           {(control) => (
             <input
               {...control}
               className="input"
               type="date"
-              defaultValue={values.startsAt}
+              defaultValue={values.startDate}
             />
           )}
         </FormField>
@@ -171,9 +171,9 @@ export function ProjectForm({
       </div>
 
       <FormField
-        id="clientDescription"
+        id="clientFacingDescription"
         label="Client-facing description"
-        error={state.errors.clientDescription}
+        error={state.errors.clientFacingDescription}
       >
         {(control) => (
           <>
@@ -182,7 +182,7 @@ export function ProjectForm({
               className="textarea"
               rows={3}
               maxLength={2000}
-              defaultValue={values.clientDescription}
+              defaultValue={values.clientFacingDescription}
             />
             <p className="help">Shows on the client’s project page.</p>
           </>

@@ -97,7 +97,7 @@ export default async function ProjectsPage({ params }: ProjectsPageProps) {
                       )}
                     </td>
                     <td data-label="Start">
-                      <DayCell date={project.startDate ?? project.startsAt} />
+                      <DayCell date={project.startDate} />
                     </td>
                     <td data-label="Target">
                       <DayCell date={project.targetDate} />

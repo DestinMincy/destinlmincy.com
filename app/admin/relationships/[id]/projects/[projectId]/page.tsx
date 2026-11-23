@@ -69,9 +69,8 @@ export default async function ProjectDetailPage({
 
   const base = `/admin/relationships/${id}`;
   const projectHref = `${base}/projects/${projectId}`;
-  const start = project.startDate ?? project.startsAt;
-  const clientDescription =
-    project.clientFacingDescription ?? project.clientDescription;
+  const start = project.startDate;
+  const clientDescription = project.clientFacingDescription;
   const sub =
     project.applicationSite && siteType
       ? `${relationship.name}. ${APPLICATION_SITE_TYPE_LABELS[siteType]}: ${project.applicationSite.name}.`
