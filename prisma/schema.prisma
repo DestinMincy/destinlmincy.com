@@ -270,6 +270,9 @@ model PaymentGate {
   id                   String            @id @default(cuid())
   clientRelationshipId String
   projectId            String?
+  /// The contract whose payment terms this gate belongs to (Unit 09). Optional:
+  /// a gate may also hang off the relationship or a project alone.
+  contractId           String?
   label                String
   status               PaymentGateStatus @default(PENDING)
   paymentType          PaymentGateType   @default(FULL_UPFRONT)
@@ -283,14 +286,18 @@ model PaymentGate {
   firstRequestedAt     DateTime?
   lastReminderAt       DateTime?
   reminderCount        Int               @default(0)
+  /// When the gate moved to PAID. Null in every other status.
+  paidAt               DateTime?
   createdAt            DateTime          @default(now())
   updatedAt            DateTime          @updatedAt
 
   clientRelationship ClientRelationship @relation(fields: [clientRelationshipId], references: [id], onDelete: Cascade)
   project            Project?           @relation(fields: [projectId, clientRelationshipId], references: [id, clientRelationshipId], onDelete: Restrict)
+  contract           Contract?          @relation(fields: [contractId, clientRelationshipId], references: [id, clientRelationshipId], onDelete: Restrict)
 
   @@index([clientRelationshipId])
   @@index([projectId])
+  @@index([contractId])
   @@map("payment_gates")
 }
 
@@ -421,6 +428,7 @@ model Contract {
 
   clientRelationship ClientRelationship       @relation(fields: [clientRelationshipId], references: [id], onDelete: Cascade)
   templateVersion    ContractTemplateVersion? @relation(fields: [contractTemplateVersionId], references: [id])
+  paymentGates       PaymentGate[]
 
   @@unique([id, clientRelationshipId])
   @@index([clientRelationshipId])
