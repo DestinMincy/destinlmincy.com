@@ -1,3 +1,4 @@
+import { CLIENT_VISIBLE_CONTRACT_STATUSES } from "@/lib/contracts/visibility";
 import { prisma } from "@/lib/db/client";
 import type { Prisma } from "@/lib/generated/prisma/client";
 
@@ -7,7 +8,8 @@ import type { Prisma } from "@/lib/generated/prisma/client";
 
 export interface PortalContract {
   id: string;
-  templateName: string;
+  /** The contract's own title (`Contract.title`). */
+  title: string;
   status: string;
   createdAt: Date;
   /** Whether a generated PDF is stored, so the portal can offer a download. */
@@ -20,28 +22,26 @@ export async function listPortalContracts(
   clientRelationshipId: string,
 ): Promise<PortalContract[]> {
   const rows = await prisma.contract.findMany({
-    where: { clientRelationshipId },
+    // Unsent contracts are never shown to a client.
+    where: {
+      clientRelationshipId,
+      status: { in: [...CLIENT_VISIBLE_CONTRACT_STATUSES] },
+    },
     orderBy: { createdAt: "desc" },
     select: {
       id: true,
+      title: true,
       status: true,
       createdAt: true,
       s3Key: true,
       signedS3Key: true,
-      templateVersion: {
-        select: {
-          contractTemplate: {
-            select: { name: true },
-          },
-        },
-      },
     },
   });
   // Only whether a document exists is exposed, never the S3 key itself: the
   // download route resolves the key server-side.
   return rows.map((r) => ({
     id: r.id,
-    templateName: r.templateVersion?.contractTemplate?.name ?? "Unknown",
+    title: r.title,
     status: r.status,
     createdAt: r.createdAt,
     hasGeneratedPdf: r.s3Key !== null,
@@ -383,9 +383,10 @@ export interface PortalOverviewApproval {
 
 export interface PortalOverviewContract {
   id: string;
-  templateName: string;
-  /** Last change to the row; for a COMPLETE contract, when it completed. */
-  updatedAt: Date;
+  /** The contract's own title (`Contract.title`). */
+  title: string;
+  /** When both parties had signed, from DocuSign. */
+  completedAt: Date;
 }
 
 export interface PortalOverview {
@@ -433,15 +434,9 @@ export async function getPortalOverview(
     }),
     prisma.contract.findMany({
       where: { clientRelationshipId, status: "COMPLETE" },
-      orderBy: { updatedAt: "desc" },
+      orderBy: [{ completedAt: { sort: "desc", nulls: "last" } }, { updatedAt: "desc" }],
       take: 10,
-      select: {
-        id: true,
-        updatedAt: true,
-        templateVersion: {
-          select: { contractTemplate: { select: { name: true } } },
-        },
-      },
+      select: { id: true, title: true, completedAt: true, updatedAt: true },
     }),
   ]);
 
@@ -458,8 +453,10 @@ export async function getPortalOverview(
     })),
     completedContracts: contracts.map((c) => ({
       id: c.id,
-      templateName: c.templateVersion?.contractTemplate?.name ?? "Contract",
-      updatedAt: c.updatedAt,
+      title: c.title,
+      // Only archival writes COMPLETE, and it stamps completedAt with it. The
+      // fallback covers a row completed some other way.
+      completedAt: c.completedAt ?? c.updatedAt,
     })),
   };
 }
@@ -499,16 +496,18 @@ export async function getPortalActionItems(
 
 export interface PortalContractRow {
   id: string;
-  templateName: string;
+  /** The contract's own title (`Contract.title`). */
+  title: string;
   /** The template version the contract was generated from, when known. */
   versionNumber: number | null;
   status: string;
   createdAt: Date;
   /**
-   * Last change to the row. No signed timestamp is stored, so for a COMPLETE
-   * contract this stands in as the signed date (completion is the last write).
+   * The date for the "Signed" column (P06), from DocuSign: when both parties
+   * had signed a COMPLETE contract, or when the client signed one that still
+   * waits on the countersignature. Null until the client has signed.
    */
-  updatedAt: Date;
+  signedAt: Date | null;
   hasGeneratedPdf: boolean;
   hasSignedPdf: boolean;
 }
@@ -517,31 +516,38 @@ export async function listPortalContractRows(
   clientRelationshipId: string,
 ): Promise<PortalContractRow[]> {
   const rows = await prisma.contract.findMany({
-    where: { clientRelationshipId },
+    // Unsent contracts are never shown to a client.
+    where: {
+      clientRelationshipId,
+      status: { in: [...CLIENT_VISIBLE_CONTRACT_STATUSES] },
+    },
     orderBy: { createdAt: "desc" },
     select: {
       id: true,
+      title: true,
       status: true,
       createdAt: true,
       updatedAt: true,
+      clientSignedAt: true,
+      completedAt: true,
       s3Key: true,
       signedS3Key: true,
-      templateVersion: {
-        select: {
-          versionNumber: true,
-          contractTemplate: { select: { name: true } },
-        },
-      },
+      templateVersion: { select: { versionNumber: true } },
     },
   });
   // As in listPortalContracts: only whether a document exists is exposed.
   return rows.map((r) => ({
     id: r.id,
-    templateName: r.templateVersion?.contractTemplate?.name ?? "Unknown",
+    title: r.title,
     versionNumber: r.templateVersion?.versionNumber ?? null,
     status: r.status,
     createdAt: r.createdAt,
-    updatedAt: r.updatedAt,
+    signedAt:
+      r.status === "COMPLETE"
+        ? (r.completedAt ?? r.updatedAt)
+        : r.status === "CLIENT_SIGNED"
+          ? (r.clientSignedAt ?? r.updatedAt)
+          : null,
     hasGeneratedPdf: r.s3Key !== null,
     hasSignedPdf: r.signedS3Key !== null,
   }));

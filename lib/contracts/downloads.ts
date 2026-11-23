@@ -1,3 +1,4 @@
+import { CLIENT_VISIBLE_CONTRACT_STATUSES } from "@/lib/contracts/visibility";
 import { prisma } from "@/lib/db/client";
 
 /**
@@ -38,8 +39,9 @@ export interface ContractDownloadRequest {
 export type ContractDownloadResolution =
   | { status: "ok"; key: string }
   /**
-   * The contract does not exist, the caller may not read it, or the requested
-   * document has not been stored. All three collapse into one result so the
+   * The contract does not exist, the caller may not read it (another
+   * relationship's, or one not yet sent to the client), or the requested
+   * document has not been stored. They all collapse into one result so the
    * response cannot be used to probe which contracts exist.
    */
   | { status: "not-found" };
@@ -63,10 +65,16 @@ export async function resolveContractDownload(
 
   const contract = await prisma.contract.findFirst({
     // An admin may read any relationship's contract; everyone else is pinned
-    // to their own. `clientRelationshipId` is non-null here for non-admins.
+    // to their own, and only once it has been sent: an unsent contract
+    // (DRAFT, GENERATED) answers "not found", so a client cannot tell it
+    // exists. `clientRelationshipId` is non-null here for non-admins.
     where: isAdmin
       ? { id: contractId }
-      : { id: contractId, clientRelationshipId: clientRelationshipId! },
+      : {
+          id: contractId,
+          clientRelationshipId: clientRelationshipId!,
+          status: { in: [...CLIENT_VISIBLE_CONTRACT_STATUSES] },
+        },
     select: { s3Key: true, signedS3Key: true },
   });
 

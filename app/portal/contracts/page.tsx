@@ -13,7 +13,11 @@ export const metadata: Metadata = {
   title: "Contracts",
 };
 
-/** ContractStatus in the client's words (P06). */
+/**
+ * ContractStatus in the client's words (P06). DRAFT and GENERATED are never
+ * listed here (`CLIENT_VISIBLE_CONTRACT_STATUSES`); their entries only keep
+ * the map total.
+ */
 const CONTRACT_STATUS: Record<ContractStatus, { label: string; pill: string }> = {
   DRAFT: { label: "Draft", pill: "pill--neutral" },
   GENERATED: { label: "Not sent yet", pill: "pill--neutral" },
@@ -114,7 +118,7 @@ export default async function PortalContractsPage({
                 return (
                   <tr key={contract.id}>
                     <td data-label="Document">
-                      <strong>{contract.templateName}</strong>
+                      <strong>{contract.title}</strong>
                       {contract.versionNumber !== null ? (
                         <p className="lbl">Version {contract.versionNumber}</p>
                       ) : null}
@@ -125,9 +129,9 @@ export default async function PortalContractsPage({
                       </span>
                     </td>
                     <td data-label="Signed">
-                      {contract.status === "COMPLETE" ? (
+                      {contract.signedAt ? (
                         <span className="tab">
-                          {signedDate.format(contract.updatedAt)}
+                          {signedDate.format(contract.signedAt)}
                         </span>
                       ) : (
                         "None"

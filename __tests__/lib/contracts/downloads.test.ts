@@ -83,11 +83,52 @@ test("a non-admin lookup is scoped to the caller's own relationship", async () =
     status: "ok",
     key: "contracts/rel-1/generated.pdf",
   });
-  // The relationship must be part of the query, not applied afterwards.
+  // The relationship and the sent-only rule must be part of the query, not
+  // applied afterwards.
   assert.deepEqual(argsOf(contract.findFirst).where, {
     id: "c1",
     clientRelationshipId: "rel-1",
+    status: { in: ["SENT_FOR_SIGNING", "CLIENT_SIGNED", "COMPLETE", "VOIDED"] },
   });
+});
+
+test("a non-admin asking for an unsent contract gets not-found, for either document", async () => {
+  // A DRAFT or GENERATED contract in the caller's own relationship: the
+  // status filter in the query matches nothing, exactly as for a contract
+  // that does not exist.
+  contract.findFirst.mock.mockImplementation(async (args: unknown) => {
+    const where = (args as { where: { status?: { in: string[] } } }).where;
+    const row = { status: "GENERATED", s3Key: "contracts/rel-1/generated.pdf", signedS3Key: null };
+    return !where.status || where.status.in.includes(row.status) ? row : null;
+  });
+
+  for (const kind of ["generated", "signed"] as const) {
+    const result = await resolveContractDownload({
+      contractId: "c1",
+      kind,
+      isAdmin: false,
+      clientRelationshipId: "rel-1",
+    });
+    assert.deepEqual(result, { status: "not-found" });
+  }
+});
+
+test("an admin can still download an unsent contract", async () => {
+  contract.findFirst.mock.mockImplementation(async (args: unknown) => {
+    const where = (args as { where: { status?: { in: string[] } } }).where;
+    const row = { status: "DRAFT", s3Key: "contracts/rel-1/generated.pdf", signedS3Key: null };
+    return !where.status || where.status.in.includes(row.status) ? row : null;
+  });
+
+  const result = await resolveContractDownload({
+    contractId: "c1",
+    kind: "generated",
+    isAdmin: true,
+    clientRelationshipId: null,
+  });
+
+  assert.deepEqual(result, { status: "ok", key: "contracts/rel-1/generated.pdf" });
+  assert.deepEqual(argsOf(contract.findFirst).where, { id: "c1" });
 });
 
 test("a non-admin with no membership is refused without querying", async () => {

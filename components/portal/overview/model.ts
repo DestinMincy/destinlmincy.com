@@ -154,8 +154,8 @@ export function buildActivity(
   for (const c of overview.completedContracts) {
     items.push({
       id: `signed-${c.id}`,
-      at: c.updatedAt,
-      text: `${c.templateName} signed by both.`,
+      at: c.completedAt,
+      text: `${c.title} signed by both.`,
     });
   }
   return items.sort((a, b) => b.at.getTime() - a.at.getTime()).slice(0, limit);
