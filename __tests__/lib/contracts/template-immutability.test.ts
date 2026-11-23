@@ -114,7 +114,13 @@ function backModel(name: keyof typeof store, model: Record<string, PrismaOpMock>
   });
 }
 
-const contractTemplate = prismaModel("findFirst", "findUnique", "update", "updateMany");
+const contractTemplate = prismaModel(
+  "findFirst",
+  "findUnique",
+  "create",
+  "update",
+  "updateMany",
+);
 const contractTemplateVersion = prismaModel(
   "findFirst",
   "findUnique",
@@ -161,6 +167,7 @@ type Queries = typeof import("@/lib/contracts/queries");
 let startNewDraftVersionAction: Actions["startNewDraftVersionAction"];
 let saveContractTemplateDraftAction: Actions["saveContractTemplateDraftAction"];
 let publishContractTemplateVersionFormAction: Actions["publishContractTemplateVersionFormAction"];
+let createContractTemplateAction: Actions["createContractTemplateAction"];
 let updateContractTemplateDraft: Queries["updateContractTemplateDraft"];
 
 const PUBLISHED_AT = new Date("2026-09-20T10:00:00.000Z");
@@ -178,6 +185,7 @@ before(async () => {
     startNewDraftVersionAction,
     saveContractTemplateDraftAction,
     publishContractTemplateVersionFormAction,
+    createContractTemplateAction,
   } = await import("@/lib/contracts/actions"));
   ({ updateContractTemplateDraft } = await import("@/lib/contracts/queries"));
 });
@@ -281,4 +289,177 @@ test("a second publish never re-stamps an already published version", async () =
 
   assert.equal(store.contractTemplateVersion[0]!.publishedAt, PUBLISHED_AT);
   assert.equal(store.contractTemplateVersion[1]!.publishedAt, v2PublishedAt);
+});
+
+// ── Publishing checks the template's status ──────────────────────────────────
+
+test("an archived template is never republished, even with an unpublished version", async () => {
+  await startNewDraftVersionAction("tpl-1", new FormData());
+  store.contractTemplate[0]!.status = "ARCHIVED";
+  writes.length = 0;
+
+  await publishContractTemplateVersionFormAction("tpl-1", new FormData());
+
+  assert.equal(store.contractTemplate[0]!.status, "ARCHIVED");
+  assert.equal(store.contractTemplateVersion[1]!.publishedAt, null);
+  assert.deepEqual(writes, [], "nothing may be written for an archived template");
+});
+
+// ── A18: Publish from the editor ─────────────────────────────────────────────
+
+function publishForm(snapshot: unknown, token: Date): FormData {
+  const data = saveForm(snapshot, token);
+  data.set("intent", "publish");
+  return data;
+}
+
+test("Publish in the editor saves the draft and then publishes it", async () => {
+  await startNewDraftVersionAction("tpl-1", new FormData());
+  const token = store.contractTemplate[0]!.updatedAt as Date;
+
+  await assert.rejects(
+    saveContractTemplateDraftAction("tpl-1", { status: "idle" }, publishForm(REWRITTEN, token)),
+    /REDIRECT/,
+    "a successful publish leaves the editor for the template page",
+  );
+
+  const v2 = store.contractTemplateVersion[1]!;
+  assert.deepEqual(v2.snapshot, REWRITTEN, "what was on screen is what is published");
+  assert.ok((v2.publishedAt as unknown) instanceof Date);
+  assert.equal(store.contractTemplate[0]!.status, "PUBLISHED");
+});
+
+test("Publish is refused with the reasons, and the draft is still saved", async () => {
+  await startNewDraftVersionAction("tpl-1", new FormData());
+  const token = store.contractTemplate[0]!.updatedAt as Date;
+  const blocked = {
+    ...REWRITTEN,
+    variables: [
+      ...REWRITTEN.variables,
+      { key: "startDate", label: "Start date", required: false },
+    ],
+  };
+
+  const state = await saveContractTemplateDraftAction(
+    "tpl-1",
+    { status: "idle" },
+    publishForm(blocked, token),
+  );
+
+  assert.equal(state.status, "error");
+  assert.deepEqual(state.publishBlockers, [
+    "“startDate” is defined but never used. Use it or remove it.",
+  ]);
+  assert.ok(state.concurrencyToken, "the save went through, so the editor gets a fresh token");
+  const v2 = store.contractTemplateVersion[1]!;
+  assert.deepEqual(v2.snapshot, blocked);
+  assert.equal(v2.publishedAt, null);
+  assert.equal(store.contractTemplate[0]!.status, "DRAFT");
+});
+
+// ── A16: Start from ──────────────────────────────────────────────────────────
+
+function createForm(name: string, startFrom = ""): FormData {
+  const data = new FormData();
+  data.set("name", name);
+  data.set("startFrom", startFrom);
+  return data;
+}
+
+const IDLE_CREATE = {
+  status: "idle" as const,
+  values: { name: "", startFrom: "" },
+  errors: {},
+};
+
+test("a blank template starts with an empty draft v1", async () => {
+  await assert.rejects(
+    createContractTemplateAction(IDLE_CREATE, createForm("Care plan")),
+    /REDIRECT/,
+  );
+
+  const created = store.contractTemplate[1]!;
+  assert.equal(created.name, "Care plan");
+  assert.equal(created.status, "DRAFT");
+  const draft = store.contractTemplateVersion.find((v) => v.contractTemplateId === created.id);
+  assert.deepEqual(draft?.snapshot, { blocks: [], variables: [] });
+  assert.equal(draft?.versionNumber, 1);
+  assert.equal(draft?.publishedAt, null);
+});
+
+test("Start from copies a published version into a new draft and never touches the source", async () => {
+  const v1Before = structuredClone(store.contractTemplateVersion[0]);
+
+  await assert.rejects(
+    createContractTemplateAction(IDLE_CREATE, createForm("Web app build, retail", "ver-1")),
+    /REDIRECT/,
+  );
+
+  const created = store.contractTemplate[1]!;
+  const draft = store.contractTemplateVersion.find((v) => v.contractTemplateId === created.id);
+  assert.deepEqual(draft?.snapshot, ORIGINAL);
+  assert.equal(draft?.publishedAt, null, "the copy is a draft, whatever the source was");
+  assert.deepEqual(store.contractTemplateVersion[0], v1Before, "the source version is immutable");
+  assert.equal(
+    writes.some((w) => w.id === "ver-1" || w.id === "tpl-1"),
+    false,
+    "the source template and version are only read",
+  );
+});
+
+test("a copied draft gets typed fee amounts where the old text converts losslessly", async () => {
+  const legacyFees = (amount: string) => ({
+    id: `f-${amount}`,
+    type: "feeSchedule",
+    content: "Fees",
+    order: 1,
+    data: {
+      kind: "feeSchedule",
+      items: [{ label: "Deposit", amount, dueOn: "On signing" }],
+    },
+  });
+  const source = {
+    blocks: [...ORIGINAL.blocks, legacyFees("3600"), legacyFees("{{depositAmount}}")],
+    variables: [
+      ...ORIGINAL.variables,
+      { key: "depositAmount", label: "Deposit amount", required: true },
+    ],
+  };
+  store.contractTemplateVersion[0]!.snapshot = structuredClone(source);
+
+  await assert.rejects(
+    createContractTemplateAction(IDLE_CREATE, createForm("Copy", "ver-1")),
+    /REDIRECT/,
+  );
+
+  const draft = store.contractTemplateVersion[1]!.snapshot as typeof source;
+  assert.deepEqual((draft.blocks[1] as { data?: unknown } | undefined)?.data, {
+    kind: "feeSchedule",
+    currency: "USD",
+    items: [{ label: "Deposit", amountCents: 360000, dueOn: "On signing" }],
+  });
+  // A {{variable}} amount cannot become a number: carried over as stored.
+  assert.deepEqual(
+    (draft.blocks[2] as { data?: unknown } | undefined)?.data,
+    (source.blocks[2] as { data?: unknown } | undefined)?.data,
+  );
+  // The published source keeps its text amounts.
+  assert.deepEqual(store.contractTemplateVersion[0]!.snapshot, source);
+});
+
+test("an archived template cannot be used as a starting point", async () => {
+  store.contractTemplate[0]!.status = "ARCHIVED";
+
+  const state = await createContractTemplateAction(
+    IDLE_CREATE,
+    createForm("Copy", "ver-1"),
+  );
+
+  assert.equal(state.status, "error");
+  assert.equal(
+    state.formError,
+    "That template is no longer available. Choose another to start from.",
+  );
+  assert.equal(store.contractTemplate.length, 1, "no template is created");
+  assert.equal(store.contractTemplateVersion.length, 1);
 });
