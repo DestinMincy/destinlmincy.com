@@ -9,7 +9,7 @@ const CONTRACT_NAME_SELECT = {
   templateVersion: {
     select: { versionNumber: true, contractTemplate: { select: { name: true } } },
   },
-} as const;
+} satisfies Prisma.ContractSelect;
 
 interface NamedContract {
   templateVersion: {

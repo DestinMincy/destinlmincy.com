@@ -237,7 +237,9 @@ async function contractIsSelectable(
     where: {
       id: contractId,
       clientRelationshipId,
-      ...(currentContractId === contractId ? {} : { status: { not: "VOIDED" } }),
+      ...(currentContractId === contractId
+        ? {}
+        : ({ status: { not: "VOIDED" } } satisfies Prisma.ContractWhereInput)),
     },
     select: { id: true },
   });
