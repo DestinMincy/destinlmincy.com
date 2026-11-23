@@ -100,6 +100,23 @@
   color: var(--ink);
 }
 
+/* Image upload row under the toolbar (not on a board: owner-approved). */
+.an-image {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px 24px;
+  border-top: 1px solid var(--rule);
+  background: var(--ground);
+}
+
+.an-image__file {
+  max-width: 100%;
+  font: inherit;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+
 .an-body {
   border-top: 1px solid var(--rule);
 }

@@ -13,6 +13,15 @@ import {
 import type { DeleteNoteState, NoteFormState } from "@/lib/notes/actions";
 import { previewNoteAction } from "@/lib/notes/actions";
 import {
+  altTextError,
+  insertImageMarkdown,
+  isNoteImageTooLarge,
+  normaliseAltText,
+  NOTE_IMAGE_ACCEPT,
+  NOTE_IMAGE_ERRORS,
+  noteImageMarkdown,
+} from "@/lib/notes/images";
+import {
   NOTE_STATUS_LABELS,
   NOTE_STATUS_PILL,
   type NoteDisplayStatus,
@@ -135,6 +144,12 @@ export function NoteEditor({
   const [isRendering, startRendering] = useTransition();
   const bodyRef = useRef<HTMLTextAreaElement>(null);
 
+  const [imageOpen, setImageOpen] = useState(false);
+  const [imageAlt, setImageAlt] = useState("");
+  const [imageError, setImageError] = useState<string | null>(null);
+  const [isUploading, setIsUploading] = useState(false);
+  const imageFileRef = useRef<HTMLInputElement>(null);
+
   const errors = state.errors;
   const isDraft = status === "DRAFT";
   const busy = isSaving || isDeleting;
@@ -161,6 +176,67 @@ export function NoteEditor({
       el.focus();
       el.setSelectionRange(next.start, next.end);
     });
+  }
+
+  function closeImage() {
+    setImageOpen(false);
+    setImageAlt("");
+    setImageError(null);
+    if (imageFileRef.current) imageFileRef.current.value = "";
+  }
+
+  // Uploads the chosen file, then puts the Markdown image at the cursor.
+  async function insertImage() {
+    const el = bodyRef.current;
+    const file = imageFileRef.current?.files?.[0];
+    const alt = normaliseAltText(imageAlt);
+    const problem = !file
+      ? NOTE_IMAGE_ERRORS.noFile
+      : isNoteImageTooLarge(file.size)
+        ? NOTE_IMAGE_ERRORS.tooLarge
+        : altTextError(alt);
+    if (!el || !file || problem) {
+      setImageError(problem ?? NOTE_IMAGE_ERRORS.uploadFailed);
+      return;
+    }
+
+    setImageError(null);
+    setIsUploading(true);
+    try {
+      const data = new FormData();
+      data.set("file", file);
+      data.set("alt", alt);
+      const response = await fetch("/admin/notes/images", { method: "POST", body: data });
+      const result = (await response.json().catch(() => null)) as {
+        url?: string;
+        alt?: string;
+        error?: string;
+      } | null;
+      if (!response.ok || !result?.url) {
+        setImageError(
+          result?.error ??
+            (response.status === 413 ? NOTE_IMAGE_ERRORS.tooLarge : NOTE_IMAGE_ERRORS.uploadFailed),
+        );
+        return;
+      }
+
+      const next = insertImageMarkdown(
+        el.value,
+        el.selectionStart,
+        el.selectionEnd,
+        noteImageMarkdown(result.alt ?? alt, result.url),
+      );
+      setBody(next.value);
+      closeImage();
+      requestAnimationFrame(() => {
+        el.focus();
+        el.setSelectionRange(next.cursor, next.cursor);
+      });
+    } catch {
+      setImageError(NOTE_IMAGE_ERRORS.uploadFailed);
+    } finally {
+      setIsUploading(false);
+    }
   }
 
   function onTitleChange(value: string) {
@@ -279,7 +355,72 @@ export function NoteEditor({
                   {item.text}
                 </button>
               ))}
+              <button
+                type="button"
+                className="btn btn--sm btn--quiet an-mdbar__btn"
+                aria-expanded={imageOpen}
+                aria-controls="note-image"
+                onClick={() => (imageOpen ? closeImage() : setImageOpen(true))}
+              >
+                Image
+              </button>
             </div>
+            {imageOpen ? (
+              <div className="an-image" id="note-image" role="group" aria-label="Image">
+                <div className="field">
+                  <label htmlFor="note-image-file">Image file</label>
+                  <input
+                    ref={imageFileRef}
+                    id="note-image-file"
+                    type="file"
+                    accept={NOTE_IMAGE_ACCEPT}
+                    className="an-image__file"
+                    aria-describedby="note-image-file-help"
+                  />
+                  <p className="help" id="note-image-file-help">
+                    PNG, JPEG, WebP or AVIF, up to 5 MB.
+                  </p>
+                </div>
+                <div className="field">
+                  <label htmlFor="note-image-alt">Alt text</label>
+                  <input
+                    id="note-image-alt"
+                    type="text"
+                    className="input"
+                    value={imageAlt}
+                    onChange={(event) => setImageAlt(event.target.value)}
+                    autoComplete="off"
+                    aria-describedby="note-image-alt-help"
+                  />
+                  <p className="help" id="note-image-alt-help">
+                    Say what the image shows, for people who can’t see it.
+                  </p>
+                </div>
+                {imageError ? (
+                  <p className="field-error" role="alert">
+                    {imageError}
+                  </p>
+                ) : null}
+                <div className="an-actions">
+                  <button
+                    type="button"
+                    className="btn btn--sm btn--secondary"
+                    onClick={closeImage}
+                    disabled={isUploading}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn--sm btn--primary"
+                    onClick={insertImage}
+                    disabled={isUploading}
+                  >
+                    {isUploading ? "Uploading" : "Insert image"}
+                  </button>
+                </div>
+              </div>
+            ) : null}
             <div className="an-body">
               <label htmlFor="note-body" className="sr-only">
                 Body (Markdown)
