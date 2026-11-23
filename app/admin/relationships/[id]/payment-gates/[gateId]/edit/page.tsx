@@ -6,8 +6,11 @@ import { PageHead } from "@/components/admin/contracts/PageHead";
 import { requireAdminForPage } from "@/lib/auth/require-admin";
 import { dateToInputValue } from "@/lib/client-work/format";
 import { getRelationshipIdentity, listProjects } from "@/lib/client-work/queries";
-import { updatePaymentGateAction } from "@/lib/payment-gates/actions";
-import { getPaymentGate } from "@/lib/payment-gates/queries";
+import {
+  deletePaymentGateAction,
+  updatePaymentGateAction,
+} from "@/lib/payment-gates/actions";
+import { getPaymentGate, listContractOptions } from "@/lib/payment-gates/queries";
 
 import "@/app/styles/admin-c.css";
 
@@ -35,6 +38,8 @@ export default async function EditPaymentGatePage({
     notFound();
   }
 
+  const contractOptions = await listContractOptions(id, gate.contractId);
+
   // Archived projects stay selectable only when the gate already points at one.
   const projectOptions = projects
     .filter((p) => p.status !== "ARCHIVED" || p.id === gate.projectId)
@@ -61,6 +66,7 @@ export default async function EditPaymentGatePage({
           initialValues={{
             label: gate.label,
             projectId: gate.projectId ?? "",
+            contractId: gate.contractId ?? "",
             status: gate.status,
             paymentType: gate.paymentType,
             amount: gate.amount ? gate.amount.toString() : "",
@@ -71,6 +77,8 @@ export default async function EditPaymentGatePage({
             stripeId: gate.stripeId ?? "",
           }}
           projects={projectOptions}
+          contracts={contractOptions}
+          deleteAction={deletePaymentGateAction.bind(null, id, gateId)}
           submitLabel="Save payment"
           cancelHref={`${base}/payment-gates`}
         />

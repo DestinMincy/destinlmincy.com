@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
 import { findClientMembershipByClerkUserId } from "@/lib/auth/client-membership";
+import { formatCalendarDate, formatInstantDay } from "@/lib/dates/calendar";
 import {
   formatPaymentGateAmount,
   isPaymentGateOverdue,
@@ -15,12 +16,6 @@ export const metadata: Metadata = {
   title: "Payments",
 };
 
-const shortDate = new Intl.DateTimeFormat("en-US", {
-  month: "short",
-  day: "numeric",
-  timeZone: "UTC",
-});
-
 /** Table status pill for one gate (P07). */
 function statusPill(
   payment: PortalPaymentRow,
@@ -28,9 +23,8 @@ function statusPill(
 ): { label: string; pill: string } {
   switch (payment.status) {
     case "PAID":
-      // There is no paidAt; the last update is when the gate was marked paid.
       return {
-        label: `Paid ${shortDate.format(payment.updatedAt)}`,
+        label: payment.paidAt ? `Paid ${formatInstantDay(payment.paidAt)}` : "Paid",
         pill: "pill--ok",
       };
     case "WAIVED":
@@ -42,7 +36,7 @@ function statusPill(
       );
       return {
         label: payment.dueDate
-          ? `Due ${shortDate.format(payment.dueDate)}`
+          ? `Due ${formatCalendarDate(payment.dueDate)}`
           : "Due now",
         pill: overdue ? "pill--bad" : "pill--gold",
       };
@@ -50,7 +44,7 @@ function statusPill(
     default:
       return {
         label: payment.dueDate
-          ? `Due ${shortDate.format(payment.dueDate)}`
+          ? `Due ${formatCalendarDate(payment.dueDate)}`
           : "Pending",
         pill: "pill--neutral",
       };
@@ -130,7 +124,7 @@ export default async function PortalPaymentsPage() {
                     </>
                   ) : null}
                   {payment.dueDate
-                    ? `, due ${shortDate.format(payment.dueDate)}`
+                    ? `, due ${formatCalendarDate(payment.dueDate)}`
                     : null}
                 </p>
                 {payment.releasedByMilestone ? (

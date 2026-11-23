@@ -6,6 +6,7 @@ import { PageHead } from "@/components/admin/contracts/PageHead";
 import { requireAdminForPage } from "@/lib/auth/require-admin";
 import { getRelationshipIdentity, listProjects } from "@/lib/client-work/queries";
 import { createPaymentGateAction } from "@/lib/payment-gates/actions";
+import { listContractOptions } from "@/lib/payment-gates/queries";
 import { EMPTY_PAYMENT_GATE_FORM_VALUES } from "@/lib/payment-gates/types";
 
 import "@/app/styles/admin-c.css";
@@ -24,9 +25,10 @@ export default async function NewPaymentGatePage({
   await requireAdminForPage();
 
   const { id } = await params;
-  const [relationship, projects] = await Promise.all([
+  const [relationship, projects, contracts] = await Promise.all([
     getRelationshipIdentity(id),
     listProjects(id),
+    listContractOptions(id),
   ]);
 
   if (!relationship) {
@@ -56,6 +58,7 @@ export default async function NewPaymentGatePage({
           action={createPaymentGateAction.bind(null, id)}
           initialValues={EMPTY_PAYMENT_GATE_FORM_VALUES}
           projects={activeProjects}
+          contracts={contracts}
           submitLabel="Add payment"
           cancelHref={`${base}/payment-gates`}
         />

@@ -4,11 +4,11 @@ import Link from "next/link";
 import {
   GATE_STATUS_LABEL,
   GATE_STATUS_PILL,
-  shortDate,
 } from "@/components/admin/contracts/format";
 import { ReminderButton } from "@/components/admin/ReminderButton";
 import { listAllPayments } from "@/lib/admin/lists";
 import { requireAdminForPage } from "@/lib/auth/require-admin";
+import { formatCalendarDate } from "@/lib/dates/calendar";
 import { formatPaymentGateAmount } from "@/lib/payment-gates/types";
 import { reminderCoolingDown } from "@/lib/reminders";
 
@@ -88,7 +88,7 @@ export default async function AllPaymentsPage() {
                     <td data-label="Due">
                       {gate.dueDate ? (
                         <span className={`tab${gate.overdue ? " al-overdue" : ""}`}>
-                          {shortDate.format(gate.dueDate)}
+                          {formatCalendarDate(gate.dueDate)}
                         </span>
                       ) : (
                         <span className="al-none">Not set</span>

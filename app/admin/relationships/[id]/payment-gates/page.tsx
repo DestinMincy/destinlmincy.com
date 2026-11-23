@@ -6,11 +6,11 @@ import { RelationshipHeader } from "@/components/admin/RelationshipHeader";
 import {
   GATE_STATUS_LABEL,
   GATE_STATUS_PILL,
-  shortDate,
 } from "@/components/admin/contracts/format";
 import { getRelationshipHead } from "@/components/admin/contracts/queries";
 import { requireAdminForPage } from "@/lib/auth/require-admin";
-import { listPaymentGates } from "@/lib/payment-gates/queries";
+import { formatCalendarDate } from "@/lib/dates/calendar";
+import { contractName, listPaymentGates } from "@/lib/payment-gates/queries";
 import {
   PAYMENT_GATE_TYPE_LABELS,
   formatPaymentGateAmount,
@@ -91,9 +91,16 @@ export default async function PaymentGatesPage({
                 return (
                   <tr key={gate.id}>
                     <td data-label="Payment">
-                      <Link className="ac-strong" href={`${base}/${gate.id}/edit`}>
-                        {gate.label}
-                      </Link>
+                      <span>
+                        <Link className="ac-strong" href={`${base}/${gate.id}/edit`}>
+                          {gate.label}
+                        </Link>
+                        {gate.contract ? (
+                          <span className="lbl ac-trunc ap-id" title={contractName(gate.contract)}>
+                            {contractName(gate.contract)}
+                          </span>
+                        ) : null}
+                      </span>
                     </td>
                     <td data-label="Type">{PAYMENT_GATE_TYPE_LABELS[gate.paymentType]}</td>
                     <td data-label="Project">
@@ -109,7 +116,7 @@ export default async function PaymentGatesPage({
                     <td data-label="Due">
                       {gate.dueDate ? (
                         <span>
-                          <span className="tab">{shortDate.format(gate.dueDate)}</span>
+                          <span className="tab">{formatCalendarDate(gate.dueDate)}</span>
                           {overdue ? <span className="ap-overdue">Overdue</span> : null}
                         </span>
                       ) : (

@@ -1,17 +1,22 @@
 import { APPLICATION_SITE_TYPE_LABELS } from "@/lib/client-work/types";
+import { formatCalendarDate } from "@/lib/dates/calendar";
 import type { ApplicationSiteType } from "@/lib/generated/prisma/enums";
 
 /**
  * Formatting and milestone-state helpers shared by the portal overview (P01)
- * and project pages (P03, P04). Dates render in the server's local time zone.
+ * and project pages (P03, P04). Date-only values (target, start and due
+ * dates) go through `formatCalendarDate`, so they never shift with the
+ * server's time zone; `formatShortDate` is for timestamps only.
  */
+
+export { formatCalendarDate };
 
 const shortDate = new Intl.DateTimeFormat("en-US", {
   month: "short",
   day: "numeric",
 });
 
-/** "Nov 13" */
+/** "Nov 13" for a timestamp (approved, created), in the server's zone. */
 export function formatShortDate(date: Date): string {
   return shortDate.format(date);
 }
@@ -84,7 +89,7 @@ export function trackCaption(m: TrackMilestone): { text: string; strong: boolean
   if (m.status === "READY_FOR_REVIEW") return { text: "Ready for review", strong: true };
   if (m.status === "IN_PROGRESS") return { text: "In progress", strong: true };
   if (m.status === "BLOCKED") return { text: "Blocked", strong: true };
-  if (m.targetDate) return { text: `Target ${formatShortDate(m.targetDate)}`, strong: false };
+  if (m.targetDate) return { text: `Target ${formatCalendarDate(m.targetDate)}`, strong: false };
   return { text: "Planned", strong: false };
 }
 

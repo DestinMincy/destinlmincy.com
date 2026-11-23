@@ -7,6 +7,7 @@ import {
   formatMoney,
   formatShortDate,
 } from "@/components/portal/project/format";
+import { formatCalendarDate, formatInstantDay } from "@/lib/dates/calendar";
 import type { PortalOverviewGate, PortalProjectSummary } from "@/lib/portal/queries";
 
 import type { ActivityItem, Move } from "./model";
@@ -59,7 +60,7 @@ export function YourMovePanel({ moves }: { moves: Move[] }) {
                   ) : null}
                 </p>
                 <p className="po-move__why">
-                  {move.dueDate ? `Due ${formatShortDate(move.dueDate)}. ` : null}
+                  {move.dueDate ? `Due ${formatCalendarDate(move.dueDate)}. ` : null}
                   Card or bank transfer through Stripe.
                 </p>
               </div>
@@ -135,7 +136,7 @@ export function ProjectProgressPanel({ project }: { project: PortalProjectSummar
   const total = project.milestones.length;
   const parts: string[] = [];
   if (total > 0) parts.push(`${countApproved(project.milestones)} of ${total} milestones approved.`);
-  if (project.targetDate) parts.push(`Launch target ${formatShortDate(project.targetDate)}.`);
+  if (project.targetDate) parts.push(`Launch target ${formatCalendarDate(project.targetDate)}.`);
   const headingId = `po-project-${project.id}`;
   return (
     <section className="panel po-project" aria-labelledby={headingId}>
@@ -160,10 +161,13 @@ export function ProjectProgressPanel({ project }: { project: PortalProjectSummar
 function gatePill(gate: PortalOverviewGate): { label: string; tone: string } {
   switch (gate.status) {
     case "PAID":
-      return { label: `Paid ${formatShortDate(gate.updatedAt)}`, tone: "pill--ok" };
+      return {
+        label: gate.paidAt ? `Paid ${formatInstantDay(gate.paidAt)}` : "Paid",
+        tone: "pill--ok",
+      };
     case "ATTACHED":
       return {
-        label: gate.dueDate ? `Due ${formatShortDate(gate.dueDate)}` : "Due",
+        label: gate.dueDate ? `Due ${formatCalendarDate(gate.dueDate)}` : "Due",
         tone: "pill--gold",
       };
     case "WAIVED":

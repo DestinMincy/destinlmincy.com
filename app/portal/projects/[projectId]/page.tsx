@@ -12,7 +12,7 @@ import {
   latestApprovalDate,
 } from "@/components/portal/project/ProjectPanels";
 import {
-  formatShortDate,
+  formatCalendarDate,
   isClientReview,
   siteTypeLabel,
 } from "@/components/portal/project/format";
@@ -40,8 +40,8 @@ function projectSubtitle(project: {
   const type = siteTypeLabel(project.siteType);
   if (type) sentences.push(`${type}.`);
   const dates: string[] = [];
-  if (project.startDate) dates.push(`started ${formatShortDate(project.startDate)}`);
-  if (project.targetDate) dates.push(`launch target ${formatShortDate(project.targetDate)}`);
+  if (project.startDate) dates.push(`started ${formatCalendarDate(project.startDate)}`);
+  if (project.targetDate) dates.push(`launch target ${formatCalendarDate(project.targetDate)}`);
   if (dates.length > 0) {
     const text = dates.join(", ");
     sentences.push(`${text[0].toUpperCase()}${text.slice(1)}.`);

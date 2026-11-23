@@ -1,3 +1,4 @@
+import { isCalendarDatePast } from "@/lib/dates/calendar";
 import type { PaymentGateStatus, PaymentGateType } from "@/lib/generated/prisma/enums";
 import {
   PaymentGateStatus as GateStatus,
@@ -39,8 +40,9 @@ export function isPaymentGateSatisfied(status: PaymentGateStatus): boolean {
 }
 
 /**
- * Overdue is derived, not stored: an unsatisfied gate whose due date has
- * passed. Stored status stays PENDING or ATTACHED so admin can still see
+ * Overdue is derived, not stored: an unsatisfied gate whose due day has ended
+ * in the business time zone (America/New_York). A gate is not overdue on its
+ * due date. Stored status stays PENDING or ATTACHED so admin can still see
  * whether a Stripe link was ever attached.
  */
 export function isPaymentGateOverdue(
@@ -49,7 +51,7 @@ export function isPaymentGateOverdue(
 ): boolean {
   if (isPaymentGateSatisfied(gate.status)) return false;
   if (!gate.dueDate) return false;
-  return gate.dueDate.getTime() < now.getTime();
+  return isCalendarDatePast(gate.dueDate, now);
 }
 
 export const PAYMENT_GATE_TYPE_VALUES: PaymentGateType[] =
@@ -65,6 +67,7 @@ export const PAYMENT_GATE_TYPE_LABELS: Record<PaymentGateType, string> = {
 export interface PaymentGateFormValues {
   label: string;
   projectId: string;
+  contractId: string;
   status: PaymentGateStatus;
   paymentType: PaymentGateType;
   amount: string;
@@ -87,6 +90,7 @@ export interface PaymentGateFormState {
 export const EMPTY_PAYMENT_GATE_FORM_VALUES: PaymentGateFormValues = {
   label: "",
   projectId: "",
+  contractId: "",
   status: "PENDING",
   paymentType: "FULL_UPFRONT",
   amount: "",
@@ -113,4 +117,22 @@ export function formatPaymentGateAmount(
   } catch {
     return `${numeric.toFixed(2)} ${currency}`;
   }
+}
+
+/**
+ * `paidAt` for a gate being saved with `nextStatus`: stamped when the gate
+ * moves to PAID, kept while it stays PAID, cleared when it leaves PAID.
+ */
+export function nextPaidAt(
+  previous: { status: PaymentGateStatus; paidAt: Date | null } | null,
+  nextStatus: PaymentGateStatus,
+  now: Date = new Date(),
+): Date | null {
+  if (nextStatus !== "PAID") return null;
+  if (previous?.status === "PAID" && previous.paidAt) return previous.paidAt;
+  return now;
+}
+
+export interface DeletePaymentGateState {
+  error?: string;
 }

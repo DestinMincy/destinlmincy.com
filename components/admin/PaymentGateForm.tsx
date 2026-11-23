@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { useActionState, type MouseEvent } from "react";
 
 import { FormField } from "@/components/admin/FormField";
 import { GATE_STATUS_LABEL } from "@/components/admin/contracts/format";
 import type {
+  DeletePaymentGateState,
   PaymentGateFormState,
   PaymentGateFormValues,
 } from "@/lib/payment-gates/types";
@@ -25,12 +26,27 @@ interface ProjectOption {
   name: string;
 }
 
+interface ContractOption {
+  id: string;
+  name: string;
+}
+
+type DeleteAction = (
+  prevState: DeletePaymentGateState,
+  formData: FormData,
+) => Promise<DeletePaymentGateState>;
+
+const NO_DELETE: DeleteAction = async () => ({});
+
 interface PaymentGateFormProps {
   action: PaymentGateAction;
   initialValues: PaymentGateFormValues;
   projects: ProjectOption[];
+  contracts: ContractOption[];
   submitLabel: string;
   cancelHref: string;
+  /** Edit only: the A21 Delete button. */
+  deleteAction?: DeleteAction;
 }
 
 /** A21: the payment (gate) form for both new and edit. */
@@ -38,8 +54,10 @@ export function PaymentGateForm({
   action,
   initialValues,
   projects,
+  contracts,
   submitLabel,
   cancelHref,
+  deleteAction,
 }: PaymentGateFormProps) {
   const [state, formAction, isPending] = useActionState(action, {
     status: "idle",
@@ -47,7 +65,19 @@ export function PaymentGateForm({
     errors: {},
   });
 
+  const [deleteState, deleteFormAction, isDeleting] = useActionState<
+    DeletePaymentGateState,
+    FormData
+  >(deleteAction ?? NO_DELETE, {});
+  const busy = isPending || isDeleting;
+
   const values = state.status === "idle" ? initialValues : state.values;
+
+  function confirmDelete(event: MouseEvent<HTMLButtonElement>) {
+    if (!window.confirm("Delete this payment? This cannot be undone.")) {
+      event.preventDefault();
+    }
+  }
   const requiredError = state.errors.requiredBeforeWork;
 
   return (
@@ -106,6 +136,23 @@ export function PaymentGateForm({
           )}
         </FormField>
       </div>
+
+      <FormField
+        id="contractId"
+        label="Attached contract (optional)"
+        error={state.errors.contractId}
+      >
+        {(control) => (
+          <select {...control} className="select" defaultValue={values.contractId}>
+            <option value="">None</option>
+            {contracts.map((contract) => (
+              <option key={contract.id} value={contract.id}>
+                {contract.name}
+              </option>
+            ))}
+          </select>
+        )}
+      </FormField>
 
       <div className="ad-form__row">
         <FormField
@@ -234,14 +281,34 @@ export function PaymentGateForm({
         <button
           className="btn btn--sm btn--primary"
           type="submit"
-          disabled={isPending}
+          disabled={busy}
         >
           {isPending ? "Saving" : submitLabel}
         </button>
         <Link className="btn btn--sm btn--secondary" href={cancelHref}>
           Cancel
         </Link>
+        {deleteAction ? (
+          <>
+            <span className="ac-actions__spacer" />
+            <button
+              className="btn btn--sm btn--danger"
+              type="submit"
+              formAction={deleteFormAction}
+              formNoValidate
+              onClick={confirmDelete}
+              disabled={busy}
+            >
+              {isDeleting ? "Deleting" : "Delete"}
+            </button>
+          </>
+        ) : null}
       </div>
+      {deleteState.error ? (
+        <p className="field-error" role="alert">
+          {deleteState.error}
+        </p>
+      ) : null}
     </form>
   );
 }

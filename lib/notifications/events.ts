@@ -1,3 +1,4 @@
+import { formatCalendarDate } from "@/lib/dates/calendar";
 import { prisma } from "@/lib/db/client";
 import type { Prisma } from "@/lib/generated/prisma/client";
 import { formatPaymentGateAmount } from "@/lib/payment-gates/types";
@@ -156,12 +157,6 @@ function skippedUnlessConfigured(what: string): DeliveryResult | null {
   return { status: "skipped" };
 }
 
-const dueDay = new Intl.DateTimeFormat("en-US", {
-  month: "short",
-  day: "numeric",
-  timeZone: "UTC",
-});
-
 // ── Client: milestone ready for review ──────────────────────────────────────
 
 export interface MilestoneEmailFields {
@@ -298,7 +293,7 @@ export function paymentEmail(
   kind: "request" | "reminder",
 ): Omit<EmailMessage, "to"> {
   const amount = formatPaymentGateAmount(gate.amount, gate.currency);
-  const due = gate.dueDate ? `due ${dueDay.format(gate.dueDate)}` : null;
+  const due = gate.dueDate ? `due ${formatCalendarDate(gate.dueDate)}` : null;
   const details = [amount, due].filter(Boolean).join(", ");
   const what = details ? `${gate.label} (${details})` : gate.label;
   const body = composeEmail({

@@ -9,6 +9,7 @@ import type { Prisma } from "@/lib/generated/prisma/client";
 import { queueNotification } from "@/lib/notifications/dispatch";
 import { notifyPaymentRequested } from "@/lib/notifications/events";
 import type {
+  DeletePaymentGateState,
   PaymentGateFieldName,
   PaymentGateFormState,
   PaymentGateFormValues,
@@ -18,10 +19,26 @@ import type {
 import {
   PAYMENT_GATE_STATUS_VALUES,
   PAYMENT_GATE_TYPE_VALUES,
+  nextPaidAt,
 } from "@/lib/payment-gates/types";
 
 const NOT_AUTHORIZED = "You are not authorized to do that.";
 const SAVE_ERROR = "Something went wrong while saving. Try again.";
+const DELETE_ERROR = "Something went wrong while deleting. Try again.";
+const GATE_GONE = "That payment gate no longer exists.";
+const PROJECT_HELD_BY_MILESTONE =
+  "A milestone depends on this payment. Keep it on that milestone’s project.";
+const CONTRACT_NOT_SELECTABLE = "Pick a contract from this relationship.";
+const DELETE_REFUSED_PAID = "A paid payment can’t be deleted.";
+const DELETE_REFUSED_DEPENDENCY =
+  "A milestone depends on this payment. Remove that dependency first.";
+
+/**
+ * Serializable, matching the milestone writes in `lib/milestones/queries.ts`:
+ * a milestone cannot take this gate as its payment dependency between the
+ * dependency check and the gate write.
+ */
+const SERIALIZABLE = { isolationLevel: "Serializable" } as const;
 const MAX_LABEL_LENGTH = 200;
 const MAX_STRIPE_ID_LENGTH = 255;
 const MAX_STRIPE_URL_LENGTH = 2048;
@@ -93,6 +110,7 @@ async function parsePaymentGateForm(
 ): Promise<ParsedPaymentGateForm> {
   const label = readString(formData, "label");
   const projectId = readString(formData, "projectId");
+  const contractId = readString(formData, "contractId");
   const statusRaw = readString(formData, "status") || "PENDING";
   const paymentTypeRaw = readString(formData, "paymentType") || "FULL_UPFRONT";
   const amount = readString(formData, "amount");
@@ -162,6 +180,7 @@ async function parsePaymentGateForm(
     values: {
       label,
       projectId,
+      contractId,
       status: isPaymentGateStatus(statusRaw) ? statusRaw : "PENDING",
       paymentType: isPaymentGateType(paymentTypeRaw)
         ? paymentTypeRaw
@@ -203,6 +222,30 @@ async function projectIsSelectable(
 }
 
 /**
+ * A gate may only attach to a contract in the same relationship (the compound
+ * foreign key enforces the same rule). Voided contracts are not selectable
+ * unless the gate is already attached to one.
+ */
+async function contractIsSelectable(
+  clientRelationshipId: string,
+  contractId: string,
+  currentContractId?: string | null,
+): Promise<boolean> {
+  if (!contractId) return true;
+
+  const contract = await prisma.contract.findFirst({
+    where: {
+      id: contractId,
+      clientRelationshipId,
+      ...(currentContractId === contractId ? {} : { status: { not: "VOIDED" } }),
+    },
+    select: { id: true },
+  });
+
+  return Boolean(contract);
+}
+
+/**
  * `PaymentGate.firstRequestedAt` is when the gate first became ATTACHED, the
  * start of the admin Today wait (Unit 17 R6). Written once: the condition on
  * null keeps a later re-attach from resetting it. True when this call wrote
@@ -237,6 +280,7 @@ function toPersistedData(values: PaymentGateFormValues) {
     status: values.status,
     paymentType: values.paymentType,
     projectId: values.projectId || null,
+    contractId: values.contractId || null,
     amount: values.amount ? values.amount : null,
     currency: values.currency,
     dueDate: values.dueDate ? new Date(`${values.dueDate}T00:00:00Z`) : null,
@@ -284,10 +328,19 @@ export async function createPaymentGateAction(
       };
     }
 
+    if (!(await contractIsSelectable(clientRelationshipId, values.contractId))) {
+      return {
+        status: "error",
+        values,
+        errors: { contractId: CONTRACT_NOT_SELECTABLE },
+      };
+    }
+
     const created = await prisma.paymentGate.create({
       data: {
         clientRelationshipId,
         ...toPersistedData(values),
+        paidAt: nextPaidAt(null, values.status),
         ...(values.status === "ATTACHED"
           ? ({
               firstRequestedAt: new Date(),
@@ -330,15 +383,10 @@ export async function updatePaymentGateAction(
   try {
     const existing = await prisma.paymentGate.findFirst({
       where: { id: paymentGateId, clientRelationshipId },
-      select: { id: true, projectId: true },
+      select: { id: true, projectId: true, contractId: true, status: true, paidAt: true },
     });
     if (!existing) {
-      return {
-        status: "error",
-        values,
-        errors: {},
-        formError: "That payment gate no longer exists.",
-      };
+      return { status: "error", values, errors: {}, formError: GATE_GONE };
     }
     previousProjectId = existing.projectId;
 
@@ -356,17 +404,54 @@ export async function updatePaymentGateAction(
       };
     }
 
-    const result = await prisma.paymentGate.updateMany({
-      where: { id: paymentGateId, clientRelationshipId },
-      data: toPersistedData(values),
-    });
-    if (result.count === 0) {
+    if (
+      !(await contractIsSelectable(
+        clientRelationshipId,
+        values.contractId,
+        existing.contractId,
+      ))
+    ) {
       return {
         status: "error",
         values,
-        errors: {},
-        formError: "That payment gate no longer exists.",
+        errors: { contractId: CONTRACT_NOT_SELECTABLE },
       };
+    }
+
+    const nextProjectId = values.projectId || null;
+    const outcome = await prisma.$transaction(async (tx) => {
+      // A milestone's payment dependency must be a gate with no project or on
+      // the milestone's own project (lib/milestones/queries.ts). Moving the
+      // gate onto a different project would break that after the fact.
+      if (nextProjectId && nextProjectId !== existing.projectId) {
+        const stranded = await tx.milestone.count({
+          where: {
+            clientRelationshipId,
+            paymentDependencyId: paymentGateId,
+            projectId: { not: nextProjectId },
+          },
+        });
+        if (stranded > 0) return "held" as const;
+      }
+      const result = await tx.paymentGate.updateMany({
+        where: { id: paymentGateId, clientRelationshipId },
+        data: {
+          ...toPersistedData(values),
+          paidAt: nextPaidAt(existing, values.status),
+        },
+      });
+      return result.count === 0 ? ("gone" as const) : ("saved" as const);
+    }, SERIALIZABLE);
+
+    if (outcome === "held") {
+      return {
+        status: "error",
+        values,
+        errors: { projectId: PROJECT_HELD_BY_MILESTONE },
+      };
+    }
+    if (outcome === "gone") {
+      return { status: "error", values, errors: {}, formError: GATE_GONE };
     }
     if (
       values.status === "ATTACHED" &&
@@ -410,7 +495,7 @@ export async function updatePaymentGateStatusAction(
   try {
     const existing = await prisma.paymentGate.findFirst({
       where: { id: paymentGateId, clientRelationshipId },
-      select: { projectId: true, stripeUrl: true },
+      select: { projectId: true, stripeUrl: true, status: true, paidAt: true },
     });
     if (!existing) {
       return { status: "error", error: "Payment gate not found." };
@@ -426,7 +511,7 @@ export async function updatePaymentGateStatusAction(
 
     const result = await prisma.paymentGate.updateMany({
       where: { id: paymentGateId, clientRelationshipId },
-      data: { status: statusRaw },
+      data: { status: statusRaw, paidAt: nextPaidAt(existing, statusRaw) },
     });
     if (result.count === 0) {
       return { status: "error", error: "Payment gate not found." };
@@ -444,4 +529,53 @@ export async function updatePaymentGateStatusAction(
 
   revalidatePaymentGates(clientRelationshipId, [projectId]);
   return { status: "idle" };
+}
+
+/**
+ * A21 Delete. Refused while the gate is PAID (it is a payment record) or
+ * while a milestone names it as its payment dependency (nothing in the
+ * database would stop the milestone pointing at a missing gate).
+ */
+export async function deletePaymentGateAction(
+  clientRelationshipId: string,
+  paymentGateId: string,
+  _prevState: DeletePaymentGateState,
+  _formData: FormData,
+): Promise<DeletePaymentGateState> {
+  const admin = await getAdminUser();
+  if (!admin) return { error: NOT_AUTHORIZED };
+
+  let projectId: string | null = null;
+
+  try {
+    const outcome = await prisma.$transaction(async (tx) => {
+      const existing = await tx.paymentGate.findFirst({
+        where: { id: paymentGateId, clientRelationshipId },
+        select: { status: true, projectId: true },
+      });
+      if (!existing) return "gone" as const;
+      projectId = existing.projectId;
+      if (existing.status === "PAID") return "paid" as const;
+
+      const dependents = await tx.milestone.count({
+        where: { clientRelationshipId, paymentDependencyId: paymentGateId },
+      });
+      if (dependents > 0) return "dependency" as const;
+
+      const result = await tx.paymentGate.deleteMany({
+        where: { id: paymentGateId, clientRelationshipId, status: { not: "PAID" } },
+      });
+      return result.count === 0 ? ("gone" as const) : ("deleted" as const);
+    }, SERIALIZABLE);
+
+    if (outcome === "gone") return { error: GATE_GONE };
+    if (outcome === "paid") return { error: DELETE_REFUSED_PAID };
+    if (outcome === "dependency") return { error: DELETE_REFUSED_DEPENDENCY };
+  } catch (error: unknown) {
+    console.error("Failed to delete payment gate", error);
+    return { error: DELETE_ERROR };
+  }
+
+  revalidatePaymentGates(clientRelationshipId, [projectId]);
+  redirect(paymentGatesPath(clientRelationshipId));
 }

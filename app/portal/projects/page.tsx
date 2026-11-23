@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 
 import {
   countApproved,
-  formatShortDate,
+  formatCalendarDate,
   isClientReview,
   isMilestoneDone,
   siteTypeLabel,
@@ -101,7 +101,7 @@ export default async function PortalProjectsPage() {
                     </td>
                     <td data-label="Target">
                       {project.targetDate ? (
-                        <span className="tab">{formatShortDate(project.targetDate)}</span>
+                        <span className="tab">{formatCalendarDate(project.targetDate)}</span>
                       ) : null}
                     </td>
                   </tr>

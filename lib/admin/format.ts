@@ -1,11 +1,8 @@
+import { formatCalendarDate } from "@/lib/dates/calendar";
+
 /** Admin display formats (A01 to A05, search). */
 
 const shortTimestamp = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
-const shortDateOnly = new Intl.DateTimeFormat("en-US", {
-  month: "short",
-  day: "numeric",
-  timeZone: "UTC",
-});
 const longDay = new Intl.DateTimeFormat("en-US", {
   weekday: "long",
   month: "long",
@@ -19,7 +16,7 @@ export function shortDate(date: Date): string {
 
 /** "Nov 20" for a date-only field stored at UTC midnight (targetDate, dueDate). */
 export function shortDay(date: Date): string {
-  return shortDateOnly.format(date);
+  return formatCalendarDate(date);
 }
 
 /** "Tuesday, November 18" (Today heading). */

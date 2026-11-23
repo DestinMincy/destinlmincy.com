@@ -68,6 +68,7 @@ export async function getRelationshipOverview(id: string) {
         currency: true,
         updatedAt: true,
         firstRequestedAt: true,
+        paidAt: true,
       },
     }),
     prisma.contract.findMany({
@@ -109,7 +110,10 @@ export async function getRelationshipOverview(id: string) {
     activity.push({
       key: `g-${g.id}`,
       // Unit 17 R6: the stored event time when there is one.
-      at: g.status === "ATTACHED" ? (g.firstRequestedAt ?? g.updatedAt) : g.updatedAt,
+      at:
+        g.status === "ATTACHED"
+          ? (g.firstRequestedAt ?? g.updatedAt)
+          : (g.paidAt ?? g.updatedAt),
       text:
         g.status === "PAID"
           ? `${g.label} paid${amount ? `, ${amount}` : ""}.`

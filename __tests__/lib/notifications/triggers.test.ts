@@ -37,13 +37,17 @@ const paymentGate = prismaModel("create", "findFirst", "updateMany");
 const clientRelationship = prismaModel("findUnique");
 const project = prismaModel("findFirst");
 const contract = prismaModel("findFirst", "updateMany");
+// The gate update checks milestone dependencies and writes in one transaction.
+const gateTransaction = { paymentGate, milestone: { count: async () => 0 } };
+const $transaction = async (run: (tx: typeof gateTransaction) => Promise<unknown>) =>
+  run(gateTransaction);
 
 neutraliseServerOnly();
 mockPackage("@/lib/auth/require-admin", { getAdminUser });
 mockPackage("next/cache", { revalidatePath });
 mockPackage("next/navigation", { redirect });
 mock.module("@/lib/db/client", {
-  namedExports: { prisma: { paymentGate, clientRelationship, project, contract } },
+  namedExports: { prisma: { paymentGate, clientRelationship, project, contract, $transaction } },
 });
 mock.module("@/lib/milestones/queries", {
   namedExports: { createMilestone, updateMilestone },

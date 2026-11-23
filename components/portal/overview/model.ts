@@ -134,7 +134,9 @@ export function buildActivity(
     } else if (gate.status === "PAID") {
       items.push({
         id: `paid-${gate.id}`,
-        at: gate.updatedAt,
+        // Rows marked paid before paidAt existed were backfilled, so the
+        // fallback only covers a PAID row written outside the app.
+        at: gate.paidAt ?? gate.createdAt,
         text: `${gate.label} received. Thank you.`,
       });
     }

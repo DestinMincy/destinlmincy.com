@@ -1,26 +1,15 @@
+import { formatCalendarDate } from "@/lib/dates/calendar";
+
 /** Display helpers for the work pages (A06 to A14). Dates are stored as UTC days. */
-
-const shortDate = new Intl.DateTimeFormat("en-US", {
-  month: "short",
-  day: "numeric",
-  timeZone: "UTC",
-});
-
-const longDate = new Intl.DateTimeFormat("en-US", {
-  month: "short",
-  day: "numeric",
-  year: "numeric",
-  timeZone: "UTC",
-});
 
 /** "Oct 2" (tables). */
 export function formatShortDay(date: Date): string {
-  return shortDate.format(date);
+  return formatCalendarDate(date);
 }
 
 /** "Sep 22, 2026" (detail panels). */
 export function formatLongDay(date: Date): string {
-  return longDate.format(date);
+  return formatCalendarDate(date, "long");
 }
 
 /**

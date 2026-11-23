@@ -7,7 +7,7 @@ import type {
   PaymentGateStatus,
   PaymentGateType,
 } from "@/lib/generated/prisma/enums";
-import { formatPaymentGateAmount } from "@/lib/payment-gates/types";
+import { formatPaymentGateAmount, isPaymentGateOverdue } from "@/lib/payment-gates/types";
 import { reminderCoolingDown, reminderLine } from "@/lib/reminders";
 
 /**
@@ -228,7 +228,7 @@ export function deriveSteps(rel: StepSource, now: Date = new Date()): Step[] {
       isDeposit: g.paymentType === "DEPOSIT",
       amount: formatPaymentGateAmount(g.amount, g.currency),
       dueDate: g.dueDate,
-      overdue: g.dueDate !== null && g.dueDate.getTime() < now.getTime(),
+      overdue: isPaymentGateOverdue(g, now),
     });
   }
 

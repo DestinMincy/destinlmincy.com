@@ -357,8 +357,8 @@ export interface PortalOverviewGate {
   currency: string;
   dueDate: Date | null;
   createdAt: Date;
-  /** Last change to the gate. There is no paidAt, so PAID rows use this. */
-  updatedAt: Date;
+  /** When the gate was marked paid. Null unless the gate is PAID. */
+  paidAt: Date | null;
   /** Stripe link to pay. Only while the gate is ATTACHED. */
   payUrl: string | null;
 }
@@ -405,7 +405,7 @@ export async function getPortalOverview(
         currency: true,
         dueDate: true,
         createdAt: true,
-        updatedAt: true,
+        paidAt: true,
         stripeUrl: true,
       },
     }),
@@ -544,8 +544,8 @@ export interface PortalPaymentRow {
   amount: string | null;
   currency: string;
   dueDate: Date | null;
-  /** Last change to the gate. There is no paidAt, so PAID rows show this. */
-  updatedAt: Date;
+  /** When the gate was marked paid. Null unless the gate is PAID. */
+  paidAt: Date | null;
   projectName: string | null;
   /** Stripe link to pay. Only while the gate is ATTACHED. */
   payUrl: string | null;
@@ -573,7 +573,7 @@ export async function listPortalPaymentRows(
         amount: true,
         currency: true,
         dueDate: true,
-        updatedAt: true,
+        paidAt: true,
         stripeUrl: true,
         project: { select: { name: true } },
       },
@@ -599,7 +599,7 @@ export async function listPortalPaymentRows(
     amount: r.amount === null ? null : r.amount.toString(),
     currency: r.currency,
     dueDate: r.dueDate,
-    updatedAt: r.updatedAt,
+    paidAt: r.paidAt,
     projectName: r.project?.name ?? null,
     payUrl: r.status === "ATTACHED" ? r.stripeUrl : null,
     receiptUrl: r.status === "PAID" ? r.stripeUrl : null,

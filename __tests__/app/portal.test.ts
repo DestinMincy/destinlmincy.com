@@ -88,7 +88,7 @@ function busyOverview(): Overview {
         currency: "USD",
         dueDate: d("2026-10-04"),
         createdAt: d("2026-09-28"),
-        updatedAt: d("2026-10-04"),
+        paidAt: d("2026-10-04"),
         payUrl: null,
       },
       {
@@ -99,7 +99,7 @@ function busyOverview(): Overview {
         currency: "USD",
         dueDate: d("2026-11-22"),
         createdAt: d("2026-11-08"),
-        updatedAt: d("2026-11-08"),
+        paidAt: null,
         payUrl: "https://invoice.stripe.com/i/test_m2",
       },
       {
@@ -110,7 +110,7 @@ function busyOverview(): Overview {
         currency: "USD",
         dueDate: null,
         createdAt: d("2026-09-28"),
-        updatedAt: d("2026-09-28"),
+        paidAt: null,
         payUrl: null,
       },
     ],

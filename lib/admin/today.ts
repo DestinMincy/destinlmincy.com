@@ -2,6 +2,7 @@ import { STEP_SOURCE_SELECT, deriveSteps, sumAmounts } from "@/lib/admin/steps";
 import type { ClientStep, YourStep } from "@/lib/admin/steps";
 import { getStripeConnection } from "@/lib/billing/stripe-status";
 import type { StripeConnection } from "@/lib/billing/stripe-status";
+import { businessMonthStart, businessToday } from "@/lib/dates/calendar";
 import { prisma } from "@/lib/db/client";
 import type { ClientRelationshipLifecycle } from "@/lib/generated/prisma/enums";
 import { getSignalsSnapshot } from "@/lib/integrations/events";
@@ -46,10 +47,11 @@ export interface TodayData {
 
 /** Read-only data for admin Today (A01). */
 export async function getTodayData(now: Date = new Date()): Promise<TodayData> {
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  // "This month" and "today" are New York days, whatever zone the host runs in.
+  const monthStart = businessMonthStart(now);
   // Target dates are date-only values stored at UTC midnight.
-  const todayUtc = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
-  const weekEnd = new Date(todayUtc.getTime() + 7 * DAY_MS);
+  const today = businessToday(now);
+  const weekEnd = new Date(today.getTime() + 7 * DAY_MS);
 
   const [relationships, lifecycleGroups, attached, paid, pastDue, due, signals, stripe] =
     await Promise.all([
@@ -63,7 +65,7 @@ export async function getTodayData(now: Date = new Date()): Promise<TodayData> {
         select: { amount: true, currency: true },
       }),
       prisma.paymentGate.findMany({
-        where: { status: "PAID", updatedAt: { gte: monthStart } },
+        where: { status: "PAID", paidAt: { gte: monthStart } },
         select: { amount: true, currency: true },
       }),
       prisma.subscriptionReference.findMany({
@@ -72,7 +74,7 @@ export async function getTodayData(now: Date = new Date()): Promise<TodayData> {
       }),
       prisma.milestone.findMany({
         where: {
-          targetDate: { gte: todayUtc, lte: weekEnd },
+          targetDate: { gte: today, lte: weekEnd },
           status: { notIn: ["APPROVED", "COMPLETE"] },
           clientRelationship: { lifecycle: { not: "ARCHIVED" } },
         },
