@@ -107,6 +107,8 @@ Primary relational model:
 - Subscriptions may attach to a client relationship, application/site, or project.
 - Cancellation defaults to access through the paid billing period end.
 - Admin override can extend or cut off service access for edge cases; overrides must be visible and logged.
+- **Owner decision (Unit 17): subscriptions are display only; nothing is gated until the owner defines what a subscription unlocks.** No route, download or feature checks subscription state.
+- Clerk Billing here is per user, not per organization: the app uses no Clerk organizations, billing is managed from the user profile, and the session `has({ feature })` result belongs to the signed-in user alone. A relationship can have several client users and only one of them pays, so the portal does not consult the viewer's Clerk plan. `/portal/subscriptions` shows the relationship's own `SubscriptionReference` record (status and paid period end) through `resolveSubscriptionDisplay` in `lib/billing/entitlements.ts`, the same for every client user. `resolveSubscriptionAccess` (which takes a Clerk entitlement) is kept and tested but gates nothing, for when gating is defined; gating a shared relationship would need the payer's entitlement, not the viewer's.
 
 ## Deployment Model
 

@@ -2,7 +2,7 @@
 
 ## Open Follow-Ups
 
-- No feature in the app gates service access on subscription state. `resolveSubscriptionAccess` is correct and tested, and the portal page now reflects it, but its only consumer is that page's display. Deciding what hosting/maintenance entitlement should actually unlock is a product decision, recorded as an open question in `context/progress-tracker.md`.
+- No feature in the app gates service access on subscription state, by owner decision (Unit 17): subscriptions are display only; nothing is gated until the owner defines what a subscription unlocks. `resolveSubscriptionAccess` is correct and tested but gates nothing. The portal page shows the relationship's own record through `resolveSubscriptionDisplay` and no longer calls Clerk `has()`, because Clerk Billing is per user here and a client user who is not the payer read as "Not entitled". A wrong entitlement key is therefore not visible in the portal any more.
 
 - The fee/payment schedule block stores `amount` and `dueOn` as free text so templates can interpolate variables (`{{depositAmount}}`). That means no totals arithmetic and no validation that a schedule adds up. Recorded as an open decision in `context/progress-tracker.md`.
 

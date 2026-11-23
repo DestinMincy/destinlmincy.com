@@ -4,10 +4,7 @@ import { redirect } from "next/navigation";
 
 import { OpenBillingButton } from "@/components/portal/billing/OpenBillingButton";
 import { findClientMembershipByClerkUserId } from "@/lib/auth/client-membership";
-import {
-  needsEntitlementCheck,
-  resolveSubscriptionAccess,
-} from "@/lib/billing/entitlements";
+import { resolveSubscriptionDisplay } from "@/lib/billing/entitlements";
 import { listPortalSubscriptionRows } from "@/lib/portal/queries";
 import { site } from "@/lib/site";
 
@@ -51,8 +48,6 @@ const SUBSCRIPTION_STATUS_PILL: Record<string, string> = {
 // Shown only when access is not active, so the card never reads as live
 // service without saying why.
 const ACCESS_ENDED_NOTES: Record<string, string> = {
-  ENTITLEMENT_MISSING:
-    "Your billing plan does not include this service right now.",
   PAID_PERIOD_ENDED: "Access has ended.",
   STATUS_INACTIVE: "This service is not active.",
 };
@@ -64,8 +59,7 @@ const periodDateFormatter = new Intl.DateTimeFormat("en-US", {
 });
 
 export default async function PortalSubscriptionsPage() {
-  const authResult = await auth();
-  const { userId, has } = authResult;
+  const { userId } = await auth();
   if (!userId) redirect("/sign-in?redirect_url=/portal");
 
   const membership = await findClientMembershipByClerkUserId(userId);
@@ -93,35 +87,13 @@ export default async function PortalSubscriptionsPage() {
       ) : (
         <div className="psub-grid">
           {subscriptions.map((sub) => {
-            // Only ACTIVE records can have their outcome changed by Clerk, so
-            // the lookup is skipped otherwise. A failed check resolves to
-            // false, which denies rather than widens access.
-            const entitlementKey = needsEntitlementCheck(sub)
-              ? sub.entitlementKey
-              : null;
-            const clerkEntitled = entitlementKey
-              ? (() => {
-                  try {
-                    return has({ feature: entitlementKey });
-                  } catch {
-                    return false;
-                  }
-                })()
-              : false;
-
-            const access = resolveSubscriptionAccess(sub, clerkEntitled);
-
-            // The badge reflects resolved access, not the stored status
-            // alone: an ACTIVE record without its Clerk entitlement would
-            // otherwise read as live service.
-            const entitlementBlocked =
-              access.reason === "ENTITLEMENT_MISSING";
-            const pill = entitlementBlocked
-              ? "pill--neutral"
-              : (SUBSCRIPTION_STATUS_PILL[sub.status] ?? "pill--neutral");
-            const label = entitlementBlocked
-              ? "Not entitled"
-              : (SUBSCRIPTION_STATUS_LABELS[sub.status] ?? sub.status);
+            // The relationship's record decides what is shown, the same
+            // for every client user. The viewer's own Clerk plan is not
+            // consulted: Clerk Billing is per user here, so it would read
+            // differently for anyone who is not the payer.
+            const access = resolveSubscriptionDisplay(sub);
+            const pill = SUBSCRIPTION_STATUS_PILL[sub.status] ?? "pill--neutral";
+            const label = SUBSCRIPTION_STATUS_LABELS[sub.status] ?? sub.status;
             const serviceLabel =
               SERVICE_TYPE_LABELS[sub.serviceType] ?? sub.serviceType;
             const description = serviceDescription(

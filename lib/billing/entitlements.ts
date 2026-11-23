@@ -98,6 +98,25 @@ export function resolveSubscriptionAccess(
 }
 
 /**
+ * The subscription state the portal shows, resolved from the relationship's
+ * own record only.
+ *
+ * Clerk Billing in this app is per user (no organizations), so the session
+ * `has()` result belongs to whoever is viewing: a second client user in the
+ * same relationship, who is not the payer, does not hold the feature.
+ * Subscriptions are display only (owner decision; nothing is gated until the
+ * owner defines what a subscription unlocks), so the display ignores the
+ * viewer's entitlement and every client user in the relationship sees the
+ * same state. `resolveSubscriptionAccess` stays for when gating is defined.
+ */
+export function resolveSubscriptionDisplay(
+  subscription: Pick<SubscriptionAccessInput, "status" | "currentPeriodEndsAt">,
+  now: Date = new Date(),
+): SubscriptionAccess {
+  return resolveSubscriptionAccess({ ...subscription, entitlementKey: null }, false, now);
+}
+
+/**
  * Whether a subscription record needs a Clerk entitlement lookup at all.
  *
  * Only ACTIVE records consult Clerk: overrides and the paid-period grace rule

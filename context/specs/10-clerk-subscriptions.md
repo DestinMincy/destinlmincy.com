@@ -23,6 +23,14 @@ Subscriptions represent ongoing service access. They are not the same as project
 - Admin override can extend or cut off access for edge cases.
 - Overrides must be visible and logged.
 
+### Decision: Display Only (Unit 17)
+
+Subscriptions are display only; nothing is gated until the owner defines what a subscription unlocks.
+
+- Clerk Billing in this app is per user (no Clerk organizations), so `has({ feature })` answers for the viewing user only. A second client user in the same relationship, who is not the payer, does not hold the feature.
+- The portal therefore shows the relationship's own subscription record (admin-managed status and paid period end) and does not consult the viewer's Clerk plan. Every client user in the relationship sees the same state.
+- The stored entitlement key stays on the record for when gating is defined. It does not change what the portal shows.
+
 ### Client/Admin UI
 
 - Admin sees subscriptions under client relationship and related app/site/project.
@@ -40,4 +48,5 @@ Subscriptions represent ongoing service access. They are not the same as project
 - [ ] Subscription can attach to an application/site or project.
 - [ ] Cancellation keeps access until period end by default.
 - [ ] Admin override changes access outcome and is visible.
-- [ ] Subscription entitlement checks use trusted server-side Clerk data.
+- [ ] Subscription entitlement checks use trusted server-side Clerk data. (Deferred: display only since Unit 17, see the decision above. Applies once gating is defined.)
+- [ ] Every client user in a relationship sees the same subscription state.

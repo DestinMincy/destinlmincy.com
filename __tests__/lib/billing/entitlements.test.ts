@@ -4,6 +4,7 @@ import { test } from "node:test";
 import {
   needsEntitlementCheck,
   resolveSubscriptionAccess,
+  resolveSubscriptionDisplay,
 } from "@/lib/billing/entitlements";
 
 const NOW = new Date("2026-06-15T12:00:00.000Z");
@@ -137,4 +138,49 @@ test("only ACTIVE records with a key need a Clerk lookup", () => {
     needsEntitlementCheck({ status: "CANCELED", entitlementKey: "hosting" }),
     false,
   );
+});
+
+/**
+ * Portal display (display only, owner decision): the relationship's record
+ * decides, so the payer and every other client user see the same state.
+ */
+test("display shows an active record as active whoever is viewing", () => {
+  const record = {
+    status: "ACTIVE",
+    currentPeriodEndsAt: null,
+    entitlementKey: "hosting",
+  };
+
+  // No viewer entitlement is passed at all: there is nothing per viewer.
+  assert.deepEqual(resolveSubscriptionDisplay(record), {
+    active: true,
+    reason: "NO_ENTITLEMENT_KEY",
+  });
+});
+
+test("display keeps the paid-period rule for a canceled record", () => {
+  const now = new Date("2026-11-23T00:00:00Z");
+  const base = { status: "CANCELED", entitlementKey: "hosting" };
+
+  assert.deepEqual(
+    resolveSubscriptionDisplay(
+      { ...base, currentPeriodEndsAt: new Date("2026-12-01T00:00:00Z") },
+      now,
+    ),
+    { active: true, reason: "PAID_PERIOD_REMAINING" },
+  );
+  assert.deepEqual(
+    resolveSubscriptionDisplay(
+      { ...base, currentPeriodEndsAt: new Date("2026-11-01T00:00:00Z") },
+      now,
+    ),
+    { active: false, reason: "PAID_PERIOD_ENDED" },
+  );
+});
+
+test("display never reports a missing entitlement", () => {
+  for (const status of ["ACTIVE", "CANCELED", "PAST_DUE", "PAUSED", "OVERRIDDEN"]) {
+    const access = resolveSubscriptionDisplay({ status, currentPeriodEndsAt: null });
+    assert.notEqual(access.reason, "ENTITLEMENT_MISSING");
+  }
 });
