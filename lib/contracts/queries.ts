@@ -345,13 +345,23 @@ export async function updateContractStatus(
     data: {
       status,
       ...(extra?.docusignEnvelopeId !== undefined
-        ? { docusignEnvelopeId: extra.docusignEnvelopeId }
+        ? ({
+            docusignEnvelopeId: extra.docusignEnvelopeId,
+          } satisfies Prisma.ContractUncheckedUpdateManyInput)
         : {}),
       ...(extra?.docusignStatus !== undefined
-        ? { docusignStatus: extra.docusignStatus }
+        ? ({
+            docusignStatus: extra.docusignStatus,
+          } satisfies Prisma.ContractUncheckedUpdateManyInput)
         : {}),
-      ...(extra?.s3Key !== undefined ? { s3Key: extra.s3Key } : {}),
-      ...(extra?.s3Bucket !== undefined ? { s3Bucket: extra.s3Bucket } : {}),
+      ...(extra?.s3Key !== undefined
+        ? ({ s3Key: extra.s3Key } satisfies Prisma.ContractUncheckedUpdateManyInput)
+        : {}),
+      ...(extra?.s3Bucket !== undefined
+        ? ({
+            s3Bucket: extra.s3Bucket,
+          } satisfies Prisma.ContractUncheckedUpdateManyInput)
+        : {}),
     },
   });
 }

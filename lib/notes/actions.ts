@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { getAdminUser } from "@/lib/auth/require-admin";
 import { renderMarkdown } from "@/lib/blog";
 import { prisma } from "@/lib/db/client";
+import type { Prisma } from "@/lib/generated/prisma/client";
 import type { NoteStatus } from "@/lib/generated/prisma/enums";
 import { resolvePublishedAt, slugChangeError } from "@/lib/notes/rules";
 import type { NoteFieldErrors, NoteFormValues } from "@/lib/notes/validation";
@@ -79,7 +80,7 @@ export async function saveNoteAction(
     tags: input.tags,
     status,
     publishedAt: resolvePublishedAt(input.intent, input.when, input.chosenAt, now),
-  };
+  } satisfies Prisma.NoteUncheckedCreateInput;
 
   let savedId: string;
   let wasPublished = false;

@@ -3,6 +3,7 @@ import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 
 import { prisma } from "@/lib/db/client";
+import type { Prisma } from "@/lib/generated/prisma/client";
 import { completeSignedContract } from "@/lib/docusign/completion";
 import { recordIntegrationEvent } from "@/lib/integrations/events";
 import type { ContractStatus } from "@/lib/generated/prisma/enums";
@@ -210,7 +211,10 @@ async function updateUnlessTerminal(
   try {
     await prisma.contract.update({
       where: { id: contractId, status: { notIn: [...TERMINAL_STATUSES] } },
-      data,
+      data: data satisfies Pick<
+        Prisma.ContractUncheckedUpdateInput,
+        keyof typeof data
+      >,
     });
   } catch (error: unknown) {
     if ((error as { code?: unknown })?.code === "P2025") return;

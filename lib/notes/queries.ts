@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db/client";
+import type { Prisma } from "@/lib/generated/prisma/client";
 import {
   NOTE_FILTERS,
   noteFilterWhere,
@@ -14,7 +15,7 @@ const LIST_SELECT = {
   status: true,
   publishedAt: true,
   updatedAt: true,
-} as const;
+} as const satisfies Prisma.NoteSelect;
 
 /**
  * A29: drafts first, then by publish time with scheduled notes (latest

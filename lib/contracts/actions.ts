@@ -396,7 +396,11 @@ export async function createContractFormAction(
     version = await prisma.contractTemplateVersion.findFirst({
       where: {
         id: versionId,
-        ...(templateId ? { contractTemplateId: templateId } : {}),
+        ...(templateId
+          ? ({
+              contractTemplateId: templateId,
+            } satisfies Prisma.ContractTemplateVersionWhereInput)
+          : {}),
         publishedAt: { not: null },
         contractTemplate: { status: { not: "ARCHIVED" } },
       },

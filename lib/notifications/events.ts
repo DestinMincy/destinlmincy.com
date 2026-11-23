@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db/client";
+import type { Prisma } from "@/lib/generated/prisma/client";
 import { formatPaymentGateAmount } from "@/lib/payment-gates/types";
 import { site } from "@/lib/site";
 
@@ -175,7 +176,7 @@ const MILESTONE_EMAIL_SELECT = {
   title: true,
   projectId: true,
   project: { select: { name: true } },
-} as const;
+} as const satisfies Prisma.MilestoneSelect;
 
 export function milestoneReviewEmail(
   milestone: MilestoneEmailFields,
@@ -289,7 +290,7 @@ const GATE_EMAIL_SELECT = {
   amount: true,
   currency: true,
   dueDate: true,
-} as const;
+} as const satisfies Prisma.PaymentGateSelect;
 
 export function paymentEmail(
   gate: GateEmailFields,

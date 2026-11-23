@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 
 import { getAdminUser } from "@/lib/auth/require-admin";
 import { prisma } from "@/lib/db/client";
+import type { Prisma } from "@/lib/generated/prisma/client";
 import { queueNotification } from "@/lib/notifications/dispatch";
 import { notifyPaymentRequested } from "@/lib/notifications/events";
 import type {
@@ -191,7 +192,9 @@ async function projectIsSelectable(
     where: {
       id: projectId,
       clientRelationshipId,
-      ...(currentProjectId === projectId ? {} : { status: { not: "ARCHIVED" } }),
+      ...(currentProjectId === projectId
+        ? {}
+        : ({ status: { not: "ARCHIVED" } } satisfies Prisma.ProjectWhereInput)),
     },
     select: { id: true },
   });
@@ -240,7 +243,7 @@ function toPersistedData(values: PaymentGateFormValues) {
     requiredBeforeWork: values.requiredBeforeWork,
     stripeUrl: values.stripeUrl || null,
     stripeId: values.stripeId || null,
-  };
+  } satisfies Prisma.PaymentGateUncheckedUpdateManyInput;
 }
 
 export async function createPaymentGateAction(
@@ -285,7 +288,11 @@ export async function createPaymentGateAction(
       data: {
         clientRelationshipId,
         ...toPersistedData(values),
-        ...(values.status === "ATTACHED" ? { firstRequestedAt: new Date() } : {}),
+        ...(values.status === "ATTACHED"
+          ? ({
+              firstRequestedAt: new Date(),
+            } satisfies Prisma.PaymentGateUncheckedUpdateManyInput)
+          : {}),
       },
       select: { id: true },
     });

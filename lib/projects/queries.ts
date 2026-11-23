@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db/client";
+import type { Prisma } from "@/lib/generated/prisma/client";
 import type { ProjectStatus } from "@/lib/generated/prisma/enums";
 
 export interface ListProjectsFilters {
@@ -14,7 +15,9 @@ export async function listProjects(
       clientRelationshipId: relationshipId,
       archivedAt: null,
       ...(filters?.applicationSiteId
-        ? { applicationSiteId: filters.applicationSiteId }
+        ? ({
+            applicationSiteId: filters.applicationSiteId,
+          } satisfies Prisma.ProjectWhereInput)
         : {}),
     },
     orderBy: { updatedAt: "desc" },
@@ -78,7 +81,10 @@ export async function updateProject(
   void _omit;
   return prisma.project.updateMany({
     where: { id, clientRelationshipId: relationshipId },
-    data: rest,
+    data: rest satisfies Pick<
+      Prisma.ProjectUncheckedUpdateManyInput,
+      keyof typeof rest
+    >,
   });
 }
 

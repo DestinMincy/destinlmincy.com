@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { prisma } from "@/lib/db/client";
+import type { Prisma } from "@/lib/generated/prisma/client";
 import type { SendEnvelopeOptions } from "@/lib/docusign/client";
 import { queueNotification } from "@/lib/notifications/dispatch";
 import { notifyContractSent } from "@/lib/notifications/events";
@@ -35,7 +36,9 @@ export function firstSentAt(
   sentAt: Date | null,
   now: Date = new Date(),
 ): { sentAt?: Date } {
-  return sentAt ? {} : { sentAt: now };
+  return sentAt
+    ? {}
+    : ({ sentAt: now } satisfies Prisma.ContractUncheckedUpdateManyInput);
 }
 
 export function isPendingEnvelopeId(envelopeId: string | null): boolean {

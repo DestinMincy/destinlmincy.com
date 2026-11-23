@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db/client";
+import type { Prisma } from "@/lib/generated/prisma/client";
 import { PAYMENT_GATE_SATISFIED_STATUSES } from "@/lib/payment-gates/types";
 
 export interface ListPaymentGatesFilters {
@@ -12,7 +13,9 @@ export async function listPaymentGates(
   return prisma.paymentGate.findMany({
     where: {
       clientRelationshipId,
-      ...(filters?.projectId ? { projectId: filters.projectId } : {}),
+      ...(filters?.projectId
+        ? ({ projectId: filters.projectId } satisfies Prisma.PaymentGateWhereInput)
+        : {}),
     },
     orderBy: { createdAt: "desc" },
     include: {

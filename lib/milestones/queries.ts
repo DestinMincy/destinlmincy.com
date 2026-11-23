@@ -5,6 +5,7 @@ import type {
   MilestoneStatus,
 } from "@/lib/generated/prisma/enums";
 import { prisma } from "@/lib/db/client";
+import type { Prisma } from "@/lib/generated/prisma/client";
 
 // ── Milestones ───────────────────────────────────────────────────────────────
 
@@ -19,7 +20,9 @@ export async function listMilestones(
   return prisma.milestone.findMany({
     where: {
       clientRelationshipId: relationshipId,
-      ...(filters?.projectId ? { projectId: filters.projectId } : {}),
+      ...(filters?.projectId
+        ? ({ projectId: filters.projectId } satisfies Prisma.MilestoneWhereInput)
+        : {}),
     },
     orderBy: [{ targetDate: "asc" }, { createdAt: "asc" }],
     include: {
@@ -101,7 +104,11 @@ const SERIALIZABLE = { isolationLevel: "Serializable" } as const;
  * new review round also clears the previous round's reminders.
  */
 function enterReview(now: Date = new Date()) {
-  return { readyForReviewAt: now, lastReminderAt: null, reminderCount: 0 };
+  return {
+    readyForReviewAt: now,
+    lastReminderAt: null,
+    reminderCount: 0,
+  } satisfies Prisma.MilestoneUncheckedUpdateManyInput;
 }
 
 export async function createMilestone(
@@ -169,7 +176,9 @@ export async function updateMilestone(
       where: {
         id,
         clientRelationshipId: relationshipId,
-        ...(options.projectId ? { projectId: options.projectId } : {}),
+        ...(options.projectId
+          ? ({ projectId: options.projectId } satisfies Prisma.MilestoneWhereInput)
+          : {}),
       },
       select: {
         projectId: true,
@@ -207,11 +216,16 @@ export async function updateMilestone(
         id,
         clientRelationshipId: relationshipId,
         ...(options.expectedUpdatedAt
-          ? { updatedAt: options.expectedUpdatedAt }
+          ? ({
+              updatedAt: options.expectedUpdatedAt,
+            } satisfies Prisma.MilestoneWhereInput)
           : {}),
       },
       data: {
-        ...data,
+        ...(data satisfies Pick<
+          Prisma.MilestoneUncheckedUpdateManyInput,
+          keyof UpdateMilestoneInput
+        >),
         ...(data.status === "READY_FOR_REVIEW" && current.status !== "READY_FOR_REVIEW"
           ? enterReview()
           : {}),
@@ -311,7 +325,9 @@ export async function addMilestoneApproval(
       where: {
         id: data.milestoneId,
         clientRelationshipId: data.clientRelationshipId,
-        ...(data.projectId ? { projectId: data.projectId } : {}),
+        ...(data.projectId
+          ? ({ projectId: data.projectId } satisfies Prisma.MilestoneWhereInput)
+          : {}),
       },
       select: { id: true, status: true, approvalRequired: true },
     });
@@ -372,9 +388,19 @@ export async function listDeliverables(
   return prisma.deliverable.findMany({
     where: {
       clientRelationshipId: relationshipId,
-      ...(filters?.projectId ? { projectId: filters.projectId } : {}),
-      ...(filters?.milestoneId ? { milestoneId: filters.milestoneId } : {}),
-      ...(filters?.visibility ? { visibility: filters.visibility } : {}),
+      ...(filters?.projectId
+        ? ({ projectId: filters.projectId } satisfies Prisma.DeliverableWhereInput)
+        : {}),
+      ...(filters?.milestoneId
+        ? ({
+            milestoneId: filters.milestoneId,
+          } satisfies Prisma.DeliverableWhereInput)
+        : {}),
+      ...(filters?.visibility
+        ? ({
+            visibility: filters.visibility,
+          } satisfies Prisma.DeliverableWhereInput)
+        : {}),
     },
     orderBy: { createdAt: "asc" },
     include: {
@@ -422,7 +448,10 @@ export async function updateDeliverable(
 ) {
   return prisma.deliverable.updateMany({
     where: { id, clientRelationshipId: relationshipId },
-    data,
+    data: data satisfies Pick<
+      Prisma.DeliverableUncheckedUpdateManyInput,
+      keyof UpdateDeliverableInput
+    >,
   });
 }
 

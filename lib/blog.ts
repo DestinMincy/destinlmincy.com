@@ -2,6 +2,7 @@ import { remark } from "remark";
 import html from "remark-html";
 
 import { prisma } from "@/lib/db/client";
+import type { Prisma } from "@/lib/generated/prisma/client";
 import { publicNoteWhere } from "@/lib/notes/rules";
 import { noteCalendarDay } from "@/lib/notes/time";
 
@@ -46,7 +47,7 @@ const POST_SELECT = {
   body: true,
   tags: true,
   publishedAt: true,
-} as const;
+} as const satisfies Prisma.NoteSelect;
 
 interface PostRow {
   slug: string;

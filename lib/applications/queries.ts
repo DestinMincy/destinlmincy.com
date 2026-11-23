@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db/client";
+import type { Prisma } from "@/lib/generated/prisma/client";
 import type { ApplicationSiteType } from "@/lib/generated/prisma/enums";
 
 export async function listApplicationSites(relationshipId: string) {
@@ -56,7 +57,10 @@ export async function updateApplicationSite(
 ) {
   return prisma.applicationSite.updateMany({
     where: { id, clientRelationshipId: relationshipId },
-    data,
+    data: data satisfies Pick<
+      Prisma.ApplicationSiteUncheckedUpdateManyInput,
+      keyof UpdateApplicationSiteInput
+    >,
   });
 }
 

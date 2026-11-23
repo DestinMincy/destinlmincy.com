@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db/client";
+import type { Prisma } from "@/lib/generated/prisma/client";
 
 // ------------------------------------------------------------------
 // Contracts
@@ -216,7 +217,7 @@ const PORTAL_DELIVERABLE_SELECT = {
   url: true,
   type: true,
   createdAt: true,
-} as const;
+} as const satisfies Prisma.DeliverableSelect;
 
 export async function getPortalProjectDetail(
   projectId: string,

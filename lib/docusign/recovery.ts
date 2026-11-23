@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db/client";
+import type { Prisma } from "@/lib/generated/prisma/client";
 import {
   completeSignedContract,
   type CompletionDependencies,
@@ -293,6 +294,9 @@ async function updateUnlessTerminal(
 ): Promise<void> {
   await prisma.contract.updateMany({
     where: { id: contractId, status: { notIn: [...TERMINAL_CONTRACT_STATUSES] } },
-    data,
+    data: data satisfies Pick<
+      Prisma.ContractUncheckedUpdateManyInput,
+      keyof typeof data
+    >,
   });
 }

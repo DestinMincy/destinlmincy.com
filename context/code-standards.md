@@ -79,6 +79,15 @@
 - Do not store secrets or credentials in repo files.
 - Generated and signed PDFs belong in private S3, not local EC2 storage.
 
+## Prisma Queries
+
+- Every `PrismaClient` is built with `.$extends({})` (see `lib/db/client.ts`). The bare client only rejects unknown top-level query keys; the extended one rejects a misspelled or dropped column at any depth of an inline query. Do not remove it.
+- Write query objects inline in the call. TypeScript only checks for unknown keys on an object literal written where the typed value is expected, so anything built elsewhere is unchecked unless guarded:
+  - A literal assigned to a variable, returned from a helper, or spread conditionally: add `satisfies Prisma.<Model>WhereInput` (or `Select`, `UncheckedUpdateManyInput`, and so on) to the literal itself.
+  - A value typed elsewhere (a function parameter, an app-level input type): add `satisfies Pick<Prisma.<Model>UncheckedUpdateManyInput, keyof typeof value>` where it is passed or spread. `Pick` fails to compile when the value's type has a key the model does not.
+- Type interactive-transaction helpers with `TransactionClient` from `lib/db/client.ts`, not `Prisma.TransactionClient`.
+- Never cast a query argument to make it compile.
+
 ## File Organization
 
 - `app/` - routes, layouts, metadata, route handlers.
