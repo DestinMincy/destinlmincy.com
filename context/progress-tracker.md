@@ -172,7 +172,7 @@ Asked because the boards promise behaviour the app did not have:
 - Open: Clerk Billing plan names, pricing, and the exact entitlement keys. The portal reads `entitlementKey` from each subscription record; real keys must be set during verification. As of 2026-10-26 the entitlement is enforced: an `ACTIVE` record whose key is not held now reads "Not entitled" instead of "Active", so a wrong key is visible rather than silently ignored.
 - Open: payment-gate scoping versus Spec 09's contract attachment. Assessed with a recommendation in **Open Decisions Needing The Owner**, decision 2.
 - Open: duplicate `ProjectStatus` pairs. Assessed with a recommendation in **Open Decisions Needing The Owner**, decision 1. Note that the admin project form currently offers all eight values, so an operator sees both halves of each synonym pair.
-- Open: `GEMINI.md` and `NORA_PROMPT_Example.md` at the repo root predate the Next.js app and are not referenced by anything. Delete or archive.
+- Resolved (2026-11-23): `GEMINI.md` and `NORA_PROMPT_Example.md` predated the Next.js app and were deleted at the owner's request.
 - Resolved (2026-10-26): all 8 Unit 06 block types exist. `table`, `feeSchedule`, and `milestoneList` were added through the editor, validation, persistence, and PDF rendering.
 - Resolved (2026-10-26): `GET /api/contracts/[contractId]/download?doc=generated|signed` issues a 5-minute presigned URL after a server-side admin-or-membership check. Linked from the admin contracts table and the portal contracts table.
 - Resolved (2026-10-26): `reconcileContractStatus` plus the admin **Sync status** action pull the envelope's current status. Completion still runs through signed-PDF archival.

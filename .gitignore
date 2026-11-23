@@ -28,6 +28,8 @@ test-results/
 _to_delete/
 _site/
 Claude outputs/
+output/
+.codex-attachments/
 
 # Raw CodeRabbit CLI transcripts; findings are recorded in context/current-issues.md
 context/coderabbit-*.txt
