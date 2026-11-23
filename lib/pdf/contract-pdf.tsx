@@ -6,7 +6,9 @@ import {
   View,
 } from "@react-pdf/renderer";
 
+import { feeScheduleTotalCents, formatFeeAmount } from "@/lib/contracts/fees";
 import type { TemplateBlock, TemplateSnapshot } from "@/lib/contracts/types";
+import { isTypedFeeSchedule } from "@/lib/contracts/types";
 
 // Built-in PDF fonts don't need registration; this comment keeps the Font import
 // available for custom fonts if added later.
@@ -107,6 +109,21 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontFamily: "Helvetica-Bold",
     textAlign: "right",
+  },
+  scheduleTotalRow: {
+    flexDirection: "row",
+    borderTopWidth: 1,
+    borderTopColor: "#374151",
+    paddingVertical: 6,
+    marginBottom: 12,
+  },
+  scheduleTotalLabel: {
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 0,
+    fontSize: 10,
+    fontFamily: "Helvetica-Bold",
+    paddingRight: 8,
   },
   milestoneItem: {
     flexDirection: "row",
@@ -255,6 +272,39 @@ function renderBlock(
     }
     case "feeSchedule": {
       if (block.data?.kind !== "feeSchedule") return null;
+      if (isTypedFeeSchedule(block.data)) {
+        // Real money: each amount is formatted from cents and the schedule
+        // ends with its computed total.
+        const { currency, items } = block.data;
+        return (
+          <View key={block.id ?? index}>
+            <Text style={styles.blockCaption}>
+              {resolveVariables(block.content) || "Fee schedule"}
+            </Text>
+            {items.map((item, itemIndex) => (
+              <View key={itemIndex} style={styles.scheduleRow} wrap={false}>
+                <Text style={styles.scheduleLabel}>
+                  {resolveVariables(item.label)}
+                </Text>
+                <Text style={styles.scheduleDue}>
+                  {resolveVariables(item.dueOn)}
+                </Text>
+                <Text style={styles.scheduleAmount}>
+                  {formatFeeAmount(item.amountCents, currency)}
+                </Text>
+              </View>
+            ))}
+            <View style={styles.scheduleTotalRow} wrap={false}>
+              <Text style={styles.scheduleTotalLabel}>Total</Text>
+              <Text style={styles.scheduleAmount}>
+                {formatFeeAmount(feeScheduleTotalCents(items), currency)}
+              </Text>
+            </View>
+          </View>
+        );
+      }
+      // A schedule saved before amounts were typed: text amounts, which may
+      // hold a {{variable}}, rendered exactly as before and never totalled.
       return (
         <View key={block.id ?? index}>
           <Text style={styles.blockCaption}>

@@ -238,6 +238,11 @@ a.ac-strong:hover {
   min-width: 0;
 }
 
+/* The blocks column steps aside while Preview is on (A18). */
+.ac-col[hidden] {
+  display: none;
+}
+
 .ac-col--side {
   gap: 16px;
 }
@@ -449,6 +454,45 @@ a.ac-strong:hover {
 
 .ac-struct__btns .btn {
   padding: 0 4px;
+}
+
+.ac-struct__btns .btn--secondary {
+  padding: 0 12px;
+}
+
+/* Fee schedule: typed amounts, the computed total and the currency. */
+.ac-fee-total td {
+  border-top: 2px solid var(--rule-emphasis);
+  font-weight: 600;
+}
+
+.ac-fee-total__row {
+  display: flex;
+  flex: 1;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ac-money {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.ac-money[aria-invalid="true"] {
+  border-color: var(--red-text);
+}
+
+.ac-currency {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.ac-currency .input {
+  width: 72px;
 }
 
 /* ── A19 Generate ─────────────────────────────────────────────────────── */

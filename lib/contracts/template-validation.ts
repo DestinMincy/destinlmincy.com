@@ -1,7 +1,10 @@
+import { isSupportedFeeCurrency, isValidFeeAmountCents } from "@/lib/contracts/fees";
 import {
   BLOCK_LIMITS,
   BLOCK_TYPE_VALUES,
   type BlockType,
+  type FeeScheduleItem,
+  type LegacyFeeScheduleItem,
   isStructuredBlockType,
   type StructuredBlockType,
   type TemplateBlock,
@@ -127,7 +130,14 @@ function parseFeeScheduleData(raw: unknown, position: number): DataParseResult {
     };
   }
 
-  const items: { label: string; amount: string; dueOn: string }[] = [];
+  // The typed shape (Unit 17) carries a currency; a schedule without one is
+  // the old text shape, which published versions and generated contracts
+  // still hold and which must keep parsing exactly as before.
+  if (raw.currency !== undefined) {
+    return parseTypedFeeScheduleData(raw.currency, raw.items, position);
+  }
+
+  const items: LegacyFeeScheduleItem[] = [];
   for (const [i, rawItem] of raw.items.entries()) {
     if (!isRecord(rawItem)) {
       return {
@@ -158,6 +168,56 @@ function parseFeeScheduleData(raw: unknown, position: number): DataParseResult {
   }
 
   return { ok: true, data: { kind: "feeSchedule", items } };
+}
+
+/** A fee schedule with real money: integer cents in one supported currency. */
+function parseTypedFeeScheduleData(
+  rawCurrency: unknown,
+  rawItems: unknown[],
+  position: number,
+): DataParseResult {
+  if (!isSupportedFeeCurrency(rawCurrency)) {
+    return {
+      ok: false,
+      error: `Block ${position} fee schedule currency must be a three-letter code such as USD.`,
+    };
+  }
+
+  const items: FeeScheduleItem[] = [];
+  for (const [i, rawItem] of rawItems.entries()) {
+    if (!isRecord(rawItem)) {
+      return {
+        ok: false,
+        error: `Block ${position} fee schedule row ${i + 1} could not be read.`,
+      };
+    }
+    const label = parseCell(
+      rawItem.label,
+      `Block ${position} fee row ${i + 1} label`,
+    );
+    if (!label.ok) return label;
+    const dueOn = parseCell(
+      rawItem.dueOn,
+      `Block ${position} fee row ${i + 1} due date`,
+    );
+    if (!dueOn.ok) return dueOn;
+    if (!isValidFeeAmountCents(rawItem.amountCents)) {
+      return {
+        ok: false,
+        error: `Block ${position} fee row ${i + 1} amount must be a number, such as 3600.00.`,
+      };
+    }
+    items.push({
+      label: label.value,
+      dueOn: dueOn.value,
+      amountCents: rawItem.amountCents,
+    });
+  }
+
+  return {
+    ok: true,
+    data: { kind: "feeSchedule", currency: rawCurrency, items },
+  };
 }
 
 function parseMilestoneListData(

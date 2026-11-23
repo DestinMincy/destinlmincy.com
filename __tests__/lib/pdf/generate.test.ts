@@ -388,6 +388,44 @@ test("a fee schedule block renders each row's label, due condition and amount", 
   ]) {
     assert.ok(text.includes(expected), `expected "${expected}" in the PDF`);
   }
+  // The old text shape is printed as stored and never totalled.
+  assert.ok(!text.includes("Total"));
+});
+
+test("a typed fee schedule prints money amounts and a computed total", async () => {
+  await generateContractPdf(
+    options({
+      snapshot: snapshot([
+        {
+          id: "f1",
+          type: "feeSchedule" as const,
+          content: "",
+          order: 0,
+          data: {
+            kind: "feeSchedule" as const,
+            currency: "USD",
+            items: [
+              { label: "Deposit", amountCents: 360000, dueOn: "On signing" },
+              { label: "Milestone 2", amountCents: 240050, dueOn: "On approval" },
+            ],
+          },
+        },
+      ]),
+    }),
+  );
+
+  const text = textContent(documentTree());
+  for (const expected of [
+    "Fee schedule",
+    "Deposit",
+    "$3,600.00",
+    "Milestone 2",
+    "$2,400.50",
+    "Total",
+    "$6,000.50",
+  ]) {
+    assert.ok(text.includes(expected), `expected "${expected}" in the PDF`);
+  }
 });
 
 test("a milestone list block renders numbered entries with detail and target", async () => {

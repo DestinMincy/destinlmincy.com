@@ -1,11 +1,26 @@
 "use client";
 
+import { useState } from "react";
+
+import {
+  feeAmountInputValue,
+  feeScheduleTotalCents,
+  formatFeeAmount,
+  parseFeeAmountInput,
+} from "@/lib/contracts/fees";
 import type {
   FeeScheduleItem,
+  LegacyFeeSchedule,
+  LegacyFeeScheduleItem,
   MilestoneListItem,
   TemplateBlockData,
+  TypedFeeSchedule,
 } from "@/lib/contracts/types";
-import { BLOCK_LIMITS } from "@/lib/contracts/types";
+import {
+  BLOCK_LIMITS,
+  DEFAULT_FEE_CURRENCY,
+  isTypedFeeSchedule,
+} from "@/lib/contracts/types";
 
 /**
  * Editors for the three structured contract block types (Unit 06): table,
@@ -14,8 +29,8 @@ import { BLOCK_LIMITS } from "@/lib/contracts/types";
  * and submission.
  *
  * Every field is a controlled input whose change lifts a whole new
- * `TemplateBlockData` to the parent. The parent owns the snapshot, so these
- * components hold no state of their own.
+ * `TemplateBlockData` to the parent. The parent owns the snapshot; the only
+ * local state is the text being typed into a money input.
  *
  * Rows render as a `.tbl` (A18), which collapses to one card per row on
  * phone; each input carries its own aria-label.
@@ -204,16 +219,189 @@ function TableFields({
   );
 }
 
+/**
+ * One amount, typed as text and lifted as integer cents. The text is local
+ * so a half-typed number ("36.") is not rewritten under the cursor; anything
+ * that is not a number is flagged and never reaches the snapshot, and the
+ * field shows the stored amount again when it loses focus.
+ */
+function MoneyInput({
+  id,
+  label,
+  cents,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  cents: number;
+  onChange: (cents: number) => void;
+}) {
+  const [text, setText] = useState(() => feeAmountInputValue(cents));
+  const invalid = parseFeeAmountInput(text) === null;
+
+  return (
+    <input
+      id={id}
+      className="input ac-money"
+      type="text"
+      inputMode="decimal"
+      aria-label={label}
+      aria-invalid={invalid ? true : undefined}
+      value={text}
+      onChange={(event) => {
+        setText(event.target.value);
+        const parsed = parseFeeAmountInput(event.target.value);
+        if (parsed !== null) onChange(parsed);
+      }}
+      onBlur={() => setText(feeAmountInputValue(cents))}
+      placeholder="0.00"
+    />
+  );
+}
+
+/** A fee schedule with real money (Unit 17): amounts add up to a total. */
 function FeeScheduleFields({
   blockId,
   data,
   onChange,
 }: {
   blockId: string;
-  data: Extract<TemplateBlockData, { kind: "feeSchedule" }>;
+  data: TypedFeeSchedule;
   onChange: (data: TemplateBlockData) => void;
 }) {
   const setItem = (index: number, patch: Partial<FeeScheduleItem>) => {
+    onChange({
+      ...data,
+      items: data.items.map((item, i) =>
+        i === index ? { ...item, ...patch } : item,
+      ),
+    });
+  };
+
+  return (
+    <div className="ac-struct">
+      <table className="tbl">
+        <thead>
+          <tr>
+            <th scope="col">Label</th>
+            <th scope="col">When</th>
+            <th scope="col">Amount</th>
+            <th scope="col">
+              <span className="sr-only">Actions</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {data.items.map((item, index) => (
+            // Rows have no id of their own; the count in the key remounts
+            // them when one is added or removed, so no amount field keeps
+            // another row's typed text.
+            <tr key={`${blockId}-fee-${index}-${data.items.length}`}>
+              <td data-label="Label">
+                <input
+                  id={`${blockId}-fee-label-${index}`}
+                  className="input"
+                  type="text"
+                  aria-label={`Label, row ${index + 1}`}
+                  value={item.label}
+                  onChange={(e) => setItem(index, { label: e.target.value })}
+                  placeholder="Deposit"
+                />
+              </td>
+              <td data-label="When">
+                <input
+                  id={`${blockId}-fee-due-${index}`}
+                  className="input"
+                  type="text"
+                  aria-label={`When, row ${index + 1}`}
+                  value={item.dueOn}
+                  onChange={(e) => setItem(index, { dueOn: e.target.value })}
+                  placeholder="On signing"
+                />
+              </td>
+              <td data-label="Amount">
+                <MoneyInput
+                  id={`${blockId}-fee-amount-${index}`}
+                  label={`Amount, row ${index + 1}`}
+                  cents={item.amountCents}
+                  onChange={(amountCents) => setItem(index, { amountCents })}
+                />
+              </td>
+              <td data-label="" className="ac-struct__x">
+                <RemoveButton
+                  onClick={() =>
+                    onChange({
+                      ...data,
+                      items: data.items.filter((_, i) => i !== index),
+                    })
+                  }
+                  label={`Remove fee schedule row ${index + 1}`}
+                />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr className="ac-fee-total">
+            <td data-label="" colSpan={3}>
+              <span className="ac-fee-total__row">
+                <span className="ac-fee-total__label">Total</span>
+                <span className="tab" aria-live="polite">
+                  {formatFeeAmount(feeScheduleTotalCents(data.items), data.currency)}
+                </span>
+              </span>
+            </td>
+            <td data-label="" className="ac-struct__x" />
+          </tr>
+        </tfoot>
+      </table>
+      <div className="ac-struct__btns">
+        <AddButton
+          onAdd={() =>
+            onChange({
+              ...data,
+              items: [...data.items, { label: "", amountCents: 0, dueOn: "" }],
+            })
+          }
+          addLabel="Add row"
+          disabled={data.items.length >= BLOCK_LIMITS.feeScheduleItems}
+        />
+        <label className="ac-currency" htmlFor={`${blockId}-fee-currency`}>
+          Currency
+          <input
+            id={`${blockId}-fee-currency`}
+            className="input"
+            type="text"
+            maxLength={3}
+            autoCapitalize="characters"
+            value={data.currency}
+            onChange={(e) =>
+              onChange({ ...data, currency: e.target.value.toUpperCase() })
+            }
+          />
+        </label>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A fee schedule saved before amounts were typed. Its rows stay editable as
+ * text, exactly as they were stored, until the admin switches the block to
+ * number amounts. The switch is the admin's explicit choice because it is
+ * not always lossless: an amount that is not a number (a `{{variable}}`,
+ * words, a blank) starts at 0.00 and has to be typed in.
+ */
+function LegacyFeeScheduleFields({
+  blockId,
+  data,
+  onChange,
+}: {
+  blockId: string;
+  data: LegacyFeeSchedule;
+  onChange: (data: TemplateBlockData) => void;
+}) {
+  const setItem = (index: number, patch: Partial<LegacyFeeScheduleItem>) => {
     onChange({
       ...data,
       items: data.items.map((item, i) =>
@@ -246,7 +434,6 @@ function FeeScheduleFields({
                   aria-label={`Label, row ${index + 1}`}
                   value={item.label}
                   onChange={(e) => setItem(index, { label: e.target.value })}
-                  placeholder="Deposit"
                 />
               </td>
               <td data-label="When">
@@ -257,7 +444,6 @@ function FeeScheduleFields({
                   aria-label={`When, row ${index + 1}`}
                   value={item.dueOn}
                   onChange={(e) => setItem(index, { dueOn: e.target.value })}
-                  placeholder="On signing"
                 />
               </td>
               <td data-label="Amount">
@@ -268,7 +454,6 @@ function FeeScheduleFields({
                   aria-label={`Amount, row ${index + 1}`}
                   value={item.amount}
                   onChange={(e) => setItem(index, { amount: e.target.value })}
-                  placeholder="{{depositAmount}}"
                 />
               </td>
               <td data-label="" className="ac-struct__x">
@@ -286,17 +471,28 @@ function FeeScheduleFields({
           ))}
         </tbody>
       </table>
+      <p className="help">
+        These amounts are text from an older version. Amounts that are not
+        numbers start at 0.00 when you switch.
+      </p>
       <div className="ac-struct__btns">
-        <AddButton
-          onAdd={() =>
+        <button
+          type="button"
+          className="btn btn--sm btn--secondary"
+          onClick={() =>
             onChange({
-              ...data,
-              items: [...data.items, { label: "", amount: "", dueOn: "" }],
+              kind: "feeSchedule",
+              currency: DEFAULT_FEE_CURRENCY,
+              items: data.items.map((item) => ({
+                label: item.label,
+                dueOn: item.dueOn,
+                amountCents: parseFeeAmountInput(item.amount) ?? 0,
+              })),
             })
           }
-          addLabel="Add row"
-          disabled={data.items.length >= BLOCK_LIMITS.feeScheduleItems}
-        />
+        >
+          Use number amounts
+        </button>
       </div>
     </div>
   );
@@ -409,8 +605,14 @@ export function StructuredBlockFields({
     case "table":
       return <TableFields blockId={blockId} data={data} onChange={onChange} />;
     case "feeSchedule":
-      return (
+      return isTypedFeeSchedule(data) ? (
         <FeeScheduleFields blockId={blockId} data={data} onChange={onChange} />
+      ) : (
+        <LegacyFeeScheduleFields
+          blockId={blockId}
+          data={data}
+          onChange={onChange}
+        />
       );
     case "milestoneList":
       return (

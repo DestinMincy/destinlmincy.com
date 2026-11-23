@@ -1,6 +1,34 @@
 import type { ReactNode } from "react";
 
-import type { TemplateBlock } from "@/lib/contracts/types";
+import { feeScheduleTotalCents, formatFeeAmount } from "@/lib/contracts/fees";
+import type { TemplateBlock, TypedFeeSchedule } from "@/lib/contracts/types";
+import { isTypedFeeSchedule } from "@/lib/contracts/types";
+
+/** Typed fee rows and their total, as the PDF prints them. */
+function FeeRows({ data }: { data: TypedFeeSchedule }) {
+  return (
+    <tbody>
+      {data.items.map((item, i) => (
+        <tr key={i}>
+          <td data-label="Item">{withVariables(item.label)}</td>
+          <td data-label="When">{withVariables(item.dueOn)}</td>
+          <td data-label="Amount">
+            <span className="tab">{formatFeeAmount(item.amountCents, data.currency)}</span>
+          </td>
+        </tr>
+      ))}
+      <tr className="ac-fee-total">
+        <td data-label="Item">Total</td>
+        <td data-label="When" />
+        <td data-label="Amount">
+          <span className="tab">
+            {formatFeeAmount(feeScheduleTotalCents(data.items), data.currency)}
+          </span>
+        </td>
+      </tr>
+    </tbody>
+  );
+}
 
 /** Splits text on {{key}} (the PDF renderer's pattern) and shows keys as pills. */
 function withVariables(text: string): ReactNode[] {
@@ -95,15 +123,20 @@ export function TemplatePreview({ blocks }: { blocks: TemplateBlock[] }) {
                       <th scope="col">Amount</th>
                     </tr>
                   </thead>
-                  <tbody>
-                    {block.data.items.map((item, i) => (
-                      <tr key={i}>
-                        <td data-label="Item">{withVariables(item.label)}</td>
-                        <td data-label="When">{withVariables(item.dueOn)}</td>
-                        <td data-label="Amount">{withVariables(item.amount)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
+                  {isTypedFeeSchedule(block.data) ? (
+                    <FeeRows data={block.data} />
+                  ) : (
+                    // Text amounts from before amounts were typed.
+                    <tbody>
+                      {block.data.items.map((item, i) => (
+                        <tr key={i}>
+                          <td data-label="Item">{withVariables(item.label)}</td>
+                          <td data-label="When">{withVariables(item.dueOn)}</td>
+                          <td data-label="Amount">{withVariables(item.amount)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  )}
                 </table>
               </div>
             );
