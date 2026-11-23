@@ -67,7 +67,7 @@ export default async function AllContractsPage() {
                   <tr key={contract.id}>
                     <td data-label="Contract">
                       <Link className="al-name" href={base}>
-                        {contract.templateName ?? "No template"}
+                        {contract.title}
                       </Link>
                     </td>
                     <td data-label="Client">{contract.relationship.name}</td>

@@ -366,13 +366,10 @@ export async function notifyContractSent(
 
   const contract = await prisma.contract.findFirst({
     where: { id: contractId, clientRelationshipId, status: "SENT_FOR_SIGNING" },
-    select: {
-      signerEmail: true,
-      templateVersion: { select: { contractTemplate: { select: { name: true } } } },
-    },
+    select: { signerEmail: true, title: true },
   });
   if (!contract) return { status: "not-applicable" };
-  const name = contract.templateVersion?.contractTemplate?.name ?? "Contract";
+  const name = contract.title;
 
   const signerEmail = contract.signerEmail?.trim();
   if (!signerEmail) {

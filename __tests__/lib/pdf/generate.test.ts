@@ -104,7 +104,7 @@ function snapshot(blocks: Snapshot["blocks"]): Snapshot {
 
 function options(overrides: Partial<Parameters<Generate["generateContractPdf"]>[0]> = {}) {
   return {
-    templateName: "Design Retainer",
+    title: "Design Retainer",
     snapshot: snapshot([
       { id: "b1", type: "heading" as const, content: "Agreement", order: 0 },
     ]),
@@ -154,7 +154,7 @@ test("generateContractPdf surfaces renderer failures to the caller", async () =>
 
 test("generateContractPdf passes the template, snapshot, values and signer through", async () => {
   const input = options({
-    templateName: "Retainer v3",
+    title: "Retainer v3",
     fieldValues: { clientName: "Acme" },
     signerEmail: "signer@acme.test",
   });
@@ -162,7 +162,7 @@ test("generateContractPdf passes the template, snapshot, values and signer throu
   await generateContractPdf(input);
 
   const { props } = renderedElement();
-  assert.equal(props.templateName, "Retainer v3");
+  assert.equal(props.title, "Retainer v3");
   assert.deepEqual(props.snapshot, input.snapshot);
   assert.deepEqual(props.fieldValues, { clientName: "Acme" });
   assert.equal(props.signerEmail, "signer@acme.test");
@@ -182,7 +182,7 @@ test("generateContractPdf stamps a human-readable generation date", async () => 
 
 test("generateContractPdf titles the document and addresses it to the signer", async () => {
   await generateContractPdf(
-    options({ templateName: "Retainer v3", signerEmail: "signer@acme.test" }),
+    options({ title: "Retainer v3", signerEmail: "signer@acme.test" }),
   );
 
   const [doc] = elementsOfType(documentTree(), "Document");

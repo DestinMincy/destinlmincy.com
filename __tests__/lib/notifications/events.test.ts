@@ -294,7 +294,7 @@ test("contract sent: only the signer is emailed, and pointed to the portal Contr
   contract.findFirst.mock.mockImplementation(async () => ({
     // Stored as typed by the admin; the portal compares it ignoring case.
     signerEmail: " Sam@Laurel.example ",
-    templateVersion: { contractTemplate: { name: "Service agreement" } },
+    title: "Service agreement",
   }));
 
   const result = await events.notifyContractSent("rel-1", "c-1");
@@ -344,7 +344,7 @@ test("contract sent: a signer who is not an active client user gets nothing", as
   ]);
   contract.findFirst.mock.mockImplementation(async () => ({
     signerEmail: "sam@laurel.example",
-    templateVersion: { contractTemplate: { name: "Service agreement" } },
+    title: "Service agreement",
   }));
 
   const result = await quietly(() => events.notifyContractSent("rel-1", "c-1"));

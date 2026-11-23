@@ -126,7 +126,7 @@ export default async function AdminSearchPage({
                     <tr key={c.id}>
                       <td data-label="Contract">
                         <Link className="as-link" href={`/admin/relationships/${c.relationshipId}/contracts`}>
-                          {c.template ?? "Contract"}
+                          {c.title}
                         </Link>
                       </td>
                       <td data-label="Client">{c.relationshipName}</td>

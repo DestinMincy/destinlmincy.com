@@ -61,6 +61,7 @@ const PUBLISHED_VERSION = {
       { key: "poNumber", label: "PO number", required: false },
     ],
   },
+  versionNumber: 2,
   contractTemplate: { name: "Services agreement" },
 };
 
@@ -143,7 +144,7 @@ function assertNoContractCreated(): void {
 }
 
 test("generation stores the PDF in S3 and only then creates the contract", async () => {
-  await assert.rejects(generate(), /REDIRECT/);
+  const state = await generate();
 
   assert.equal(generateContractPdf.mock.callCount(), 1);
   assert.equal(uploadToPrivateS3.mock.callCount(), 1);
@@ -156,9 +157,42 @@ test("generation stores the PDF in S3 and only then creates the contract", async
   assert.equal(created.data.signerEmail, "client@example.com");
   assert.equal(created.data.s3Key, key);
   assert.equal(created.data.s3Bucket, "contracts-bucket");
-  assert.deepEqual(redirect.mock.calls[0]?.arguments, [
-    "/admin/relationships/rel-1/contracts",
-  ]);
+  // A19 keeps the result on the page instead of redirecting to the table.
+  assert.equal(redirect.mock.callCount(), 0);
+  assert.equal(state.status, "generated");
+  assert.deepEqual(state.generated, {
+    id: "contract-1",
+    title: "Services agreement",
+    versionNumber: 2,
+  });
+});
+
+test("a contract takes the template's name as its title unless one is typed", async () => {
+  await generate();
+  assert.equal(argsOf(contract.create).data.title, "Services agreement");
+  const [pdfOptions] = generateContractPdf.mock.calls[0]?.arguments ?? [];
+  assert.equal((pdfOptions as { title: string }).title, "Services agreement");
+});
+
+test("a typed contract title is stored and printed on the PDF", async () => {
+  const state = await generate({
+    ...GENERATE_FIELDS,
+    title: "  Order system agreement  ",
+  });
+
+  assert.equal(argsOf(contract.create).data.title, "Order system agreement");
+  const [pdfOptions] = generateContractPdf.mock.calls[0]?.arguments ?? [];
+  assert.equal((pdfOptions as { title: string }).title, "Order system agreement");
+  assert.equal(state.generated?.title, "Order system agreement");
+});
+
+test("a contract title over 200 characters is refused before anything is rendered", async () => {
+  const state = await generate({ ...GENERATE_FIELDS, title: "A".repeat(201) });
+
+  assert.equal(state.status, "error");
+  assert.equal(state.error, "Contract title must be 200 characters or fewer.");
+  assert.equal(generateContractPdf.mock.callCount(), 0);
+  assertNoContractCreated();
 });
 
 test("a missing required variable returns an error and creates nothing", async () => {
@@ -236,7 +270,7 @@ test("a failed contract insert removes the uploaded PDF instead of orphaning it"
 });
 
 test("generation reads a published version of a non-archived global template", async () => {
-  await assert.rejects(generate(), /REDIRECT/);
+  await generate();
 
   const { where } = argsOf(contractTemplateVersion.findFirst);
   assert.deepEqual(where, {
@@ -253,7 +287,7 @@ test("generation reads a published version of a non-archived global template", a
 test("generation works from the version alone when no template is posted", async () => {
   const { templateId: _omit, ...fields } = GENERATE_FIELDS;
 
-  await assert.rejects(generate(fields), /REDIRECT/);
+  await generate(fields);
 
   const { where } = argsOf(contractTemplateVersion.findFirst);
   assert.equal("contractTemplateId" in where, false);

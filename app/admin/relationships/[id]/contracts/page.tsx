@@ -94,6 +94,7 @@ export default async function ContractsPage({ params }: ContractsPageProps) {
           <table className="tbl">
             <thead>
               <tr>
+                <th scope="col">Contract</th>
                 <th scope="col">Template</th>
                 <th scope="col">Signer</th>
                 <th scope="col">Status</th>
@@ -130,14 +131,30 @@ export default async function ContractsPage({ params }: ContractsPageProps) {
                   contract.status,
                   contract.s3Key != null,
                 );
+                // The title opens the contract's PDF: signed when there is one.
+                const pdfKind = contract.signedS3Key
+                  ? "signed"
+                  : contract.s3Key
+                    ? "generated"
+                    : null;
                 return (
                   <tr key={contract.id}>
+                    <td data-label="Contract">
+                      {pdfKind ? (
+                        <a
+                          className="ac-strong"
+                          href={`/api/contracts/${contract.id}/download?doc=${pdfKind}`}
+                        >
+                          {contract.title}
+                        </a>
+                      ) : (
+                        <span className="ac-strong">{contract.title}</span>
+                      )}
+                    </td>
                     <td data-label="Template">
-                      <span className="ac-strong">
-                        {contract.templateInfo
-                          ? `${contract.templateInfo.name} v${contract.templateInfo.version}`
-                          : "No template"}
-                      </span>
+                      {contract.templateInfo
+                        ? `${contract.templateInfo.name} v${contract.templateInfo.version}`
+                        : "No template"}
                     </td>
                     <td data-label="Signer">
                       {contract.signerEmail ?? (

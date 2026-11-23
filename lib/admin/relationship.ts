@@ -80,12 +80,13 @@ export async function getRelationshipOverview(id: string) {
       take: 10,
       select: {
         id: true,
+        title: true,
         status: true,
         updatedAt: true,
         sentAt: true,
-        templateVersion: {
-          select: { versionNumber: true, contractTemplate: { select: { name: true } } },
-        },
+        clientSignedAt: true,
+        completedAt: true,
+        templateVersion: { select: { versionNumber: true } },
       },
     }),
   ]);
@@ -122,15 +123,21 @@ export async function getRelationshipOverview(id: string) {
   }
   for (const c of contracts) {
     const name = c.templateVersion
-      ? `${c.templateVersion.contractTemplate.name} v${c.templateVersion.versionNumber}`
-      : "Contract";
+      ? `${c.title} v${c.templateVersion.versionNumber}`
+      : c.title;
     const what =
       c.status === "COMPLETE"
         ? "signed by both parties"
         : c.status === "CLIENT_SIGNED"
           ? "signed by the client"
           : "sent for signature";
-    const at = c.status === "SENT_FOR_SIGNING" ? (c.sentAt ?? c.updatedAt) : c.updatedAt;
+    // The stored event time: sent, client signed and completed each have one.
+    const at =
+      (c.status === "COMPLETE"
+        ? c.completedAt
+        : c.status === "CLIENT_SIGNED"
+          ? c.clientSignedAt
+          : c.sentAt) ?? c.updatedAt;
     activity.push({ key: `c-${c.id}`, at, text: `${name} ${what}.` });
   }
   activity.push({ key: "created", at: relationship.createdAt, text: "Relationship created." });

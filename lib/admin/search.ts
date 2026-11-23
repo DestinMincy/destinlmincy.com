@@ -7,7 +7,7 @@ const LIMIT = 20;
 
 /**
  * Read-only admin search (`/admin/search?q=`): relationships by name, legal
- * name or contact email; contracts by template name or signer email; payment
+ * name or contact email; contracts by title, template name or signer email; payment
  * gates by label or Stripe id. Case-insensitive substring match.
  */
 export async function searchAdmin(rawQuery: string) {
@@ -26,6 +26,7 @@ export async function searchAdmin(rawQuery: string) {
       where: {
         OR: [
           { signerEmail: has },
+          { title: has },
           { templateVersion: { contractTemplate: { name: has } } },
         ],
       },
@@ -33,13 +34,12 @@ export async function searchAdmin(rawQuery: string) {
       take: LIMIT,
       select: {
         id: true,
+        title: true,
         status: true,
         signerEmail: true,
         clientRelationshipId: true,
         clientRelationship: { select: { name: true } },
-        templateVersion: {
-          select: { versionNumber: true, contractTemplate: { select: { name: true } } },
-        },
+        templateVersion: { select: { versionNumber: true } },
       },
     }),
     prisma.paymentGate.findMany({
@@ -68,9 +68,9 @@ export async function searchAdmin(rawQuery: string) {
       signerEmail: c.signerEmail,
       relationshipId: c.clientRelationshipId,
       relationshipName: c.clientRelationship.name,
-      template: c.templateVersion
-        ? `${c.templateVersion.contractTemplate.name} v${c.templateVersion.versionNumber}`
-        : null,
+      title: c.templateVersion
+        ? `${c.title} v${c.templateVersion.versionNumber}`
+        : c.title,
     })),
     gates: gates.map((g) => ({
       id: g.id,

@@ -14,6 +14,7 @@ import type {
   SaveDraftState,
   TemplateSnapshot,
 } from "@/lib/contracts/types";
+import { CONTRACT_TITLE_MAX_LENGTH } from "@/lib/contracts/types";
 import { saveContractTemplateDraftSnapshot } from "@/lib/contracts/queries";
 import { parseTemplateSnapshot } from "@/lib/contracts/template-validation";
 import { isValidEmail } from "@/lib/relationships/validation";
@@ -25,11 +26,13 @@ import {
 } from "@/lib/storage/s3";
 import {
   findEnvelopesForContract,
+  getClientSignerState,
   getEnvelopeStatus,
   resendEnvelope,
   sendEnvelopeForSigning,
 } from "@/lib/docusign/client";
 import {
+  checkSendStatus,
   recoverInterruptedSend,
   reconcileContractStatus,
 } from "@/lib/docusign/recovery";
@@ -346,10 +349,12 @@ export async function startNewDraftVersionAction(
 
 /**
  * Generates a contract for a relationship from a published version of a
- * global template. The form names the version (and may name its template).
- * A `Contract` row is created only after the PDF is rendered and stored in
- * private S3; every failure before that returns an error state for the
- * generate page instead.
+ * global template. The form names the version (and may name its template)
+ * and may give the contract its own title; a blank title takes the
+ * template's name. A `Contract` row is created only after the PDF is
+ * rendered and stored in private S3; every failure before that returns an
+ * error state for the generate page instead. Success returns the new
+ * contract so the page can show it inline (A19).
  */
 export async function createContractFormAction(
   clientRelationshipId: string,
@@ -369,7 +374,9 @@ export async function createContractFormAction(
       fields[key.slice(4)] = String(value).trim();
     }
   }
-  const values = { versionId, signerEmail, fields };
+  // A19: the contract's own title. Blank means "use the template's name".
+  const titleInput = String(formData.get("title") ?? "").trim();
+  const values = { versionId, signerEmail, title: titleInput, fields };
   const fail = (error: string): GenerateContractState => ({
     status: "error",
     error,
@@ -382,8 +389,17 @@ export async function createContractFormAction(
   if (!versionId) return fail("Choose a published template version.");
   if (!signerEmail) return fail("Signer email is required.");
   if (!isValidEmail(signerEmail)) return fail("Enter a valid signer email.");
+  if (titleInput.length > CONTRACT_TITLE_MAX_LENGTH) {
+    return fail(
+      `Contract title must be ${CONTRACT_TITLE_MAX_LENGTH} characters or fewer.`,
+    );
+  }
 
-  let version: { snapshot: unknown; contractTemplate: { name: string } } | null;
+  let version: {
+    snapshot: unknown;
+    versionNumber: number;
+    contractTemplate: { name: string };
+  } | null;
   try {
     // The template scope used to prove the relationship existed; check it
     // directly now, before any PDF is rendered or stored.
@@ -406,6 +422,7 @@ export async function createContractFormAction(
       },
       select: {
         snapshot: true,
+        versionNumber: true,
         contractTemplate: { select: { name: true } },
       },
     });
@@ -436,10 +453,12 @@ export async function createContractFormAction(
     );
   }
 
+  const title = titleInput || version.contractTemplate.name;
+
   let pdfBuffer: Buffer;
   try {
     pdfBuffer = await generateContractPdf({
-      templateName: version.contractTemplate.name,
+      title,
       snapshot,
       fieldValues: fields,
       signerEmail,
@@ -463,11 +482,13 @@ export async function createContractFormAction(
     );
   }
 
+  let contractId: string;
   try {
-    await prisma.contract.create({
+    const created = await prisma.contract.create({
       data: {
         clientRelationshipId,
         contractTemplateVersionId: versionId,
+        title,
         signerEmail,
         fieldValues:
           Object.keys(fields).length > 0
@@ -479,6 +500,7 @@ export async function createContractFormAction(
       },
       select: { id: true },
     });
+    contractId = created.id;
   } catch (error: unknown) {
     console.error("Failed to create contract record", error);
     // The PDF belongs to no contract now; remove it rather than orphan it.
@@ -489,7 +511,14 @@ export async function createContractFormAction(
   }
 
   revalidatePath(contractsPath(clientRelationshipId));
-  redirect(contractsPath(clientRelationshipId));
+  revalidatePath("/admin/contracts");
+  // A19 keeps the result on the page: the Generated panel offers the PDF and
+  // Send to DocuSign without a trip to the contracts table.
+  return {
+    status: "generated",
+    values,
+    generated: { id: contractId, title, versionNumber: version.versionNumber },
+  };
 }
 
 /**
@@ -528,6 +557,11 @@ export async function publishContractTemplateVersionFormAction(
 export interface SendToDocuSignState {
   status: "idle" | "error" | "success";
   error?: string;
+  /**
+   * The send failed part-way, so DocuSign may or may not hold an envelope.
+   * A19 shows "DocuSign didn’t confirm the envelope" with Check status.
+   */
+  unconfirmed?: boolean;
 }
 
 /**
@@ -583,7 +617,13 @@ export async function sendContractToDocuSignAction(
       "Failed to send contract to DocuSign",
       error instanceof Error ? error.message : String(error),
     );
-    return { status: "error", error: "Failed to send to DocuSign. Check server logs." };
+    // The contracts table shows the unresolved state too.
+    revalidatePath(contractsPath(clientRelationshipId));
+    return {
+      status: "error",
+      error: "Failed to send to DocuSign. Check server logs.",
+      unconfirmed: true,
+    };
   }
 
   revalidatePath(contractsPath(clientRelationshipId));
@@ -663,6 +703,7 @@ function recoveryDependencies() {
   return {
     findEnvelopesForContract,
     getEnvelopeStatus,
+    getClientSigner: getClientSignerState,
     completion: {
       downloadSignedPdf,
       uploadToPrivateS3,
@@ -707,7 +748,12 @@ export async function recoverContractSendAction(
   }
 
   revalidatePath(contractsPath(clientRelationshipId));
+  return recoverSendState(result);
+}
 
+function recoverSendState(
+  result: Awaited<ReturnType<typeof recoverInterruptedSend>>,
+): DocuSignRecoveryState {
   switch (result.status) {
     case "contract-missing":
       return { status: "error", message: "Contract not found." };
@@ -774,7 +820,12 @@ export async function reconcileContractStatusAction(
   }
 
   revalidatePath(contractsPath(clientRelationshipId));
+  return reconcileStatusState(result);
+}
 
+function reconcileStatusState(
+  result: Awaited<ReturnType<typeof reconcileContractStatus>>,
+): DocuSignRecoveryState {
   switch (result.status) {
     case "contract-missing":
       return { status: "error", message: "Contract not found." };
@@ -791,12 +842,12 @@ export async function reconcileContractStatusAction(
     case "already-final":
       return {
         status: "success",
-        message: `Already ${result.contractStatus.toLowerCase()}. Nothing changed.`,
+        message: `Already ${statusWords(result.contractStatus)}. Nothing changed.`,
       };
     case "updated":
       return {
         status: "success",
-        message: `DocuSign reports "${result.docusignStatus}". Contract set to ${result.contractStatus.toLowerCase()}.`,
+        message: `DocuSign reports "${result.docusignStatus}". Contract set to ${statusWords(result.contractStatus)}.`,
       };
     case "unmapped":
       return {
@@ -810,5 +861,80 @@ export async function reconcileContractStatusAction(
       };
     case "archive-incomplete":
       return { status: "error", message: result.reason };
+  }
+}
+
+/** A contract status in the admin's words, for a sentence. */
+function statusWords(status: string): string {
+  switch (status) {
+    case "SENT_FOR_SIGNING":
+      return "out for signature";
+    case "CLIENT_SIGNED":
+      return "client signed";
+    case "COMPLETE":
+      return "signed by both";
+    case "VOIDED":
+      return "voided";
+    default:
+      return status.toLowerCase();
+  }
+}
+
+/**
+ * A19 "Check status": after a send DocuSign did not confirm, asks DocuSign
+ * what exists before anything is sent again. See `checkSendStatus`.
+ */
+export async function checkContractSendAction(
+  clientRelationshipId: string,
+  contractId: string,
+  _prevState: DocuSignRecoveryState,
+  _formData: FormData,
+): Promise<DocuSignRecoveryState> {
+  const admin = await getAdminUser();
+  if (!admin) return { status: "error", message: NOT_AUTHORIZED };
+
+  let result: Awaited<ReturnType<typeof checkSendStatus>>;
+  try {
+    result = await checkSendStatus(
+      clientRelationshipId,
+      contractId,
+      recoveryDependencies(),
+    );
+  } catch (error: unknown) {
+    // Message only: docusign-esign errors can carry the Authorization header.
+    console.error(
+      "Failed to check a DocuSign send",
+      error instanceof Error ? error.message : String(error),
+    );
+    return {
+      status: "error",
+      message: "Could not reach DocuSign. Nothing was changed.",
+    };
+  }
+
+  revalidatePath(contractsPath(clientRelationshipId));
+
+  switch (result.kind) {
+    case "contract-missing":
+      return { status: "error", message: "Contract not found." };
+    case "recovered":
+      return recoverSendState(result.result);
+    case "reconciled":
+      return reconcileStatusState(result.result);
+    case "adopted":
+      return {
+        status: "success",
+        message: `DocuSign had created envelope ${result.envelopeId} (${result.docusignStatus}). The contract now points at it.`,
+      };
+    case "no-envelope":
+      return {
+        status: "success",
+        message: "DocuSign has no envelope for this contract. You can send it again.",
+      };
+    case "ambiguous":
+      return {
+        status: "error",
+        message: `DocuSign reports ${result.envelopeIds.length} envelopes for this contract (${result.envelopeIds.join(", ")}). Void the extras in DocuSign, then try again.`,
+      };
   }
 }

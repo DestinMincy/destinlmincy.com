@@ -171,7 +171,8 @@ const styles = StyleSheet.create({
 });
 
 interface ContractPdfProps {
-  templateName: string;
+  /** The contract title, printed as the document heading. */
+  title: string;
   snapshot: TemplateSnapshot;
   fieldValues: Record<string, string>;
   signerEmail: string;
@@ -341,7 +342,7 @@ function renderBlock(
 }
 
 export function ContractPdf({
-  templateName,
+  title,
   snapshot,
   fieldValues,
   signerEmail,
@@ -349,7 +350,7 @@ export function ContractPdf({
 }: ContractPdfProps) {
   return (
     <Document
-      title={templateName}
+      title={title}
       author="ELATUM"
       subject={`Contract for ${signerEmail}`}
     >
@@ -357,7 +358,7 @@ export function ContractPdf({
         <View style={styles.header}>
           <Text style={styles.headerTitle}>Contract</Text>
           <Text style={{ fontSize: 20, fontFamily: "Helvetica-Bold" }}>
-            {templateName}
+            {title}
           </Text>
         </View>
 

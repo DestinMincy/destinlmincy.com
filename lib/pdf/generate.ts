@@ -5,7 +5,8 @@ import type { TemplateSnapshot } from "@/lib/contracts/types";
 import { ContractPdf } from "./contract-pdf";
 
 export interface GenerateContractPdfOptions {
-  templateName: string;
+  /** The contract title, printed as the document heading. */
+  title: string;
   snapshot: TemplateSnapshot;
   fieldValues: Record<string, string>;
   signerEmail: string;

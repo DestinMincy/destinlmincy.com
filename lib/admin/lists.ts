@@ -106,7 +106,8 @@ const CONTRACT_RANK: Record<ContractStatus, number> = {
 export interface ContractListRow {
   id: string;
   status: ContractStatus;
-  templateName: string | null;
+  /** The contract's own title (`Contract.title`). */
+  title: string;
   hasGeneratedPdf: boolean;
   hasSignedPdf: boolean;
   relationship: { id: string; name: string };
@@ -121,6 +122,7 @@ export async function listAllContracts(): Promise<ContractListRow[]> {
   const contracts = await prisma.contract.findMany({
     select: {
       id: true,
+      title: true,
       status: true,
       s3Key: true,
       signedS3Key: true,
@@ -129,7 +131,6 @@ export async function listAllContracts(): Promise<ContractListRow[]> {
       reminderCount: true,
       updatedAt: true,
       clientRelationship: { select: { id: true, name: true } },
-      templateVersion: { select: { contractTemplate: { select: { name: true } } } },
     },
   });
 
@@ -137,7 +138,7 @@ export async function listAllContracts(): Promise<ContractListRow[]> {
     .map((c) => ({
       id: c.id,
       status: c.status,
-      templateName: c.templateVersion?.contractTemplate.name ?? null,
+      title: c.title,
       hasGeneratedPdf: c.s3Key != null,
       hasSignedPdf: c.signedS3Key != null,
       relationship: c.clientRelationship,

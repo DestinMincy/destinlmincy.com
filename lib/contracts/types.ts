@@ -199,16 +199,31 @@ export interface SaveDraftState {
   concurrencyToken?: string;
 }
 
+/** Longest contract title the generate form accepts. */
+export const CONTRACT_TITLE_MAX_LENGTH = 200;
+
 export interface GenerateContractFormValues {
   versionId: string;
   signerEmail: string;
+  /** The contract's own title; blank means the template's name. */
+  title: string;
   /** Contract variable values keyed by variable key. */
   fields: Record<string, string>;
 }
 
+/** The contract a successful generation created (A19 "Generated" panel). */
+export interface GeneratedContractSummary {
+  id: string;
+  title: string;
+  /** The template version it was generated from. */
+  versionNumber: number;
+}
+
 /** State type for the generate-contract server action and its form. */
 export interface GenerateContractState {
-  status: "idle" | "error";
+  status: "idle" | "error" | "generated";
   error?: string;
   values?: GenerateContractFormValues;
+  /** Set when `status` is "generated": the page keeps the result inline. */
+  generated?: GeneratedContractSummary;
 }

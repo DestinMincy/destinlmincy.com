@@ -114,40 +114,41 @@ export default async function GenerateContractPage({
         sub={`For ${relationship.name}`}
       />
 
-      <div className="ac-gen-grid">
-        <GenerateContractForm
-          key={version.id}
-          action={createContractFormAction.bind(null, id)}
-          generateHref={`${contractsHref}/generate`}
-          templates={templates.map((t) => ({ id: t.id, name: t.name }))}
-          templateId={template.id}
-          versions={template.versions.map((v) => ({
-            id: v.id,
-            versionNumber: v.versionNumber,
-          }))}
-          versionId={version.id}
-          variables={variables}
-          cancelHref={contractsHref}
-        />
-
-        <section className="panel panel--clip" aria-labelledby="after-heading">
-          <div className="panel__head">
-            <h2 className="panel__title" id="after-heading">
-              After you generate
-            </h2>
-          </div>
-          <div className="panel__body">
-            <ol className="ac-steps">
-              <li>1. The PDF is stored privately and shows as Generated.</li>
-              <li>2. Review it, then Send to DocuSign.</li>
-              <li>
-                3. Status moves to Out for signature, then Client signed, then
-                Signed by both, from DocuSign’s webhook.
-              </li>
-            </ol>
-          </div>
-        </section>
-      </div>
+      <GenerateContractForm
+        key={version.id}
+        action={createContractFormAction.bind(null, id)}
+        clientRelationshipId={id}
+        generateHref={`${contractsHref}/generate`}
+        templates={templates.map((t) => ({ id: t.id, name: t.name }))}
+        templateId={template.id}
+        templateName={template.name}
+        versions={template.versions.map((v) => ({
+          id: v.id,
+          versionNumber: v.versionNumber,
+        }))}
+        versionId={version.id}
+        variables={variables}
+        cancelHref={contractsHref}
+        aside={
+          <section className="panel panel--clip" aria-labelledby="after-heading">
+            <div className="panel__head">
+              <h2 className="panel__title" id="after-heading">
+                After you generate
+              </h2>
+            </div>
+            <div className="panel__body">
+              <ol className="ac-steps">
+                <li>1. The PDF is stored privately and shows as Generated.</li>
+                <li>2. Review it, then Send to DocuSign.</li>
+                <li>
+                  3. Status moves to Out for signature, then Client signed, then
+                  Signed by both, from DocuSign’s webhook.
+                </li>
+              </ol>
+            </div>
+          </section>
+        }
+      />
     </div>
   );
 }

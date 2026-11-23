@@ -490,6 +490,57 @@ a.ac-strong:hover {
   color: var(--ink-2);
 }
 
+/* A19 "Generated" panel: the result stays on the generate page. */
+.ac-generated {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px;
+}
+
+.ac-generated p {
+  margin: 0;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+
+.ac-generated__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* A18 "Can’t publish yet" and A19 "DocuSign didn’t confirm the envelope". */
+.ac-alert {
+  padding: 14px 16px;
+  border: 1px solid var(--red-text);
+  border-radius: 10px;
+  background: var(--red-soft);
+  font-size: 14px;
+  color: var(--ink-2);
+}
+
+.ac-alert p,
+.ac-alert ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ac-alert__title {
+  font-weight: 600;
+  color: var(--red-ink);
+}
+
+.ac-alert__actions {
+  margin-top: 8px;
+}
+
+.ac-alert__result {
+  margin-top: 8px;
+}
+
 /* ── A20 Payments ─────────────────────────────────────────────────────── */
 
 .ap-stripe a {
