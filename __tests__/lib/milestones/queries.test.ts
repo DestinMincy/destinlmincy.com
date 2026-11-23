@@ -325,7 +325,7 @@ test("addMilestoneApproval refuses a milestone that does not require approval", 
   assert.equal(milestoneApproval.create.mock.callCount(), 0);
 });
 
-test("addMilestoneApproval scopes its lookup to the relationship and project", async () => {
+test("addMilestoneApproval scopes its lookup to the relationship, project and unarchived projects", async () => {
   reviewableMilestone();
 
   await addMilestoneApproval({
@@ -339,6 +339,7 @@ test("addMilestoneApproval scopes its lookup to the relationship and project", a
   assert.deepEqual(argsOf(milestone.findFirst).where, {
     id: "ms-1",
     clientRelationshipId: "rel-1",
+    project: { status: { not: "ARCHIVED" } },
     projectId: "proj-1",
   });
 });

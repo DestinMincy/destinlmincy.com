@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { after, test } from "node:test";
 
 import { prisma } from "@/lib/db/client";
+import { getPortalProjectDetail } from "@/lib/portal/queries";
 import {
   addMilestoneApproval,
   createMilestone,
@@ -382,6 +383,35 @@ test("approving a milestone up for review records history and moves it to APPROV
   assert.equal(approvals[0]!.actorClerkUserId, "user_client_1");
   assert.equal(approvals[0]!.actorName, "Dana Client");
   assert.ok(approvals[0]!.createdAt instanceof Date);
+});
+
+test("an archived project is gone from the portal and its milestones cannot be reviewed", async () => {
+  const { relationship, projectA, milestone } = await reviewableMilestone("archived");
+
+  const visible = await getPortalProjectDetail(projectA.id, relationship.id);
+  assert.equal(visible?.id, projectA.id);
+  assert.equal(visible?.milestones.length, 1);
+
+  await prisma.project.update({
+    where: { id: projectA.id },
+    data: { status: "ARCHIVED" },
+  });
+
+  assert.equal(await getPortalProjectDetail(projectA.id, relationship.id), null);
+
+  const result = await addMilestoneApproval({
+    milestoneId: milestone.id,
+    clientRelationshipId: relationship.id,
+    action: "APPROVED",
+    ...ACTOR,
+  });
+  assert.deepEqual(result, { status: "milestone-missing" });
+  assert.equal(
+    await prisma.milestoneApproval.count({ where: { milestoneId: milestone.id } }),
+    0,
+  );
+  const stored = await prisma.milestone.findUniqueOrThrow({ where: { id: milestone.id } });
+  assert.equal(stored.status, "READY_FOR_REVIEW", "the status must not change");
 });
 
 test("requesting changes sends the milestone back to IN_PROGRESS with its note", async () => {

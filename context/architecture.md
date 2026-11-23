@@ -53,6 +53,7 @@ Primary relational model:
 - Client relationships own users, applications/sites, projects, contracts, payment gates, subscriptions, milestones, and deliverables.
 - Client users reference Clerk user IDs and belong to one or more client relationships.
 - Applications/sites are ongoing assets. Projects are scoped work efforts.
+- A project has one of five statuses (`PLANNED`, `IN_PROGRESS`, `PAUSED`, `COMPLETED`, `ARCHIVED`); only `IN_PROGRESS` means work has started. It stores one start date (`startDate`) and one client-facing description (`clientFacingDescription`). Archiving a project sets its status to `ARCHIVED`, and an archived project is hidden from the client portal, including by direct URL.
 - Contracts reference a published immutable template version.
 - Contract templates are global (Unit 17): no client relationship owns them, one template serves every client, and each contract keeps the exact version it was generated from.
 - Generated and signed contract PDFs are S3 objects referenced by database metadata.

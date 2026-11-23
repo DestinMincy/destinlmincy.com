@@ -302,7 +302,7 @@ export type MilestoneApprovalResult =
  * write, so two clients acting at once cannot both record a decision:
  *
  * - The milestone must belong to the given relationship (and project, when
- *   one is supplied).
+ *   one is supplied), and its project must not be archived.
  * - `approvalRequired` must be set.
  * - The status must be READY_FOR_REVIEW.
  *
@@ -325,6 +325,9 @@ export async function addMilestoneApproval(
       where: {
         id: data.milestoneId,
         clientRelationshipId: data.clientRelationshipId,
+        // An archived project is hidden from the portal, so its milestones
+        // cannot be reviewed either.
+        project: { status: { not: "ARCHIVED" } },
         ...(data.projectId
           ? ({ projectId: data.projectId } satisfies Prisma.MilestoneWhereInput)
           : {}),

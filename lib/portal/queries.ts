@@ -217,12 +217,21 @@ const PORTAL_DELIVERABLE_SELECT = {
   createdAt: true,
 } as const satisfies Prisma.DeliverableSelect;
 
+/**
+ * One client-visible project. An archived project is not client-visible, so
+ * it reads as missing here (the page 404s) exactly as it is left off the
+ * portal project list.
+ */
 export async function getPortalProjectDetail(
   projectId: string,
   clientRelationshipId: string,
 ): Promise<PortalProjectDetail | null> {
   const project = await prisma.project.findFirst({
-    where: { id: projectId, clientRelationshipId },
+    where: {
+      id: projectId,
+      clientRelationshipId,
+      status: { not: "ARCHIVED" },
+    },
     select: {
       id: true,
       name: true,
