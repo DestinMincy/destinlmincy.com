@@ -317,11 +317,14 @@ async function main() {
         type: "feeSchedule",
         order: 2,
         content: "Fee schedule",
+        // Typed amounts (integer cents plus currency): the editor and the
+        // PDF total them.
         data: {
           kind: "feeSchedule",
+          currency: "USD",
           items: [
-            { label: "Deposit", dueOn: "On signing", amount: "{{depositAmount}}" },
-            { label: "Milestone 2", dueOn: "On approval of milestone 2", amount: "{{milestone2Amount}}" },
+            { label: "Deposit", dueOn: "On signing", amountCents: 360000 },
+            { label: "Milestone 2", dueOn: "On approval of milestone 2", amountCents: 240000 },
           ],
         },
       },
@@ -329,8 +332,6 @@ async function main() {
     ],
     variables: [
       { key: "clientLegalName", label: "Client legal name", required: true },
-      { key: "depositAmount", label: "Deposit amount", required: true },
-      { key: "milestone2Amount", label: "Milestone 2 amount", required: true },
     ],
   };
   const template = await prisma.contractTemplate.create({
@@ -354,8 +355,11 @@ async function main() {
       clientRelationshipId: laurel.id,
       projectId: orderSystem.id,
       contractTemplateVersionId: template.versions[0].id,
+      title: "Order system agreement",
       fieldValues: { projectName: "Order system" },
       status: "COMPLETE",
+      clientSignedAt: d("2026-10-02"),
+      completedAt: d("2026-10-03"),
       signerEmail: "sam@laurelbakery.test",
       docusignEnvelopeId: "env-visual-laurel",
       docusignStatus: "completed",
@@ -379,6 +383,7 @@ async function main() {
     data: {
       clientRelationshipId: laurel.id,
       contractTemplateVersionId: template.versions[0].id,
+      title: "Hosting and care addendum",
       fieldValues: { projectName: "Hosting and care addendum" },
       status: "SENT_FOR_SIGNING",
       signerEmail: "sam@laurelbakery.test",
@@ -406,12 +411,26 @@ async function main() {
     },
   });
 
-  // A18: a template still in draft, for the editor board.
+  // A18: a template still in draft, for the editor board. "startDate" is
+  // defined but never used, so the board's "Can’t publish yet" notice shows.
   await prisma.contractTemplate.create({
     data: {
       name: "Care plan",
       status: "DRAFT",
-      versions: { create: [{ versionNumber: 1, snapshot: templateSnapshot }] },
+      versions: {
+        create: [
+          {
+            versionNumber: 1,
+            snapshot: {
+              ...templateSnapshot,
+              variables: [
+                ...templateSnapshot.variables,
+                { key: "startDate", label: "Start date", required: false },
+              ],
+            },
+          },
+        ],
+      },
     },
   });
 
@@ -446,6 +465,7 @@ async function main() {
     data: {
       clientRelationshipId: tall.id,
       contractTemplateVersionId: template.versions[0].id,
+      title: "Shop setup agreement",
       fieldValues: { projectName: "Online store" },
       status: "SENT_FOR_SIGNING",
       signerEmail: "lee@talltimber.test",

@@ -29,7 +29,7 @@ after(async () => {
 
 function snapshotWith(content: string): TemplateSnapshot {
   return {
-    blocks: [{ id: "b1", type: "paragraph", content, order: 0 }],
+    blocks: [{ id: "b1", type: "paragraph", content: `${content} for {{projectName}}`, order: 0 }],
     variables: [{ key: "projectName", label: "Project name", required: true }],
   };
 }
@@ -156,7 +156,7 @@ test("editing a template never changes a generated or signed contract", async ()
   assert.ok(
     await updateContractTemplateDraft(template.id, { blocks: [{ type: "text" }] }),
   );
-  assert.ok(await publishContractTemplateVersion(template.id));
+  assert.equal((await publishContractTemplateVersion(template.id)).status, "published");
 
   const v1After = await prisma.contractTemplateVersion.findUniqueOrThrow({
     where: { id: v1.id },

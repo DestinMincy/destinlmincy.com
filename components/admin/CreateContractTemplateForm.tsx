@@ -15,12 +15,19 @@ type CreateTemplateAction = (
 interface CreateContractTemplateFormProps {
   action: CreateTemplateAction;
   cancelHref: string;
+  /** "Start from" choices: each existing template's latest version. */
+  startingPoints: { versionId: string; templateName: string; versionNumber: number }[];
 }
 
-/** A16: name the template; the action creates an empty draft v1. */
+/**
+ * A16: name the template and choose what it starts from, Blank or a copy of
+ * an existing template's latest version. The action creates draft v1 and
+ * opens the editor.
+ */
 export function CreateContractTemplateForm({
   action,
   cancelHref,
+  startingPoints,
 }: CreateContractTemplateFormProps) {
   const [state, formAction, isPending] = useActionState(action, {
     status: "idle",
@@ -54,13 +61,32 @@ export function CreateContractTemplateForm({
         )}
       </FormField>
 
+      <div className="field">
+        <label htmlFor="startFrom">Start from</label>
+        <select
+          id="startFrom"
+          name="startFrom"
+          className="select"
+          // The form resets after each submit; the key re-applies the choice.
+          key={values.startFrom}
+          defaultValue={values.startFrom}
+        >
+          <option value="">Blank</option>
+          {startingPoints.map((point) => (
+            <option key={point.versionId} value={point.versionId}>
+              Copy of {point.templateName} v{point.versionNumber}
+            </option>
+          ))}
+        </select>
+      </div>
+
       <div className="ac-actions">
         <button
           className="btn btn--sm btn--primary"
           type="submit"
           disabled={isPending}
         >
-          {isPending ? "Creating" : "Create template"}
+          {isPending ? "Creating" : "Create and open editor"}
         </button>
         <Link className="btn btn--sm btn--secondary" href={cancelHref}>
           Cancel

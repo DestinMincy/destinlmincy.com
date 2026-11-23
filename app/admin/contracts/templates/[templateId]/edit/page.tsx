@@ -45,6 +45,7 @@ export default async function EditContractTemplatePage({
         initialSnapshot={snapshot}
         concurrencyToken={draft.template.updatedAt.toISOString()}
         action={saveContractTemplateDraftAction.bind(null, templateId)}
+        versionNumber={version}
         head={{
           crumbs: [
             { label: "Contracts", href: "/admin/contracts" },

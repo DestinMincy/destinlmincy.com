@@ -67,6 +67,12 @@ beforeEach(() => {
   $transaction.mock.mockImplementation(async (run) => run(tx));
 });
 
+/** A draft with nothing that blocks publishing. */
+const PUBLISHABLE = {
+  blocks: [{ id: "b1", type: "paragraph", content: "Terms for {{client}}", order: 0 }],
+  variables: [{ key: "client", label: "Client", required: true }],
+};
+
 /** Puts the template into the DRAFT state the write paths require. */
 function draftTemplate() {
   tx.contractTemplate.findFirst.mock.mockImplementation(async () => ({
@@ -81,6 +87,8 @@ test("publishContractTemplateVersion stamps publishedAt and marks the template P
   draftTemplate();
   tx.contractTemplateVersion.findFirst.mock.mockImplementation(async () => ({
     id: "ver-1",
+    versionNumber: 3,
+    snapshot: PUBLISHABLE,
   }));
   tx.contractTemplateVersion.update.mock.mockImplementation(async () => ({
     id: "ver-1",
@@ -93,7 +101,11 @@ test("publishContractTemplateVersion stamps publishedAt and marks the template P
   const result = await publishContractTemplateVersion("tpl-1");
   const after = Date.now();
 
-  assert.deepEqual(result, { id: "ver-1" });
+  assert.deepEqual(result, {
+    status: "published",
+    versionId: "ver-1",
+    versionNumber: 3,
+  });
 
   const versionArgs = argsOf(tx.contractTemplateVersion.update);
   assert.deepEqual(versionArgs.where, { id: "ver-1" });
@@ -111,6 +123,8 @@ test("publishContractTemplateVersion runs inside a transaction", async () => {
   draftTemplate();
   tx.contractTemplateVersion.findFirst.mock.mockImplementation(async () => ({
     id: "ver-1",
+    versionNumber: 3,
+    snapshot: PUBLISHABLE,
   }));
   tx.contractTemplateVersion.update.mock.mockImplementation(async () => ({
     id: "ver-1",
@@ -129,6 +143,8 @@ test("publishContractTemplateVersion selects the unpublished draft version", asy
   draftTemplate();
   tx.contractTemplateVersion.findFirst.mock.mockImplementation(async () => ({
     id: "ver-1",
+    versionNumber: 3,
+    snapshot: PUBLISHABLE,
   }));
   tx.contractTemplateVersion.update.mock.mockImplementation(async () => ({
     id: "ver-1",
@@ -150,7 +166,51 @@ test("publishContractTemplateVersion refuses an already published template", asy
 
   const result = await publishContractTemplateVersion("tpl-1");
 
-  assert.equal(result, null);
+  assert.deepEqual(result, { status: "not-draft" });
+  assert.equal(tx.contractTemplateVersion.update.mock.callCount(), 0);
+  assert.equal(tx.contractTemplate.update.mock.callCount(), 0);
+});
+
+test("publishContractTemplateVersion refuses an archived template", async () => {
+  // The bug this guards: an archived template still holding an unpublished
+  // version used to be republished, because nothing read its status.
+  tx.contractTemplate.findFirst.mock.mockImplementation(async () => ({
+    id: "tpl-1",
+    status: "ARCHIVED",
+  }));
+  tx.contractTemplateVersion.findFirst.mock.mockImplementation(async () => ({
+    id: "ver-1",
+    versionNumber: 3,
+    snapshot: PUBLISHABLE,
+  }));
+
+  const result = await publishContractTemplateVersion("tpl-1");
+
+  assert.deepEqual(result, { status: "not-draft" });
+  assert.equal(tx.contractTemplateVersion.update.mock.callCount(), 0);
+  assert.equal(tx.contractTemplate.update.mock.callCount(), 0);
+});
+
+test("publishContractTemplateVersion refuses a draft with an unused variable", async () => {
+  draftTemplate();
+  tx.contractTemplateVersion.findFirst.mock.mockImplementation(async () => ({
+    id: "ver-1",
+    versionNumber: 3,
+    snapshot: {
+      ...PUBLISHABLE,
+      variables: [
+        ...PUBLISHABLE.variables,
+        { key: "startDate", label: "Start date", required: false },
+      ],
+    },
+  }));
+
+  const result = await publishContractTemplateVersion("tpl-1");
+
+  assert.deepEqual(result, {
+    status: "blocked",
+    reasons: ["“startDate” is defined but never used. Use it or remove it."],
+  });
   assert.equal(tx.contractTemplateVersion.update.mock.callCount(), 0);
   assert.equal(tx.contractTemplate.update.mock.callCount(), 0);
 });
@@ -160,7 +220,7 @@ test("publishContractTemplateVersion refuses a template that does not exist", as
 
   const result = await publishContractTemplateVersion("tpl-missing");
 
-  assert.equal(result, null);
+  assert.deepEqual(result, { status: "not-draft" });
   assert.equal(tx.contractTemplateVersion.update.mock.callCount(), 0);
 });
 
@@ -168,6 +228,8 @@ test("publishContractTemplateVersion looks the template up by id alone", async (
   draftTemplate();
   tx.contractTemplateVersion.findFirst.mock.mockImplementation(async () => ({
     id: "ver-1",
+    versionNumber: 3,
+    snapshot: PUBLISHABLE,
   }));
   tx.contractTemplateVersion.update.mock.mockImplementation(async () => ({
     id: "ver-1",
@@ -179,13 +241,13 @@ test("publishContractTemplateVersion looks the template up by id alone", async (
   assert.deepEqual(argsOf(tx.contractTemplate.findFirst).where, { id: "tpl-1" });
 });
 
-test("publishContractTemplateVersion returns null when there is no draft version", async () => {
+test("publishContractTemplateVersion reports a draft template with no draft version", async () => {
   draftTemplate();
   tx.contractTemplateVersion.findFirst.mock.mockImplementation(async () => null);
 
   const result = await publishContractTemplateVersion("tpl-1");
 
-  assert.equal(result, null);
+  assert.deepEqual(result, { status: "no-draft-version" });
   assert.equal(tx.contractTemplate.update.mock.callCount(), 0);
 });
 

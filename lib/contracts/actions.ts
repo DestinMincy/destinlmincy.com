@@ -15,7 +15,12 @@ import type {
   TemplateSnapshot,
 } from "@/lib/contracts/types";
 import { CONTRACT_TITLE_MAX_LENGTH } from "@/lib/contracts/types";
-import { saveContractTemplateDraftSnapshot } from "@/lib/contracts/queries";
+import type { PublishTemplateResult } from "@/lib/contracts/queries";
+import { upgradeSnapshotFeeSchedules } from "@/lib/contracts/fees";
+import {
+  publishContractTemplateVersion,
+  saveContractTemplateDraftSnapshot,
+} from "@/lib/contracts/queries";
 import { parseTemplateSnapshot } from "@/lib/contracts/template-validation";
 import { isValidEmail } from "@/lib/relationships/validation";
 import { generateContractPdf } from "@/lib/pdf/generate";
@@ -55,69 +60,103 @@ function templatePath(templateId: string): string {
   return `${TEMPLATES_PATH}/${templateId}`;
 }
 
+/**
+ * The snapshot a new draft starts from when it copies a stored version.
+ * Old text fee schedules are typed where that loses nothing
+ * (`upgradeSnapshotFeeSchedules`); a snapshot that does not parse is copied
+ * as it is, so the editor can show what is there.
+ */
+function draftSnapshotFrom(stored: unknown): Prisma.InputJsonValue {
+  const parsed = parseTemplateSnapshot(stored);
+  const snapshot = parsed.ok
+    ? upgradeSnapshotFeeSchedules(parsed.snapshot)
+    : (stored ?? EMPTY_SNAPSHOT);
+  return snapshot as unknown as Prisma.InputJsonValue;
+}
+
+const EMPTY_SNAPSHOT: TemplateSnapshot = { blocks: [], variables: [] };
+
+/**
+ * A16: creates a template with its first draft version, blank or copied from
+ * an existing template's version ("Start from"), and opens the editor.
+ */
 export async function createContractTemplateAction(
   _prevState: CreateTemplateFormState,
   formData: FormData,
 ): Promise<CreateTemplateFormState> {
+  const name = String(formData.get("name") ?? "").trim();
+  const startFrom = String(formData.get("startFrom") ?? "").trim();
+  const values = { name, startFrom };
+
   const admin = await getAdminUser();
   if (!admin) {
-    return {
-      status: "error",
-      values: { name: "" },
-      errors: {},
-      formError: NOT_AUTHORIZED,
-    };
+    return { status: "error", values, errors: {}, formError: NOT_AUTHORIZED };
   }
 
-  const name = String(formData.get("name") ?? "").trim();
   if (!name) {
     return {
       status: "error",
-      values: { name },
+      values,
       errors: { name: "Template name is required." },
     };
   }
   if (name.length > 200) {
     return {
       status: "error",
-      values: { name },
+      values,
       errors: { name: "Template name must be 200 characters or fewer." },
     };
   }
 
-  let templateId: string;
+  let templateId: string | null;
   try {
-    const template = await prisma.contractTemplate.create({
-      data: {
-        name,
-        status: "DRAFT",
-      },
-      select: { id: true },
-    });
+    templateId = await prisma.$transaction(async (tx) => {
+      let snapshot = EMPTY_SNAPSHOT as unknown as Prisma.InputJsonValue;
+      if (startFrom) {
+        // Any version of a template that is not archived may be copied. The
+        // source is only read: a published version stays immutable.
+        const source = await tx.contractTemplateVersion.findFirst({
+          where: {
+            id: startFrom,
+            contractTemplate: { status: { not: "ARCHIVED" } },
+          },
+          select: { snapshot: true },
+        });
+        if (!source) return null;
+        snapshot = draftSnapshotFrom(source.snapshot);
+      }
 
-    // Create the initial draft version with an empty snapshot.
-    await prisma.contractTemplateVersion.create({
-      data: {
-        contractTemplateId: template.id,
-        versionNumber: 1,
-        snapshot: ({ blocks: [], variables: [] } satisfies TemplateSnapshot) as unknown as Prisma.InputJsonValue,
-        publishedAt: null,
-      },
+      const template = await tx.contractTemplate.create({
+        data: { name, status: "DRAFT" },
+        select: { id: true },
+      });
+      await tx.contractTemplateVersion.create({
+        data: {
+          contractTemplateId: template.id,
+          versionNumber: 1,
+          snapshot,
+          publishedAt: null,
+        },
+      });
+      return template.id;
     });
-
-    templateId = template.id;
   } catch (error: unknown) {
     console.error("Failed to create contract template", error);
+    return { status: "error", values, errors: {}, formError: SAVE_ERROR };
+  }
+
+  if (!templateId) {
     return {
       status: "error",
-      values: { name },
+      values: { name, startFrom: "" },
       errors: {},
-      formError: SAVE_ERROR,
+      formError: "That template is no longer available. Choose another to start from.",
     };
   }
 
   revalidatePath(TEMPLATES_PATH);
-  redirect(templatePath(templateId));
+  // Board A16: "Create and open editor".
+  redirect(`${templatePath(templateId)}/edit`);
 }
 
 export async function saveContractTemplateDraftAction(
@@ -170,7 +209,47 @@ export async function saveContractTemplateDraftAction(
   }
 
   revalidatePath(templatePath(templateId));
+
+  // A18 "Publish vN": the draft is saved first, so what is published is what
+  // is on screen. A refusal keeps the save and reports the reasons.
+  if (formData.get("intent") === "publish") {
+    let published: PublishTemplateResult;
+    try {
+      published = await publishContractTemplateVersion(templateId);
+    } catch (error: unknown) {
+      console.error("Failed to publish version", error);
+      return {
+        status: "error",
+        error: SAVE_ERROR,
+        concurrencyToken: result.concurrencyToken,
+      };
+    }
+    if (published.status !== "published") {
+      return {
+        status: "error",
+        concurrencyToken: result.concurrencyToken,
+        ...publishRefusal(published),
+      };
+    }
+    revalidatePath(TEMPLATES_PATH);
+    redirect(templatePath(templateId));
+  }
+
   return { status: "idle", concurrencyToken: result.concurrencyToken };
+}
+
+/** Why a publish did not happen, as form state. */
+function publishRefusal(
+  result: Exclude<PublishTemplateResult, { status: "published" }>,
+): { error?: string; publishBlockers?: string[] } {
+  switch (result.status) {
+    case "not-draft":
+      return { error: "Only a draft template can be published." };
+    case "no-draft-version":
+      return { error: "No unpublished draft version found." };
+    case "blocked":
+      return { publishBlockers: result.reasons };
+  }
 }
 
 const STALE_TEMPLATE =
@@ -186,8 +265,15 @@ function parseConcurrencyToken(value: FormDataEntryValue | null): Date | null {
 export interface PublishVersionState {
   status: "idle" | "error";
   error?: string;
+  /** The reasons for "Can’t publish yet", when the draft was refused. */
+  publishBlockers?: string[];
 }
 
+/**
+ * Publishes a template's draft version. Publishing goes through
+ * `publishContractTemplateVersion` only: one transaction, DRAFT templates
+ * only (an archived template is never republished), content checked.
+ */
 export async function publishContractTemplateVersionAction(
   templateId: string,
   _prevState: PublishVersionState,
@@ -198,31 +284,15 @@ export async function publishContractTemplateVersionAction(
     return { status: "error", error: NOT_AUTHORIZED };
   }
 
+  let result: PublishTemplateResult;
   try {
-    // Publish the current draft version.
-    const published = await prisma.contractTemplateVersion.updateMany({
-      where: {
-        contractTemplateId: templateId,
-        publishedAt: null,
-      },
-      data: { publishedAt: new Date() },
-    });
-
-    if (published.count === 0) {
-      return {
-        status: "error",
-        error: "No unpublished draft version found.",
-      };
-    }
-
-    // Advance template status to PUBLISHED.
-    await prisma.contractTemplate.updateMany({
-      where: { id: templateId },
-      data: { status: "PUBLISHED" },
-    });
+    result = await publishContractTemplateVersion(templateId);
   } catch (error: unknown) {
     console.error("Failed to publish version", error);
     return { status: "error", error: SAVE_ERROR };
+  }
+  if (result.status !== "published") {
+    return { status: "error", ...publishRefusal(result) };
   }
 
   revalidatePath(TEMPLATES_PATH);
@@ -320,8 +390,9 @@ export async function startNewDraftVersionAction(
         data: {
           contractTemplateId: templateId,
           versionNumber: nextVersion,
+          // Typed fee amounts where the old text converts losslessly.
           snapshot: lastPublished?.snapshot !== null && lastPublished?.snapshot !== undefined
-            ? (lastPublished.snapshot as Prisma.InputJsonValue)
+            ? draftSnapshotFrom(lastPublished.snapshot)
             : undefined,
           blocks: lastPublished?.blocks !== null && lastPublished?.blocks !== undefined
             ? (lastPublished.blocks as Prisma.InputJsonValue)
@@ -522,8 +593,10 @@ export async function createContractFormAction(
 }
 
 /**
- * Simple form-safe server action for publishing a template version.
- * Used in `<form action={...}>` contexts where useActionState is not in play.
+ * Form-safe publish for `<form action={...}>` on the template page (A17),
+ * where useActionState is not in play. The page shows "Can’t publish yet"
+ * itself and disables the button, so a refusal here only happens on a stale
+ * page; the refreshed page then shows why.
  */
 export async function publishContractTemplateVersionFormAction(
   templateId: string,
@@ -533,18 +606,7 @@ export async function publishContractTemplateVersionFormAction(
   if (!admin) return;
 
   try {
-    await prisma.contractTemplateVersion.updateMany({
-      where: {
-        contractTemplateId: templateId,
-        publishedAt: null,
-      },
-      data: { publishedAt: new Date() },
-    });
-
-    await prisma.contractTemplate.updateMany({
-      where: { id: templateId },
-      data: { status: "PUBLISHED" },
-    });
+    await publishContractTemplateVersion(templateId);
   } catch (error: unknown) {
     console.error("Failed to publish template version", error);
     return;

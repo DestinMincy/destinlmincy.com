@@ -3,6 +3,11 @@
 import { useActionState, useState, useCallback, type KeyboardEvent } from "react";
 
 import { PageHead, type Crumb } from "@/components/admin/contracts/PageHead";
+import { TemplatePreview } from "@/components/admin/contracts/TemplatePreview";
+import {
+  templatePublishBlockers,
+  variableUsage,
+} from "@/lib/contracts/publish-checks";
 import type {
   BlockType,
   SaveDraftState,
@@ -29,8 +34,13 @@ interface ContractTemplateEditorProps {
   /** The template's `updatedAt` when the page loaded (ISO string). */
   concurrencyToken: string;
   action: SaveDraftAction;
-  /** Page head (A18): breadcrumb, title and sub-line. Save draft sits on its right. */
+  /**
+   * Page head (A18): breadcrumb, title and sub-line. Save draft, Preview and
+   * Publish sit on its right.
+   */
   head: { crumbs: Crumb[]; title: string; sub?: string };
+  /** The draft's version number, for the "Publish vN" button. */
+  versionNumber?: number;
 }
 
 /** Block names as the A18 board writes them. Type values are unchanged. */
@@ -49,39 +59,18 @@ function generateId(): string {
   return Math.random().toString(36).slice(2, 10);
 }
 
-/** Every {{key}} occurrence in a block, text and structured cells alike. */
-function blockText(block: TemplateBlock): string {
-  const parts = [block.content];
-  if (block.data?.kind === "table") {
-    parts.push(...block.data.columns, ...block.data.rows.flat());
-  } else if (block.data?.kind === "feeSchedule") {
-    for (const item of block.data.items) parts.push(item.label, item.amount, item.dueOn);
-  } else if (block.data?.kind === "milestoneList") {
-    for (const item of block.data.items) parts.push(item.title, item.detail, item.targetDate);
-  }
-  return parts.join("\n");
-}
-
-function usageCount(blocks: TemplateBlock[], key: string): number {
-  let count = 0;
-  for (const block of blocks) {
-    if (block.type === "variable" && block.content.trim() === key) count += 1;
-    for (const match of blockText(block).matchAll(/\{\{(\w+)\}\}/g)) {
-      if (match[1] === key) count += 1;
-    }
-  }
-  return count;
-}
-
 /** Block-based contract template editor. The snapshot (blocks + variables) is
  * serialized to JSON and submitted in a hidden field; the server action
- * persists it to the current draft version.
+ * persists it to the current draft version. Publish saves the draft the same
+ * way and then publishes it; "Can’t publish yet" lists what stops that
+ * (`templatePublishBlockers`, the same check the server runs).
  */
 export function ContractTemplateEditor({
   initialSnapshot,
   concurrencyToken,
   action,
   head,
+  versionNumber,
 }: ContractTemplateEditorProps) {
   const [blocks, setBlocks] = useState<TemplateBlock[]>(
     initialSnapshot.blocks,
@@ -93,6 +82,7 @@ export function ContractTemplateEditor({
   const [newKey, setNewKey] = useState("");
   const [newLabel, setNewLabel] = useState("");
   const [variableError, setVariableError] = useState<string | null>(null);
+  const [previewing, setPreviewing] = useState(false);
 
   const [saveState, formAction, isPending] = useActionState(action, {
     status: "idle",
@@ -198,6 +188,13 @@ export function ContractTemplateEditor({
 
   const saved = !isPending && !saveState.error && saveState.concurrencyToken;
 
+  const usage = variableUsage(snapshot.blocks);
+  // Live reasons from what is on screen. The server's own reasons are shown
+  // when it refused a publish for something this view did not predict.
+  const liveBlockers = templatePublishBlockers(snapshot);
+  const blockers =
+    liveBlockers.length > 0 ? liveBlockers : (saveState.publishBlockers ?? []);
+
   return (
     <form className="ac-editor" action={formAction} noValidate>
       <input
@@ -221,11 +218,28 @@ export function ContractTemplateEditor({
               {isPending ? "Saving" : saved ? "Draft saved." : ""}
             </p>
             <button
-              className="btn btn--sm btn--primary"
+              className="btn btn--sm btn--secondary"
               type="submit"
               disabled={isPending}
             >
               {isPending ? "Saving" : "Save draft"}
+            </button>
+            <button
+              className="btn btn--sm btn--secondary"
+              type="button"
+              aria-pressed={previewing}
+              onClick={() => setPreviewing((on) => !on)}
+            >
+              Preview
+            </button>
+            <button
+              className="btn btn--sm btn--primary"
+              type="submit"
+              name="intent"
+              value="publish"
+              disabled={isPending || liveBlockers.length > 0}
+            >
+              {versionNumber ? `Publish v${versionNumber}` : "Publish"}
             </button>
           </div>
         }
@@ -238,7 +252,20 @@ export function ContractTemplateEditor({
       ) : null}
 
       <div className="ac-editor-grid">
-        <div className="ac-col">
+        {previewing ? (
+          <section className="panel panel--clip" aria-labelledby="draft-preview-heading">
+            <div className="panel__head">
+              <h2 className="panel__title" id="draft-preview-heading">
+                {versionNumber ? `Preview, v${versionNumber}` : "Preview"}
+              </h2>
+            </div>
+            <div className="panel__body">
+              <TemplatePreview blocks={snapshot.blocks} />
+            </div>
+          </section>
+        ) : null}
+
+        <div className="ac-col" hidden={previewing}>
           <h2 className="sr-only">Content blocks</h2>
           {blocks.length === 0 ? (
             <div className="panel ac-empty-blocks">
@@ -402,7 +429,7 @@ export function ContractTemplateEditor({
                 </thead>
                 <tbody>
                   {variables.map((variable) => {
-                    const used = usageCount(blocks, variable.key);
+                    const used = usage.get(variable.key) ?? 0;
                     return (
                       <tr key={variable.key}>
                         <td data-label="Variable">
@@ -493,6 +520,19 @@ export function ContractTemplateEditor({
               </p>
             ) : null}
           </section>
+
+          {blockers.length > 0 ? (
+            <section className="ac-alert" aria-labelledby="cant-publish-heading">
+              <p className="ac-alert__title" id="cant-publish-heading">
+                Can’t publish yet
+              </p>
+              <ul>
+                {blockers.map((reason) => (
+                  <li key={reason}>{reason}</li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
         </div>
       </div>
     </form>

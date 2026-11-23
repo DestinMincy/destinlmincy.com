@@ -165,11 +165,11 @@ let updateContractTemplateDraft: Queries["updateContractTemplateDraft"];
 
 const PUBLISHED_AT = new Date("2026-09-20T10:00:00.000Z");
 const ORIGINAL = {
-  blocks: [{ id: "b1", type: "paragraph", content: "Original terms", order: 0 }],
+  blocks: [{ id: "b1", type: "paragraph", content: "Original terms for {{clientLegalName}}", order: 0 }],
   variables: [{ key: "clientLegalName", label: "Client legal name", required: true }],
 };
 const REWRITTEN = {
-  blocks: [{ id: "b1", type: "clause", content: "Rewritten terms", order: 0 }],
+  blocks: [{ id: "b1", type: "clause", content: "Rewritten terms, deposit {{depositAmount}}", order: 0 }],
   variables: [{ key: "depositAmount", label: "Deposit amount", required: true }],
 };
 

@@ -1,3 +1,5 @@
+import { templatePublishBlockers } from "@/lib/contracts/publish-checks";
+import { parseTemplateSnapshot } from "@/lib/contracts/template-validation";
 import type { TemplateSnapshot } from "@/lib/contracts/types";
 import { prisma } from "@/lib/db/client";
 import type { Prisma } from "@/lib/generated/prisma/client";
@@ -85,6 +87,41 @@ export async function listGeneratableTemplates() {
   });
 }
 
+/**
+ * A16 "Start from": one starting point per template that is not archived,
+ * its latest version. That is the newest published version, or the draft
+ * when the template has never been published.
+ */
+export async function listTemplateStartingPoints(): Promise<
+  { versionId: string; templateName: string; versionNumber: number }[]
+> {
+  const templates = await prisma.contractTemplate.findMany({
+    where: { status: { not: "ARCHIVED" } },
+    orderBy: { name: "asc" },
+    select: {
+      name: true,
+      versions: {
+        orderBy: { versionNumber: "desc" },
+        select: { id: true, versionNumber: true, publishedAt: true },
+      },
+    },
+  });
+
+  return templates.flatMap((template) => {
+    const version =
+      template.versions.find((v) => v.publishedAt !== null) ?? template.versions[0];
+    return version
+      ? [
+          {
+            versionId: version.id,
+            templateName: template.name,
+            versionNumber: version.versionNumber,
+          },
+        ]
+      : [];
+  });
+}
+
 export async function getContractTemplate(id: string) {
   return prisma.contractTemplate.findUnique({
     where: { id },
@@ -162,32 +199,60 @@ export async function updateContractTemplateDraft(
   });
 }
 
+export type PublishTemplateResult =
+  | { status: "published"; versionId: string; versionNumber: number }
+  /**
+   * The template is missing or is not a DRAFT. An ARCHIVED template is never
+   * republished, and a PUBLISHED one has no draft to publish.
+   */
+  | { status: "not-draft" }
+  /** The template is a DRAFT but holds no unpublished version. */
+  | { status: "no-draft-version" }
+  /** The draft cannot be published yet (A18 "Can’t publish yet"). */
+  | { status: "blocked"; reasons: string[] };
+
 /**
  * Publishes the current draft version: sets publishedAt and marks the
- * template PUBLISHED. Operates only when template status is DRAFT.
+ * template PUBLISHED. The only way a version is published.
+ *
+ * It runs in one transaction and only for a template whose status is DRAFT,
+ * so an archived template cannot be republished. The draft's content is
+ * checked inside the same transaction (`templatePublishBlockers`), so what
+ * is published is exactly what was checked.
  */
-export async function publishContractTemplateVersion(templateId: string) {
-  return prisma.$transaction(async (tx) => {
+export async function publishContractTemplateVersion(
+  templateId: string,
+): Promise<PublishTemplateResult> {
+  return prisma.$transaction(async (tx): Promise<PublishTemplateResult> => {
     const template = await tx.contractTemplate.findFirst({
       where: { id: templateId },
       select: { id: true, status: true },
     });
 
     if (!template || template.status !== "DRAFT") {
-      return null;
+      return { status: "not-draft" };
     }
 
     const draftVersion = await tx.contractTemplateVersion.findFirst({
       where: { contractTemplateId: templateId, publishedAt: null },
       orderBy: { createdAt: "desc" },
-      select: { id: true },
+      select: { id: true, versionNumber: true, snapshot: true },
     });
 
     if (!draftVersion) {
-      return null;
+      return { status: "no-draft-version" };
     }
 
-    const published = await tx.contractTemplateVersion.update({
+    const parsed = parseTemplateSnapshot(draftVersion.snapshot);
+    if (!parsed.ok) {
+      return { status: "blocked", reasons: [parsed.error] };
+    }
+    const reasons = templatePublishBlockers(parsed.snapshot);
+    if (reasons.length > 0) {
+      return { status: "blocked", reasons };
+    }
+
+    await tx.contractTemplateVersion.update({
       where: { id: draftVersion.id },
       data: { publishedAt: new Date() },
       select: { id: true },
@@ -199,7 +264,11 @@ export async function publishContractTemplateVersion(templateId: string) {
       select: { id: true },
     });
 
-    return published;
+    return {
+      status: "published",
+      versionId: draftVersion.id,
+      versionNumber: draftVersion.versionNumber,
+    };
   });
 }
 

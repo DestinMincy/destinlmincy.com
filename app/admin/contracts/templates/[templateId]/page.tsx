@@ -13,6 +13,7 @@ import {
   publishContractTemplateVersionFormAction,
   startNewDraftVersionAction,
 } from "@/lib/contracts/actions";
+import { templatePublishBlockers } from "@/lib/contracts/publish-checks";
 import { getContractTemplate } from "@/lib/contracts/queries";
 import { parseTemplateSnapshot } from "@/lib/contracts/template-validation";
 import { prisma } from "@/lib/db/client";
@@ -66,6 +67,15 @@ export default async function ContractTemplatePage({
 
   const templateBase = `/admin/contracts/templates/${templateId}`;
 
+  // A18 "Can’t publish yet": the same check the publish itself runs.
+  let publishBlockers: string[] = [];
+  if (template.status === "DRAFT" && draftVersion) {
+    const draft = parseTemplateSnapshot(draftVersion.snapshot);
+    publishBlockers = draft.ok
+      ? templatePublishBlockers(draft.snapshot)
+      : [draft.error];
+  }
+
   let actions: ReactNode = null;
   if (template.status === "DRAFT") {
     actions = (
@@ -75,7 +85,11 @@ export default async function ContractTemplatePage({
         </Link>
         {hasDraft ? (
           <form action={publishContractTemplateVersionFormAction.bind(null, templateId)}>
-            <button className="btn btn--sm btn--primary" type="submit">
+            <button
+              className="btn btn--sm btn--primary"
+              type="submit"
+              disabled={publishBlockers.length > 0}
+            >
               Publish v{draftVersion.versionNumber}
             </button>
           </form>
@@ -114,6 +128,19 @@ export default async function ContractTemplatePage({
           This template is archived and cannot be used to generate new
           contracts.
         </p>
+      ) : null}
+
+      {publishBlockers.length > 0 ? (
+        <section className="ac-alert" aria-labelledby="cant-publish-heading">
+          <p className="ac-alert__title" id="cant-publish-heading">
+            Can’t publish yet
+          </p>
+          <ul>
+            {publishBlockers.map((reason) => (
+              <li key={reason}>{reason}</li>
+            ))}
+          </ul>
+        </section>
       ) : null}
 
       <div className="ac-detail-grid">
