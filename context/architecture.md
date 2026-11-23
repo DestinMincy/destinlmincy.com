@@ -57,6 +57,10 @@ Primary relational model:
 - Each milestone stores a `number` that is unique within its project ("Milestone 3"). A new milestone takes the project's highest number plus one, and numbers are never reassigned, so deleting a milestone leaves a gap.
 - Contracts reference a published immutable template version.
 - Contract templates are global (Unit 17): no client relationship owns them, one template serves every client, and each contract keeps the exact version it was generated from.
+- A contract has its own `title`, set at generation (it defaults to the template's name and can be edited on the generate form). The boards, the PDF heading, the DocuSign document and emails show the title; renaming a template never changes it.
+- Contract status moves forward only: `DRAFT`/`GENERATED`, `SENT_FOR_SIGNING`, `CLIENT_SIGNED`, `COMPLETE`, with `VOIDED` as the other end state. `CLIENT_SIGNED` is written when the envelope's client signer (recipient 1) has signed and the envelope has not completed; a later "sent" or "delivered" notification cannot downgrade it. `clientSignedAt` and `completedAt` store when the client signed and when both had signed, from DocuSign. They are instants, shown as New York days.
+- A client sees a contract only once it has been sent (`SENT_FOR_SIGNING`, `CLIENT_SIGNED`, `COMPLETE`, `VOIDED`; `lib/contracts/visibility.ts`). Unsent contracts are not listed in the portal, and a non-admin download of one answers 404.
+- The fee schedule block of a template stores real money: integer cents per row plus one currency for the schedule, with a computed total in the editor, the preview and the PDF. An amount cannot hold a `{{variable}}`. Versions and contracts saved before this keep their text amounts and are still read; they are never rewritten.
 - Generated and signed contract PDFs are S3 objects referenced by database metadata.
 - Payment gates reference Stripe invoice/payment-link identifiers or URLs. A gate belongs to a relationship and may also name a project and the contract whose terms it comes from (`contractId`, relationship-scoped compound foreign key). `paidAt` records when it was marked paid. Overdue is derived: the due day has ended in `America/New_York`.
 - Date-only values (payment due dates, milestone and project target dates, project start dates) are stored at UTC midnight and are formatted and compared as calendar dates through `lib/dates/calendar.ts`, never in the server's time zone. "Today" and "this month" for the business are New York days.
@@ -95,11 +99,11 @@ Primary relational model:
 ## Contract Flow
 
 1. Admin creates/edits a contract template draft.
-2. Admin publishes an immutable template version.
-3. Admin creates a contract from a published version and contract-specific field values.
+2. Admin publishes an immutable template version. Publishing runs in one transaction (`publishContractTemplateVersion`), only for a `DRAFT` template (an archived template cannot be republished), and only when the draft passes the publish checks (`lib/contracts/publish-checks.ts`).
+3. Admin creates a contract from a published version, a title and contract-specific field values.
 4. App generates a PDF and stores it in S3.
-5. Admin sends generated PDF to DocuSign with one designated client signer and admin countersignature.
-6. App tracks DocuSign envelope status through API/webhooks.
+5. Admin sends generated PDF to DocuSign with one designated client signer and admin countersignature. The signer gets the "contract sent" email once, including when the send is recovered or adopted later.
+6. App tracks DocuSign envelope status through API/webhooks. The client signer's own recipient status, from the Connect payload or `listRecipients`, moves the contract to `CLIENT_SIGNED`.
 7. After both signatures, app stores final signed PDF in S3 and marks contract complete.
 
 ## Payment And Subscription Flow

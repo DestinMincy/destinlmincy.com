@@ -205,6 +205,21 @@ Added after the boards were built, to close gaps the stabilization pass recorded
 - Overdue: a gate is overdue only after its due day has ended in `America/New_York`. It is not overdue on its due date. "Milestones due this week" and "Paid this month" on Today use New York days and months too.
 - Date-only values (payment due dates, milestone and project target dates, project start dates) are stored at UTC midnight and formatted as calendar dates through `lib/dates/calendar.ts`, never in the server's time zone.
 
+### 2b. Contracts: client signature, signed dates, titles, typed fees
+
+Added after the boards were built, to close gaps the stabilization pass recorded.
+
+- `CLIENT_SIGNED` is written. The client signer is recipient 1 of the envelope. When that recipient has signed and the envelope has not completed, the contract moves to `CLIENT_SIGNED`: from the Connect payload in the webhook, and through `listRecipients` in admin Sync status. A later "sent" or "delivered" event never moves it back. The portal then reads "Signed by you" and stops offering "Review and sign", Today no longer lists it as waiting on the client, and Resend refuses it.
+- `Contract.clientSignedAt` and `Contract.completedAt` (nullable), set from DocuSign. Existing `CLIENT_SIGNED` rows were backfilled from `updatedAt` into `clientSignedAt`, and existing `COMPLETE` rows from `updatedAt` into `completedAt`. They replace `updatedAt` as the signed date on P06, in the P01 and A04 activity lists. They are instants and read as New York days.
+- `Contract.title` (required, default "Contract"). It defaults to the template name at generation and is editable on the generate form (A19, "Contract title"). Existing rows were backfilled from their template's name. It is the name shown on A15 (Contract column, next to a Template column), A25, P06, P01 activity, A04 activity, admin search, payment gates, the PDF heading, the DocuSign document and the "contract sent" email.
+- Clients see only sent contracts: `SENT_FOR_SIGNING`, `CLIENT_SIGNED`, `COMPLETE` and `VOIDED`. The portal never lists a `DRAFT` or `GENERATED` contract, and a non-admin download of one answers 404. Admin access is unchanged.
+- A recovered or adopted send emails the signer the "contract sent" email exactly once.
+- Publishing goes through the transactional `publishContractTemplateVersion` only. It requires a `DRAFT` template, so an archived template cannot be republished, and it refuses a draft that fails the publish checks (A18 "Can’t publish yet"): no blocks, a variable defined but never used, a variable used but not defined, or a fee schedule still holding text amounts.
+- A16 "Start from": Blank, or "Copy of <template> vN" for each template that is not archived (its newest published version, or its draft when it was never published). The copy is a new draft v1; the source is only read.
+- A18: Preview (the draft as the PDF lays it out), Publish vN (saves the draft, then publishes) and "Can’t publish yet".
+- A19: generating keeps the result on the page. The Generated panel offers Open PDF and Send to DocuSign; a send that fails part-way shows "DocuSign didn’t confirm the envelope" with Check status, which asks DocuSign what exists before anything is sent again.
+- Fee schedule amounts are money: integer cents per row plus one currency per schedule, with a computed Total in the editor, the preview and the PDF. An amount cannot hold a `{{variable}}` (owner decision). Published versions and generated contracts are never rewritten: the validator and renderer keep reading the old text shape. Draft versions were converted by migration only where every amount was a plain number; a draft copied from an old version is converted the same way.
+
 ### 3. Notes in the database
 
 Notes (the public blog) move from `content/blog/*.md` to a database table, so publishing no longer needs a commit and a deploy. This reverses Unit 14's "repo-managed posts" decision: update `context/specs/14-blog.md` and `context/architecture.md` to say so.

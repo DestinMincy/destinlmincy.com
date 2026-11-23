@@ -4,7 +4,7 @@
 
 - No feature in the app gates service access on subscription state, by owner decision (Unit 17): subscriptions are display only; nothing is gated until the owner defines what a subscription unlocks. `resolveSubscriptionAccess` is correct and tested but gates nothing. The portal page shows the relationship's own record through `resolveSubscriptionDisplay` and no longer calls Clerk `has()`, because Clerk Billing is per user here and a client user who is not the payer read as "Not entitled". A wrong entitlement key is therefore not visible in the portal any more.
 
-- The fee/payment schedule block stores `amount` and `dueOn` as free text so templates can interpolate variables (`{{depositAmount}}`). That means no totals arithmetic and no validation that a schedule adds up. Recorded as an open decision in `context/progress-tracker.md`.
+- Fee schedule amounts are typed (Unit 17): integer cents plus a currency, with a computed total. Template versions and contracts saved before that keep their text amounts, which are still read and rendered. A draft whose old text amounts are not all plain numbers was left in the old shape by the migration; the editor converts it on request ("Use number amounts") and it cannot be published until it is. `dueOn` is still free text.
 
 - `SubscriptionReference.status = OVERRIDDEN` can only *grant* access. Unit 10 says an override may "extend or cut off" access, and the single-status model cannot express a cut-off override distinct from `CANCELED`/`PAUSED`. Overrides are also not separately logged: the status change is the only record, with no actor, reason, or audit row. Raised as an open decision rather than modelled speculatively.
 
