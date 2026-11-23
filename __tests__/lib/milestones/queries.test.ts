@@ -119,6 +119,36 @@ test("createMilestone defaults approvalRequired to false and status to PLANNED",
   assert.equal(data.paymentDependencyId, null);
 });
 
+test("createMilestone retries a serialization conflict from a fresh read", async () => {
+  let calls = 0;
+  milestone.create.mock.mockImplementation(async () => {
+    calls += 1;
+    if (calls === 1) throw Object.assign(new Error("write conflict"), { code: "P2034" });
+    return { id: "ms-retry" };
+  });
+
+  const created = await createMilestone({
+    clientRelationshipId: "rel-1",
+    projectId: "proj-1",
+    title: "Retried",
+  });
+
+  assert.deepEqual(created, { status: "saved", id: "ms-retry" });
+  assert.equal($transaction.mock.callCount(), 2);
+});
+
+test("createMilestone does not retry other errors", async () => {
+  milestone.create.mock.mockImplementation(async () => {
+    throw Object.assign(new Error("boom"), { code: "P2003" });
+  });
+
+  await assert.rejects(
+    createMilestone({ clientRelationshipId: "rel-1", projectId: "proj-1", title: "No retry" }),
+    /boom/,
+  );
+  assert.equal($transaction.mock.callCount(), 1);
+});
+
 test("listMilestones scopes to the relationship and can filter by project", async () => {
   milestone.findMany.mock.mockImplementation(async () => []);
 

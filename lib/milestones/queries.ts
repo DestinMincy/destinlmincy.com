@@ -111,7 +111,32 @@ function enterReview(now: Date = new Date()) {
   } satisfies Prisma.MilestoneUncheckedUpdateManyInput;
 }
 
+/**
+ * Postgres aborts a serializable transaction that conflicts with another one
+ * (P2034), and two creates can also collide on the unique (projectId, number)
+ * index (P2002). Both mean "try again from a fresh read", so the create is
+ * retried a few times before the error is surfaced.
+ */
+const CREATE_ATTEMPTS = 3;
+
+function isRetryableWriteConflict(error: unknown): boolean {
+  const code = (error as { code?: unknown } | null)?.code;
+  return code === "P2034" || code === "P2002";
+}
+
 export async function createMilestone(
+  data: CreateMilestoneInput,
+): Promise<MilestoneWriteResult> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await createMilestoneOnce(data);
+    } catch (error) {
+      if (attempt >= CREATE_ATTEMPTS || !isRetryableWriteConflict(error)) throw error;
+    }
+  }
+}
+
+async function createMilestoneOnce(
   data: CreateMilestoneInput,
 ): Promise<MilestoneWriteResult> {
   return prisma.$transaction(async (tx): Promise<MilestoneWriteResult> => {
