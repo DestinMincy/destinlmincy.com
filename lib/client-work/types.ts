@@ -39,7 +39,6 @@ export const PROJECT_STATUS_VALUES: ProjectStatus[] = Object.values(WorkStatus);
  * one of these is blocked while a required payment gate is unpaid.
  */
 export const WORK_STARTED_PROJECT_STATUSES: readonly ProjectStatus[] = [
-  "ACTIVE",
   "IN_PROGRESS",
 ];
 
@@ -47,14 +46,12 @@ export function projectStatusStartsWork(status: ProjectStatus): boolean {
   return WORK_STARTED_PROJECT_STATUSES.includes(status);
 }
 
+/** Labels as the boards word them (A09 select; A08, A24 and P03 pills). */
 export const PROJECT_STATUS_LABELS: Record<ProjectStatus, string> = {
   PLANNED: "Planned",
-  ACTIVE: "Active",
-  ON_HOLD: "On hold",
-  COMPLETE: "Complete",
   IN_PROGRESS: "In progress",
-  PAUSED: "Paused",
-  COMPLETED: "Completed",
+  PAUSED: "On hold",
+  COMPLETED: "Complete",
   ARCHIVED: "Archived",
 };
 
@@ -63,9 +60,6 @@ export const PROJECT_STATUS_TONE: Record<
   "neutral" | "signal" | "success" | "muted"
 > = {
   PLANNED: "neutral",
-  ACTIVE: "signal",
-  ON_HOLD: "muted",
-  COMPLETE: "success",
   IN_PROGRESS: "signal",
   PAUSED: "muted",
   COMPLETED: "success",

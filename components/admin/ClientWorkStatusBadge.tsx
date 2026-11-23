@@ -12,11 +12,8 @@ type PillTone = "neutral" | "blue" | "gold" | "ok" | "bad" | "outline";
 /** Pill tone per project status (boards A08, A10, A24). */
 const PROJECT_PILL: Record<ProjectStatus, PillTone> = {
   PLANNED: "neutral",
-  ACTIVE: "blue",
   IN_PROGRESS: "blue",
-  ON_HOLD: "outline",
   PAUSED: "outline",
-  COMPLETE: "ok",
   COMPLETED: "ok",
   ARCHIVED: "outline",
 };

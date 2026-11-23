@@ -24,6 +24,8 @@ Applications/sites are ongoing assets. Projects are scoped work efforts. This se
 - Project can optionally attach to an existing application/site.
 - Project can indicate whether it creates a new asset.
 - Use status: planned, in progress, paused, completed, or archived.
+  - `ProjectStatus` holds exactly these five: `PLANNED`, `IN_PROGRESS`, `PAUSED`, `COMPLETED`, `ARCHIVED` (Unit 17 retired the synonyms `ACTIVE`, `ON_HOLD` and `COMPLETE`). The UI labels `PAUSED` "On hold" and `COMPLETED` "Complete", as the Unit 17 boards word them.
+  - `IN_PROGRESS` is the only status that means work has started.
 - Include internal summary, start/target dates, and a separate client-facing description.
 - A project cannot both attach to an existing application/site and indicate that it creates a new asset at creation time. The resulting application/site can be attached later.
 

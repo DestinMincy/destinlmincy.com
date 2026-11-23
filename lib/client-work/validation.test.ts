@@ -7,6 +7,7 @@ import {
   parseApplicationSiteForm,
   parseProjectForm,
 } from "./validation";
+import { PROJECT_STATUS_VALUES, WORK_STARTED_PROJECT_STATUSES } from "./types";
 
 function formData(values: Record<string, string>): FormData {
   const data = new FormData();
@@ -93,6 +94,22 @@ test("project form rejects contradictory asset choices and reversed dates", () =
   });
   assert.equal(editResult.errors.applicationSiteId, undefined);
   assert.equal(editResult.errors.createsNewAsset, undefined);
+});
+
+test("project statuses are the five Unit 05 values, and only one starts work", () => {
+  assert.deepEqual(PROJECT_STATUS_VALUES, [
+    "PLANNED",
+    "IN_PROGRESS",
+    "PAUSED",
+    "COMPLETED",
+    "ARCHIVED",
+  ]);
+  assert.deepEqual([...WORK_STARTED_PROJECT_STATUSES], ["IN_PROGRESS"]);
+
+  for (const retired of ["ACTIVE", "ON_HOLD", "COMPLETE"]) {
+    const result = parseProjectForm(formData({ name: "Site", status: retired }));
+    assert.ok(result.errors.status, `${retired} is rejected`);
+  }
 });
 
 test("date parsing rejects calendar overflow", () => {

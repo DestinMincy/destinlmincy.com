@@ -168,7 +168,7 @@ test.describe("Unit 05 applications, sites, and projects", () => {
     await adminPage.getByLabel("Status").selectOption("COMPLETED");
     await adminPage.getByRole("button", { name: "Save changes" }).click();
     await expect(
-      adminPage.getByRole("row", { name: /Unit 05 browser project/ }).getByText("Completed"),
+      adminPage.getByRole("row", { name: /Unit 05 browser project/ }).getByText("Complete"),
     ).toBeVisible();
 
     const clientContext = await browser.newContext();

@@ -28,11 +28,8 @@ function byDateAsc(a: Date | null, b: Date | null): number {
 
 const PROJECT_RANK: Record<ProjectStatus, number> = {
   IN_PROGRESS: 0,
-  ACTIVE: 0,
-  ON_HOLD: 1,
   PAUSED: 1,
   PLANNED: 2,
-  COMPLETE: 3,
   COMPLETED: 3,
   ARCHIVED: 4,
 };

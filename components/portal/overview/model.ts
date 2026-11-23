@@ -86,7 +86,7 @@ export function movesSummary(count: number): string {
     : `${word} things need you. Everything else is on track.`;
 }
 
-const FINISHED_PROJECT = new Set(["COMPLETE", "COMPLETED", "ARCHIVED"]);
+const FINISHED_PROJECT = new Set(["COMPLETED", "ARCHIVED"]);
 
 /** Projects still under way, shown with their hex track. */
 export function activeProjects(overview: PortalOverview): PortalProjectSummary[] {

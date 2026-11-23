@@ -90,11 +90,10 @@ enum ApplicationSiteStatus {
   ARCHIVED
 }
 
+/// Unit 05's five statuses. IN_PROGRESS is the only one that means work has
+/// started (the required-payment gate keys off it).
 enum ProjectStatus {
   PLANNED
-  ACTIVE
-  ON_HOLD
-  COMPLETE
   IN_PROGRESS
   PAUSED
   COMPLETED

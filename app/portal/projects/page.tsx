@@ -22,11 +22,8 @@ export const metadata: Metadata = {
 /** Client-facing project status pills (P03). */
 const PROJECT_PILL: Record<string, { label: string; tone: string }> = {
   PLANNED: { label: "Planned", tone: "pill--neutral" },
-  ACTIVE: { label: "Active", tone: "pill--blue" },
   IN_PROGRESS: { label: "In progress", tone: "pill--blue" },
-  ON_HOLD: { label: "On hold", tone: "pill--neutral" },
-  PAUSED: { label: "Paused", tone: "pill--neutral" },
-  COMPLETE: { label: "Complete", tone: "pill--ok" },
+  PAUSED: { label: "On hold", tone: "pill--neutral" },
   COMPLETED: { label: "Complete", tone: "pill--ok" },
   ARCHIVED: { label: "Archived", tone: "pill--neutral" },
 };

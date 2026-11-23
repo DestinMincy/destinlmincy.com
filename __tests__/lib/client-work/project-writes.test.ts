@@ -61,7 +61,7 @@ test("starting a planned project is blocked by an unpaid required gate", async (
 
   const result = await updateProjectForRelationship(REL_ID, PROJECT_ID, {
     ...baseInput,
-    status: "ACTIVE",
+    status: "IN_PROGRESS",
   });
 
   assert.equal(result, "payment-gate-blocked");
@@ -89,13 +89,13 @@ test("a project that is already running is not pulled back by a gate", async () 
   project.findFirst.mock.mockImplementation(async () => ({
     id: PROJECT_ID,
     applicationSiteId: null,
-    status: "ACTIVE",
+    status: "IN_PROGRESS",
   }));
   paymentGate.findFirst.mock.mockImplementation(async () => ({ id: "gate-1" }));
 
   const result = await updateProjectForRelationship(REL_ID, PROJECT_ID, {
     ...baseInput,
-    status: "ACTIVE",
+    status: "IN_PROGRESS",
   });
 
   assert.equal(result, "saved");
@@ -107,7 +107,7 @@ test("moving to a non-started status never consults payment gates", async () => 
 
   const result = await updateProjectForRelationship(REL_ID, PROJECT_ID, {
     ...baseInput,
-    status: "ON_HOLD",
+    status: "PAUSED",
   });
 
   assert.equal(result, "saved");
@@ -117,7 +117,7 @@ test("moving to a non-started status never consults payment gates", async () => 
 test("creating a project does not consult payment gates (none can exist yet)", async () => {
   const result = await createProjectForRelationship(REL_ID, {
     ...baseInput,
-    status: "ACTIVE",
+    status: "IN_PROGRESS",
   });
 
   assert.equal(result, "saved");

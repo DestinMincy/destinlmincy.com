@@ -33,17 +33,12 @@ interface ProjectFormProps {
   dangerAction?: ReactNode;
 }
 
-/**
- * The status list the A09 board shows: one option per meaning. The schema
- * still has duplicates (ACTIVE and IN_PROGRESS, ON_HOLD and PAUSED, COMPLETE
- * and COMPLETED); a project already on one of the older values keeps it as
- * an extra option so saving never changes its status silently.
- */
+/** The status list in the order the A09 board shows it. */
 const STATUS_OPTIONS: ProjectStatus[] = [
   "PLANNED",
   "IN_PROGRESS",
-  "ON_HOLD",
-  "COMPLETE",
+  "PAUSED",
+  "COMPLETED",
   "ARCHIVED",
 ];
 
@@ -63,9 +58,6 @@ export function ProjectForm({
   const values = state.status === "idle" ? initialValues : state.values;
   const formKey = state.status === "idle" ? "idle" : JSON.stringify(values);
   const createsNewAssetErrorId = "createsNewAsset-error";
-  const statusOptions = STATUS_OPTIONS.includes(values.status)
-    ? STATUS_OPTIONS
-    : [...STATUS_OPTIONS, values.status];
 
   return (
     <form
@@ -97,7 +89,7 @@ export function ProjectForm({
         <FormField id="status" label="Status" error={state.errors.status}>
           {(control) => (
             <select {...control} className="select" defaultValue={values.status}>
-              {statusOptions.map((value) => (
+              {STATUS_OPTIONS.map((value) => (
                 <option key={value} value={value}>
                   {PROJECT_STATUS_LABELS[value]}
                 </option>
