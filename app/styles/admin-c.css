@@ -1,5 +1,5 @@
 /*
- * Admin contracts, templates, payments and subscriptions (A15 to A23).
+ * Admin contracts, templates, payments and subscriptions (A15 to A23, A28).
  * Prefixes: ac- contracts and templates, ap- payments, asub- subscriptions.
  * Values from design/redesign/html/A15..A23. Colors through role tokens only.
  */
@@ -135,8 +135,13 @@ a.ac-strong:hover {
   color: var(--muted);
 }
 
-.ac-templates .panel__head p {
-  margin: 0;
+/* ── A28 Templates ────────────────────────────────────────────────────── */
+
+/* Head plus tabs; the board pulls the tabs 8px closer than the page gap. */
+.ac-list-head {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
 }
 
 /* ── A17 Template detail ──────────────────────────────────────────────── */

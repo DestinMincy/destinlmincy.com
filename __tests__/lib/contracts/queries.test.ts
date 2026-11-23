@@ -90,7 +90,7 @@ test("publishContractTemplateVersion stamps publishedAt and marks the template P
   }));
 
   const before = Date.now();
-  const result = await publishContractTemplateVersion("tpl-1", "rel-1");
+  const result = await publishContractTemplateVersion("tpl-1");
   const after = Date.now();
 
   assert.deepEqual(result, { id: "ver-1" });
@@ -116,7 +116,7 @@ test("publishContractTemplateVersion runs inside a transaction", async () => {
     id: "ver-1",
   }));
 
-  await publishContractTemplateVersion("tpl-1", "rel-1");
+  await publishContractTemplateVersion("tpl-1");
 
   assert.equal(
     $transaction.mock.callCount(),
@@ -134,7 +134,7 @@ test("publishContractTemplateVersion selects the unpublished draft version", asy
     id: "ver-1",
   }));
 
-  await publishContractTemplateVersion("tpl-1", "rel-1");
+  await publishContractTemplateVersion("tpl-1");
 
   assert.deepEqual(argsOf(tx.contractTemplateVersion.findFirst).where, {
     contractTemplateId: "tpl-1",
@@ -148,27 +148,42 @@ test("publishContractTemplateVersion refuses an already published template", asy
     status: "PUBLISHED",
   }));
 
-  const result = await publishContractTemplateVersion("tpl-1", "rel-1");
+  const result = await publishContractTemplateVersion("tpl-1");
 
   assert.equal(result, null);
   assert.equal(tx.contractTemplateVersion.update.mock.callCount(), 0);
   assert.equal(tx.contractTemplate.update.mock.callCount(), 0);
 });
 
-test("publishContractTemplateVersion refuses a template in another relationship", async () => {
+test("publishContractTemplateVersion refuses a template that does not exist", async () => {
   tx.contractTemplate.findFirst.mock.mockImplementation(async () => null);
 
-  const result = await publishContractTemplateVersion("tpl-1", "rel-other");
+  const result = await publishContractTemplateVersion("tpl-missing");
 
   assert.equal(result, null);
   assert.equal(tx.contractTemplateVersion.update.mock.callCount(), 0);
+});
+
+test("publishContractTemplateVersion looks the template up by id alone", async () => {
+  draftTemplate();
+  tx.contractTemplateVersion.findFirst.mock.mockImplementation(async () => ({
+    id: "ver-1",
+  }));
+  tx.contractTemplateVersion.update.mock.mockImplementation(async () => ({
+    id: "ver-1",
+  }));
+
+  await publishContractTemplateVersion("tpl-1");
+
+  // Templates are global: no relationship scope may creep back in.
+  assert.deepEqual(argsOf(tx.contractTemplate.findFirst).where, { id: "tpl-1" });
 });
 
 test("publishContractTemplateVersion returns null when there is no draft version", async () => {
   draftTemplate();
   tx.contractTemplateVersion.findFirst.mock.mockImplementation(async () => null);
 
-  const result = await publishContractTemplateVersion("tpl-1", "rel-1");
+  const result = await publishContractTemplateVersion("tpl-1");
 
   assert.equal(result, null);
   assert.equal(tx.contractTemplate.update.mock.callCount(), 0);
@@ -182,7 +197,7 @@ test("updateContractTemplateDraft rejects published templates", async () => {
     status: "PUBLISHED",
   }));
 
-  const result = await updateContractTemplateDraft("tpl-1", "rel-1", {
+  const result = await updateContractTemplateDraft("tpl-1", {
     blocks: [{ type: "text", value: "tampered" }],
   });
 
@@ -197,7 +212,7 @@ test("updateContractTemplateDraft rejects archived templates", async () => {
     status: "ARCHIVED",
   }));
 
-  const result = await updateContractTemplateDraft("tpl-1", "rel-1", {
+  const result = await updateContractTemplateDraft("tpl-1", {
     blocks: [],
   });
 
@@ -205,15 +220,16 @@ test("updateContractTemplateDraft rejects archived templates", async () => {
   assert.equal(tx.contractTemplateVersion.update.mock.callCount(), 0);
 });
 
-test("updateContractTemplateDraft rejects a template in another relationship", async () => {
+test("updateContractTemplateDraft rejects a template that does not exist", async () => {
   tx.contractTemplate.findFirst.mock.mockImplementation(async () => null);
 
-  const result = await updateContractTemplateDraft("tpl-1", "rel-other", {
+  const result = await updateContractTemplateDraft("tpl-missing", {
     blocks: [],
   });
 
   assert.equal(result, null);
   assert.equal(tx.contractTemplateVersion.update.mock.callCount(), 0);
+  assert.deepEqual(argsOf(tx.contractTemplate.findFirst).where, { id: "tpl-missing" });
 });
 
 test("updateContractTemplateDraft writes to the existing draft version", async () => {
@@ -227,7 +243,7 @@ test("updateContractTemplateDraft writes to the existing draft version", async (
     id: "ver-draft",
   }));
 
-  const result = await updateContractTemplateDraft("tpl-1", "rel-1", { blocks });
+  const result = await updateContractTemplateDraft("tpl-1", { blocks });
 
   assert.deepEqual(result, { id: "ver-draft" });
 
@@ -244,7 +260,7 @@ test("updateContractTemplateDraft creates the first version when none exists", a
     id: "ver-1",
   }));
 
-  const result = await updateContractTemplateDraft("tpl-1", "rel-1", {
+  const result = await updateContractTemplateDraft("tpl-1", {
     blocks: [],
   });
 
@@ -296,14 +312,14 @@ test("createContract starts in DRAFT status", async () => {
   assert.equal(data.signerEmail, null);
 });
 
-test("archiveContractTemplate is scoped to the relationship", async () => {
+test("archiveContractTemplate targets the global template by id", async () => {
   contractTemplate.updateMany.mock.mockImplementation(async () => ({
     count: 1,
   }));
 
-  await archiveContractTemplate("tpl-1", "rel-1");
+  await archiveContractTemplate("tpl-1");
 
   const args = argsOf(contractTemplate.updateMany);
-  assert.deepEqual(args.where, { id: "tpl-1", clientRelationshipId: "rel-1" });
+  assert.deepEqual(args.where, { id: "tpl-1" });
   assert.equal(args.data.status, "ARCHIVED");
 });

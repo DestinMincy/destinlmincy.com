@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useActionState } from "react";
 
 import type {
@@ -15,25 +16,45 @@ type GenerateContractAction = (
 
 interface GenerateContractFormProps {
   action: GenerateContractAction;
-  /** Shown as the fixed template choice until the R5 template picker. */
-  templateName: string;
+  /** This page's URL; picking a template or version reloads it with `?template=&version=`. */
+  generateHref: string;
+  /** Global templates that have a published version. */
+  templates: { id: string; name: string }[];
+  templateId: string;
+  /** The chosen template's published versions, newest first. */
   versions: { id: string; versionNumber: number }[];
+  versionId: string;
+  /** The chosen version's variables, rendered on the server. */
   variables: TemplateVariable[];
   cancelHref: string;
 }
 
-/** A19: version, contract variables and signer; the action renders the PDF. */
+/**
+ * A19: template, published version, that version's variables and the signer;
+ * the action renders the PDF. Changing either picker reloads the page so the
+ * server renders the right variables.
+ */
 export function GenerateContractForm({
   action,
-  templateName,
+  generateHref,
+  templates,
+  templateId,
   versions,
+  versionId,
   variables,
   cancelHref,
 }: GenerateContractFormProps) {
+  const router = useRouter();
   const [state, formAction, isPending] = useActionState(action, {
     status: "idle",
   });
   const values = state.values;
+
+  function pick(template: string, version?: string) {
+    const search = new URLSearchParams({ template });
+    if (version) search.set("version", version);
+    router.replace(`${generateHref}?${search.toString()}`, { scroll: false });
+  }
 
   return (
     <form className="panel ac-formpanel ac-gen-form" action={formAction} noValidate>
@@ -45,9 +66,19 @@ export function GenerateContractForm({
 
       <div className="ad-form__row">
         <div className="field">
-          <label htmlFor="templateName">Template</label>
-          <select id="templateName" className="select" disabled defaultValue="current">
-            <option value="current">{templateName}</option>
+          <label htmlFor="templateId">Template</label>
+          <select
+            id="templateId"
+            name="templateId"
+            className="select"
+            defaultValue={templateId}
+            onChange={(event) => pick(event.currentTarget.value)}
+          >
+            {templates.map((template) => (
+              <option key={template.id} value={template.id}>
+                {template.name}
+              </option>
+            ))}
           </select>
         </div>
 
@@ -57,7 +88,8 @@ export function GenerateContractForm({
             id="versionId"
             name="versionId"
             className="select"
-            defaultValue={values?.versionId ?? versions[0]?.id}
+            defaultValue={versionId}
+            onChange={(event) => pick(templateId, event.currentTarget.value)}
           >
             {versions.map((version) => (
               <option key={version.id} value={version.id}>

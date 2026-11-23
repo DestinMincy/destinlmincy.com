@@ -5,7 +5,7 @@ import {
   mockPackage,
   neutraliseServerOnly,
 } from "@/__tests__/helpers/mock-package";
-import { prismaModel, resetModels } from "@/__tests__/helpers/prisma-mock";
+import { argsOf, prismaModel, resetModels } from "@/__tests__/helpers/prisma-mock";
 
 /**
  * Contract generation and draft saving, exercised through the real server
@@ -26,13 +26,14 @@ const saveContractTemplateDraftSnapshot =
 
 const contract = prismaModel("create");
 const contractTemplateVersion = prismaModel("findFirst");
+const clientRelationship = prismaModel("findUnique");
 
 neutraliseServerOnly();
 mockPackage("@/lib/auth/require-admin", { getAdminUser });
 mockPackage("next/cache", { revalidatePath });
 mockPackage("next/navigation", { redirect });
 mock.module("@/lib/db/client", {
-  namedExports: { prisma: { contract, contractTemplateVersion } },
+  namedExports: { prisma: { contract, contractTemplateVersion, clientRelationship } },
 });
 mock.module("@/lib/pdf/generate", { namedExports: { generateContractPdf } });
 mock.module("@/lib/storage/s3", {
@@ -70,7 +71,7 @@ before(async () => {
 });
 
 beforeEach(() => {
-  resetModels(contract, contractTemplateVersion);
+  resetModels(contract, contractTemplateVersion, clientRelationship);
   for (const fn of [
     getAdminUser,
     revalidatePath,
@@ -90,6 +91,7 @@ beforeEach(() => {
   contractTemplateVersion.findFirst.mock.mockImplementation(
     async () => PUBLISHED_VERSION,
   );
+  clientRelationship.findUnique.mock.mockImplementation(async () => ({ id: REL_ID }));
   contract.create.mock.mockImplementation(async () => ({ id: "contract-1" }));
   generateContractPdf.mock.mockImplementation(async () => Buffer.from("%PDF-1.7"));
   uploadToPrivateS3.mock.mockImplementation(async (key: string) => ({
@@ -124,13 +126,14 @@ async function quietly<T>(run: () => Promise<T>): Promise<T> {
 // ── createContractFormAction ─────────────────────────────────────────────────
 
 const GENERATE_FIELDS = {
+  templateId: TEMPLATE_ID,
   versionId: "ver-1",
   signerEmail: "Client@Example.com",
   var_projectName: "Site rebuild",
 };
 
 function generate(fields: Record<string, string> = GENERATE_FIELDS) {
-  return createContractFormAction(REL_ID, TEMPLATE_ID, { status: "idle" }, form(fields));
+  return createContractFormAction(REL_ID, { status: "idle" }, form(fields));
 }
 
 /** A failed generation creates no row and touches neither S3 nor the cache. */
@@ -232,6 +235,54 @@ test("a failed contract insert removes the uploaded PDF instead of orphaning it"
   assert.equal(redirect.mock.callCount(), 0);
 });
 
+test("generation reads a published version of a non-archived global template", async () => {
+  await assert.rejects(generate(), /REDIRECT/);
+
+  const { where } = argsOf(contractTemplateVersion.findFirst);
+  assert.deepEqual(where, {
+    id: "ver-1",
+    contractTemplateId: TEMPLATE_ID,
+    publishedAt: { not: null },
+    contractTemplate: { status: { not: "ARCHIVED" } },
+  });
+  const created = argsOf(contract.create).data;
+  assert.equal(created.clientRelationshipId, REL_ID);
+  assert.equal(created.contractTemplateVersionId, "ver-1");
+});
+
+test("generation works from the version alone when no template is posted", async () => {
+  const { templateId: _omit, ...fields } = GENERATE_FIELDS;
+
+  await assert.rejects(generate(fields), /REDIRECT/);
+
+  const { where } = argsOf(contractTemplateVersion.findFirst);
+  assert.equal("contractTemplateId" in where, false);
+  assert.equal(where.id, "ver-1");
+});
+
+test("a draft, archived-template or foreign version creates nothing", async () => {
+  contractTemplateVersion.findFirst.mock.mockImplementation(async () => null);
+
+  const state = await generate();
+
+  assert.equal(state.status, "error");
+  assert.match(state.error ?? "", /not published, or its template is archived/);
+  assert.equal(generateContractPdf.mock.callCount(), 0);
+  assert.equal(uploadToPrivateS3.mock.callCount(), 0);
+  assertNoContractCreated();
+});
+
+test("generation for a missing relationship creates nothing", async () => {
+  clientRelationship.findUnique.mock.mockImplementation(async () => null);
+
+  const state = await generate();
+
+  assert.equal(state.status, "error");
+  assert.equal(state.error, "That relationship no longer exists.");
+  assert.equal(generateContractPdf.mock.callCount(), 0);
+  assertNoContractCreated();
+});
+
 test("generation refuses a non-admin before reading anything", async () => {
   getAdminUser.mock.mockImplementation(async () => null);
 
@@ -247,7 +298,7 @@ test("generation refuses a non-admin before reading anything", async () => {
 function saveDraft(snapshot: unknown, token: string | null = TOKEN) {
   const data = form({ snapshot: JSON.stringify(snapshot) });
   if (token !== null) data.set("concurrencyToken", token);
-  return saveContractTemplateDraftAction(REL_ID, TEMPLATE_ID, { status: "idle" }, data);
+  return saveContractTemplateDraftAction(TEMPLATE_ID, { status: "idle" }, data);
 }
 
 const VALID_SNAPSHOT = {
@@ -299,9 +350,8 @@ test("saving a draft passes the validated snapshot and the token through", async
     status: "idle",
     concurrencyToken: "2026-10-15T12:05:00.000Z",
   });
-  const [relationshipId, templateId, snapshot, expected] =
+  const [templateId, snapshot, expected] =
     saveContractTemplateDraftSnapshot.mock.calls[0]?.arguments ?? [];
-  assert.equal(relationshipId, REL_ID);
   assert.equal(templateId, TEMPLATE_ID);
   assert.deepEqual(snapshot, VALID_SNAPSHOT);
   assert.equal((expected as Date).toISOString(), TOKEN);

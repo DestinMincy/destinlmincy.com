@@ -264,7 +264,6 @@ async function main() {
   };
   const template = await prisma.contractTemplate.create({
     data: {
-      clientRelationshipId: laurel.id,
       name: "Project agreement",
       status: "PUBLISHED",
       versions: {
@@ -332,7 +331,6 @@ async function main() {
   // A18: a template still in draft, for the editor board.
   await prisma.contractTemplate.create({
     data: {
-      clientRelationshipId: laurel.id,
       name: "Care plan",
       status: "DRAFT",
       versions: { create: [{ versionNumber: 1, snapshot: templateSnapshot }] },

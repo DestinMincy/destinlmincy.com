@@ -5,12 +5,12 @@ import type { ContractStatus } from "@/lib/generated/prisma/enums";
 
 // ── Contract Templates ──────────────────────────────────────────────────────
 
-export async function listContractTemplates(relationshipId: string) {
+// Templates are global: one template serves every client. Contracts record
+// the exact published version they were generated from.
+
+export async function listContractTemplates() {
   return prisma.contractTemplate.findMany({
-    where: {
-      clientRelationshipId: relationshipId,
-      status: { not: "ARCHIVED" },
-    },
+    where: { status: { not: "ARCHIVED" } },
     orderBy: { updatedAt: "desc" },
     include: {
       _count: { select: { versions: true } },
@@ -28,12 +28,66 @@ export async function listContractTemplates(relationshipId: string) {
   });
 }
 
-export async function getContractTemplate(
-  id: string,
-  relationshipId: string,
-) {
-  return prisma.contractTemplate.findFirst({
-    where: { id, clientRelationshipId: relationshipId },
+/**
+ * A28: every non-archived template with its latest version and the number of
+ * distinct clients that have a contract generated from any of its versions.
+ */
+export async function listContractTemplatesWithUsage() {
+  const templates = await listContractTemplates();
+  const ids = templates.map((t) => t.id);
+  const contracts =
+    ids.length > 0
+      ? await prisma.contract.findMany({
+          where: { templateVersion: { contractTemplateId: { in: ids } } },
+          select: {
+            clientRelationshipId: true,
+            templateVersion: { select: { contractTemplateId: true } },
+          },
+        })
+      : [];
+
+  const clients = new Map<string, Set<string>>();
+  for (const contract of contracts) {
+    const templateId = contract.templateVersion?.contractTemplateId;
+    if (!templateId) continue;
+    const set = clients.get(templateId) ?? new Set<string>();
+    set.add(contract.clientRelationshipId);
+    clients.set(templateId, set);
+  }
+
+  return templates.map((template) => ({
+    ...template,
+    clientCount: clients.get(template.id)?.size ?? 0,
+  }));
+}
+
+/**
+ * A19 picker: templates a contract can be generated from, meaning not
+ * archived and with at least one published version. Published versions come
+ * newest first; drafts are never offered.
+ */
+export async function listGeneratableTemplates() {
+  return prisma.contractTemplate.findMany({
+    where: {
+      status: { not: "ARCHIVED" },
+      versions: { some: { publishedAt: { not: null } } },
+    },
+    orderBy: { name: "asc" },
+    select: {
+      id: true,
+      name: true,
+      versions: {
+        where: { publishedAt: { not: null } },
+        orderBy: { versionNumber: "desc" },
+        select: { id: true, versionNumber: true, snapshot: true },
+      },
+    },
+  });
+}
+
+export async function getContractTemplate(id: string) {
+  return prisma.contractTemplate.findUnique({
+    where: { id },
     include: {
       versions: { orderBy: { versionNumber: "desc" } },
     },
@@ -44,14 +98,10 @@ export async function getContractTemplateVersion(id: string) {
   return prisma.contractTemplateVersion.findUnique({ where: { id } });
 }
 
-export async function createContractTemplate(data: {
-  name: string;
-  clientRelationshipId: string;
-}) {
+export async function createContractTemplate(data: { name: string }) {
   return prisma.contractTemplate.create({
     data: {
       name: data.name,
-      clientRelationshipId: data.clientRelationshipId,
       status: "DRAFT",
     },
     select: { id: true },
@@ -65,12 +115,11 @@ export async function createContractTemplate(data: {
  */
 export async function updateContractTemplateDraft(
   templateId: string,
-  relationshipId: string,
   data: { blocks?: unknown; variables?: unknown },
 ) {
   return prisma.$transaction(async (tx) => {
     const template = await tx.contractTemplate.findFirst({
-      where: { id: templateId, clientRelationshipId: relationshipId },
+      where: { id: templateId },
       select: { id: true, status: true },
     });
 
@@ -117,13 +166,10 @@ export async function updateContractTemplateDraft(
  * Publishes the current draft version: sets publishedAt and marks the
  * template PUBLISHED. Operates only when template status is DRAFT.
  */
-export async function publishContractTemplateVersion(
-  templateId: string,
-  relationshipId: string,
-) {
+export async function publishContractTemplateVersion(templateId: string) {
   return prisma.$transaction(async (tx) => {
     const template = await tx.contractTemplate.findFirst({
-      where: { id: templateId, clientRelationshipId: relationshipId },
+      where: { id: templateId },
       select: { id: true, status: true },
     });
 
@@ -157,12 +203,9 @@ export async function publishContractTemplateVersion(
   });
 }
 
-export async function archiveContractTemplate(
-  id: string,
-  relationshipId: string,
-) {
+export async function archiveContractTemplate(id: string) {
   return prisma.contractTemplate.updateMany({
-    where: { id, clientRelationshipId: relationshipId },
+    where: { id },
     data: { status: "ARCHIVED" },
   });
 }
@@ -180,7 +223,6 @@ export type SaveDraftSnapshotResult =
  * snapshot write, so a stale save never overwrites the draft.
  */
 export async function saveContractTemplateDraftSnapshot(
-  clientRelationshipId: string,
   templateId: string,
   snapshot: TemplateSnapshot,
   expectedUpdatedAt: Date,
@@ -190,7 +232,6 @@ export async function saveContractTemplateDraftSnapshot(
     const claimed = await tx.contractTemplate.updateMany({
       where: {
         id: templateId,
-        clientRelationshipId,
         status: "DRAFT",
         updatedAt: expectedUpdatedAt,
       },
@@ -198,7 +239,7 @@ export async function saveContractTemplateDraftSnapshot(
     });
     if (claimed.count === 0) {
       const exists = await tx.contractTemplate.findFirst({
-        where: { id: templateId, clientRelationshipId, status: "DRAFT" },
+        where: { id: templateId, status: "DRAFT" },
         select: { id: true },
       });
       return exists ? { status: "stale" } : { status: "draft-missing" };
@@ -224,12 +265,9 @@ export async function saveContractTemplateDraftSnapshot(
 /** Rolls the token bump back when the template has no unpublished version. */
 class DraftVersionMissingError extends Error {}
 
-export async function getContractTemplateDraftSnapshot(
-  clientRelationshipId: string,
-  templateId: string,
-) {
+export async function getContractTemplateDraftSnapshot(templateId: string) {
   const template = await prisma.contractTemplate.findFirst({
-    where: { id: templateId, clientRelationshipId, status: "DRAFT" },
+    where: { id: templateId, status: "DRAFT" },
     select: { id: true, name: true, updatedAt: true },
   });
 

@@ -8,7 +8,6 @@ import { PageHead } from "@/components/admin/contracts/PageHead";
 import { TemplatePreview } from "@/components/admin/contracts/TemplatePreview";
 import { shortDate } from "@/components/admin/contracts/format";
 import { requireAdminForPage } from "@/lib/auth/require-admin";
-import { getRelationshipIdentity } from "@/lib/client-work/queries";
 import {
   archiveContractTemplateAction,
   publishContractTemplateVersionFormAction,
@@ -25,7 +24,7 @@ export const metadata: Metadata = {
 };
 
 interface ContractTemplatePageProps {
-  params: Promise<{ id: string; templateId: string }>;
+  params: Promise<{ templateId: string }>;
 }
 
 function plural(count: number, one: string, many: string): string {
@@ -37,13 +36,10 @@ export default async function ContractTemplatePage({
 }: ContractTemplatePageProps) {
   await requireAdminForPage();
 
-  const { id, templateId } = await params;
-  const [relationship, template] = await Promise.all([
-    getRelationshipIdentity(id),
-    getContractTemplate(templateId, id),
-  ]);
+  const { templateId } = await params;
+  const template = await getContractTemplate(templateId);
 
-  if (!relationship || !template) {
+  if (!template) {
     notFound();
   }
 
@@ -53,6 +49,7 @@ export default async function ContractTemplatePage({
       where: { id: { in: versionIds } },
       select: { id: true, _count: { select: { generatedContracts: true } } },
     }),
+    // Templates are global: count the distinct clients across every version.
     prisma.contract.findMany({
       where: { contractTemplateVersionId: { in: versionIds } },
       select: { clientRelationshipId: true },
@@ -67,8 +64,7 @@ export default async function ContractTemplatePage({
   const latest = publishedVersions[0];
   const parsed = latest ? parseTemplateSnapshot(latest.snapshot) : null;
 
-  const base = `/admin/relationships/${id}`;
-  const templateBase = `${base}/contracts/templates/${templateId}`;
+  const templateBase = `/admin/contracts/templates/${templateId}`;
 
   let actions: ReactNode = null;
   if (template.status === "DRAFT") {
@@ -78,7 +74,7 @@ export default async function ContractTemplatePage({
           Edit draft
         </Link>
         {hasDraft ? (
-          <form action={publishContractTemplateVersionFormAction.bind(null, id, templateId)}>
+          <form action={publishContractTemplateVersionFormAction.bind(null, templateId)}>
             <button className="btn btn--sm btn--primary" type="submit">
               Publish v{draftVersion.versionNumber}
             </button>
@@ -88,18 +84,15 @@ export default async function ContractTemplatePage({
     );
   } else if (template.status === "PUBLISHED") {
     actions = (
-      <>
-        {!hasDraft ? (
-          <form action={startNewDraftVersionAction.bind(null, id, templateId)}>
-            <button className="btn btn--sm btn--secondary" type="submit">
-              Start new draft version
-            </button>
-          </form>
-        ) : null}
-        <Link className="btn btn--sm btn--primary" href={`${templateBase}/generate`}>
-          Generate contract
-        </Link>
-      </>
+      // Generating needs a client, so it starts from a relationship's
+      // Contracts tab, not from this global page.
+      !hasDraft ? (
+        <form action={startNewDraftVersionAction.bind(null, templateId)}>
+          <button className="btn btn--sm btn--secondary" type="submit">
+            Start new draft version
+          </button>
+        </form>
+      ) : null
     );
   }
 
@@ -107,9 +100,8 @@ export default async function ContractTemplatePage({
     <div className="ad-page">
       <PageHead
         crumbs={[
-          { label: "Relationships", href: "/admin/relationships" },
-          { label: relationship.name, href: base },
-          { label: "Contracts", href: `${base}/contracts` },
+          { label: "Contracts", href: "/admin/contracts" },
+          { label: "Templates", href: "/admin/contracts/templates" },
           { label: template.name },
         ]}
         title={template.name}
@@ -190,7 +182,7 @@ export default async function ContractTemplatePage({
       {template.status !== "ARCHIVED" ? (
         <div className="ac-foot">
           <ArchiveButton
-            action={archiveContractTemplateAction.bind(null, id, templateId)}
+            action={archiveContractTemplateAction.bind(null, templateId)}
             label={template.name}
           />
         </div>

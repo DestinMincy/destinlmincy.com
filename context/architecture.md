@@ -51,6 +51,7 @@ Primary relational model:
 - Client users reference Clerk user IDs and belong to one or more client relationships.
 - Applications/sites are ongoing assets. Projects are scoped work efforts.
 - Contracts reference a published immutable template version.
+- Contract templates are global (Unit 17): no client relationship owns them, one template serves every client, and each contract keeps the exact version it was generated from.
 - Generated and signed contract PDFs are S3 objects referenced by database metadata.
 - Payment gates reference Stripe invoice/payment-link identifiers or URLs.
 - Subscriptions reference Clerk subscription/customer/entitlement data and optionally attach to application/site or project records.

@@ -3,7 +3,6 @@ import { notFound } from "next/navigation";
 
 import { ContractTemplateEditor } from "@/components/admin/ContractTemplateEditor";
 import { requireAdminForPage } from "@/lib/auth/require-admin";
-import { getRelationshipIdentity } from "@/lib/client-work/queries";
 import { saveContractTemplateDraftAction } from "@/lib/contracts/actions";
 import { getContractTemplateDraftSnapshot } from "@/lib/contracts/queries";
 import type { TemplateSnapshot } from "@/lib/contracts/types";
@@ -15,7 +14,7 @@ export const metadata: Metadata = {
 };
 
 interface EditContractTemplatePageProps {
-  params: Promise<{ id: string; templateId: string }>;
+  params: Promise<{ templateId: string }>;
 }
 
 export default async function EditContractTemplatePage({
@@ -23,13 +22,10 @@ export default async function EditContractTemplatePage({
 }: EditContractTemplatePageProps) {
   await requireAdminForPage();
 
-  const { id, templateId } = await params;
-  const [relationship, draft] = await Promise.all([
-    getRelationshipIdentity(id),
-    getContractTemplateDraftSnapshot(id, templateId),
-  ]);
+  const { templateId } = await params;
+  const draft = await getContractTemplateDraftSnapshot(templateId);
 
-  if (!relationship || !draft) {
+  if (!draft) {
     notFound();
   }
 
@@ -40,7 +36,7 @@ export default async function EditContractTemplatePage({
       ? (draft.draftVersion.snapshot as unknown as TemplateSnapshot)
       : { blocks: [], variables: [] };
 
-  const base = `/admin/relationships/${id}`;
+  const templates = "/admin/contracts/templates";
   const version = draft.draftVersion?.versionNumber;
 
   return (
@@ -48,16 +44,12 @@ export default async function EditContractTemplatePage({
       <ContractTemplateEditor
         initialSnapshot={snapshot}
         concurrencyToken={draft.template.updatedAt.toISOString()}
-        action={saveContractTemplateDraftAction.bind(null, id, templateId)}
+        action={saveContractTemplateDraftAction.bind(null, templateId)}
         head={{
           crumbs: [
-            { label: "Relationships", href: "/admin/relationships" },
-            { label: relationship.name, href: base },
-            { label: "Contracts", href: `${base}/contracts` },
-            {
-              label: draft.template.name,
-              href: `${base}/contracts/templates/${templateId}`,
-            },
+            { label: "Contracts", href: "/admin/contracts" },
+            { label: "Templates", href: templates },
+            { label: draft.template.name, href: `${templates}/${templateId}` },
             { label: "Edit" },
           ],
           title: `Edit ${draft.template.name}`,

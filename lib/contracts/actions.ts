@@ -42,15 +42,15 @@ function contractsPath(clientRelationshipId: string): string {
   return `/admin/relationships/${clientRelationshipId}/contracts`;
 }
 
-function templatePath(
-  clientRelationshipId: string,
-  templateId: string,
-): string {
-  return `/admin/relationships/${clientRelationshipId}/contracts/templates/${templateId}`;
+const TEMPLATES_PATH = "/admin/contracts/templates";
+
+// Templates are global (Unit 17, data change 1): no template action takes a
+// relationship. Only generation does, because a contract belongs to a client.
+function templatePath(templateId: string): string {
+  return `${TEMPLATES_PATH}/${templateId}`;
 }
 
 export async function createContractTemplateAction(
-  clientRelationshipId: string,
   _prevState: CreateTemplateFormState,
   formData: FormData,
 ): Promise<CreateTemplateFormState> {
@@ -82,22 +82,8 @@ export async function createContractTemplateAction(
 
   let templateId: string;
   try {
-    const relationship = await prisma.clientRelationship.findUnique({
-      where: { id: clientRelationshipId },
-      select: { id: true },
-    });
-    if (!relationship) {
-      return {
-        status: "error",
-        values: { name },
-        errors: {},
-        formError: "That relationship no longer exists.",
-      };
-    }
-
     const template = await prisma.contractTemplate.create({
       data: {
-        clientRelationshipId,
         name,
         status: "DRAFT",
       },
@@ -125,12 +111,11 @@ export async function createContractTemplateAction(
     };
   }
 
-  revalidatePath(contractsPath(clientRelationshipId));
-  redirect(templatePath(clientRelationshipId, templateId));
+  revalidatePath(TEMPLATES_PATH);
+  redirect(templatePath(templateId));
 }
 
 export async function saveContractTemplateDraftAction(
-  clientRelationshipId: string,
   templateId: string,
   _prevState: SaveDraftState,
   formData: FormData,
@@ -160,7 +145,6 @@ export async function saveContractTemplateDraftAction(
   let result: Awaited<ReturnType<typeof saveContractTemplateDraftSnapshot>>;
   try {
     result = await saveContractTemplateDraftSnapshot(
-      clientRelationshipId,
       templateId,
       parsed.snapshot,
       expectedUpdatedAt,
@@ -180,7 +164,7 @@ export async function saveContractTemplateDraftAction(
     };
   }
 
-  revalidatePath(templatePath(clientRelationshipId, templateId));
+  revalidatePath(templatePath(templateId));
   return { status: "idle", concurrencyToken: result.concurrencyToken };
 }
 
@@ -200,7 +184,6 @@ export interface PublishVersionState {
 }
 
 export async function publishContractTemplateVersionAction(
-  clientRelationshipId: string,
   templateId: string,
   _prevState: PublishVersionState,
   _formData: FormData,
@@ -215,7 +198,6 @@ export async function publishContractTemplateVersionAction(
     const published = await prisma.contractTemplateVersion.updateMany({
       where: {
         contractTemplateId: templateId,
-        contractTemplate: { clientRelationshipId },
         publishedAt: null,
       },
       data: { publishedAt: new Date() },
@@ -230,7 +212,7 @@ export async function publishContractTemplateVersionAction(
 
     // Advance template status to PUBLISHED.
     await prisma.contractTemplate.updateMany({
-      where: { id: templateId, clientRelationshipId },
+      where: { id: templateId },
       data: { status: "PUBLISHED" },
     });
   } catch (error: unknown) {
@@ -238,8 +220,8 @@ export async function publishContractTemplateVersionAction(
     return { status: "error", error: SAVE_ERROR };
   }
 
-  revalidatePath(contractsPath(clientRelationshipId));
-  revalidatePath(templatePath(clientRelationshipId, templateId));
+  revalidatePath(TEMPLATES_PATH);
+  revalidatePath(templatePath(templateId));
   return { status: "idle" };
 }
 
@@ -249,7 +231,6 @@ export interface ArchiveTemplateState {
 }
 
 export async function archiveContractTemplateAction(
-  clientRelationshipId: string,
   templateId: string,
   _prevState: ArchiveTemplateState,
   _formData: FormData,
@@ -263,7 +244,6 @@ export async function archiveContractTemplateAction(
     const result = await prisma.contractTemplate.updateMany({
       where: {
         id: templateId,
-        clientRelationshipId,
         status: { not: "ARCHIVED" },
       },
       data: { status: "ARCHIVED" },
@@ -280,7 +260,8 @@ export async function archiveContractTemplateAction(
     return { status: "error", error: SAVE_ERROR };
   }
 
-  revalidatePath(contractsPath(clientRelationshipId));
+  revalidatePath(TEMPLATES_PATH);
+  revalidatePath(templatePath(templateId));
   return { status: "idle" };
 }
 
@@ -291,7 +272,6 @@ export async function archiveContractTemplateAction(
  * the template detail page so the editor can be opened.
  */
 export async function startNewDraftVersionAction(
-  clientRelationshipId: string,
   templateId: string,
   _formData: FormData,
 ): Promise<void> {
@@ -301,7 +281,7 @@ export async function startNewDraftVersionAction(
   try {
     await prisma.$transaction(async (tx) => {
       const template = await tx.contractTemplate.findFirst({
-        where: { id: templateId, clientRelationshipId },
+        where: { id: templateId },
         select: { id: true, status: true },
       });
 
@@ -358,21 +338,23 @@ export async function startNewDraftVersionAction(
     return;
   }
 
-  revalidatePath(contractsPath(clientRelationshipId));
-  revalidatePath(templatePath(clientRelationshipId, templateId));
+  revalidatePath(TEMPLATES_PATH);
+  revalidatePath(templatePath(templateId));
 }
 
 /**
- * Generates a contract from a published template version. A `Contract` row is
- * created only after the PDF is rendered and stored in private S3; every
- * failure before that returns an error state for the generate page instead.
+ * Generates a contract for a relationship from a published version of a
+ * global template. The form names the version (and may name its template).
+ * A `Contract` row is created only after the PDF is rendered and stored in
+ * private S3; every failure before that returns an error state for the
+ * generate page instead.
  */
 export async function createContractFormAction(
   clientRelationshipId: string,
-  templateId: string,
   _prevState: GenerateContractState,
   formData: FormData,
 ): Promise<GenerateContractState> {
+  const templateId = String(formData.get("templateId") ?? "").trim();
   const versionId = String(formData.get("versionId") ?? "").trim();
   const signerEmail = String(formData.get("signerEmail") ?? "")
     .trim()
@@ -401,12 +383,20 @@ export async function createContractFormAction(
 
   let version: { snapshot: unknown; contractTemplate: { name: string } } | null;
   try {
+    // The template scope used to prove the relationship existed; check it
+    // directly now, before any PDF is rendered or stored.
+    const relationship = await prisma.clientRelationship.findUnique({
+      where: { id: clientRelationshipId },
+      select: { id: true },
+    });
+    if (!relationship) return fail("That relationship no longer exists.");
+
     version = await prisma.contractTemplateVersion.findFirst({
       where: {
         id: versionId,
-        contractTemplateId: templateId,
-        contractTemplate: { clientRelationshipId },
+        ...(templateId ? { contractTemplateId: templateId } : {}),
         publishedAt: { not: null },
+        contractTemplate: { status: { not: "ARCHIVED" } },
       },
       select: {
         snapshot: true,
@@ -417,7 +407,9 @@ export async function createContractFormAction(
     console.error("Failed to load template version", error);
     return fail(SAVE_ERROR);
   }
-  if (!version) return fail("That template version is not published.");
+  if (!version) {
+    return fail("That template version is not published, or its template is archived.");
+  }
 
   const parsed = parseTemplateSnapshot(version.snapshot);
   if (!parsed.ok) {
@@ -499,7 +491,6 @@ export async function createContractFormAction(
  * Used in `<form action={...}>` contexts where useActionState is not in play.
  */
 export async function publishContractTemplateVersionFormAction(
-  clientRelationshipId: string,
   templateId: string,
   _formData: FormData,
 ): Promise<void> {
@@ -510,14 +501,13 @@ export async function publishContractTemplateVersionFormAction(
     await prisma.contractTemplateVersion.updateMany({
       where: {
         contractTemplateId: templateId,
-        contractTemplate: { clientRelationshipId },
         publishedAt: null,
       },
       data: { publishedAt: new Date() },
     });
 
     await prisma.contractTemplate.updateMany({
-      where: { id: templateId, clientRelationshipId },
+      where: { id: templateId },
       data: { status: "PUBLISHED" },
     });
   } catch (error: unknown) {
@@ -525,8 +515,8 @@ export async function publishContractTemplateVersionFormAction(
     return;
   }
 
-  revalidatePath(contractsPath(clientRelationshipId));
-  revalidatePath(templatePath(clientRelationshipId, templateId));
+  revalidatePath(TEMPLATES_PATH);
+  revalidatePath(templatePath(templateId));
 }
 
 export interface SendToDocuSignState {

@@ -5,14 +5,10 @@ import { notFound } from "next/navigation";
 import { DocuSignRecoveryButton } from "@/components/admin/DocuSignRecoveryButton";
 import { RelationshipHeader } from "@/components/admin/RelationshipHeader";
 import { SendToDocuSignButton } from "@/components/admin/SendToDocuSignButton";
-import {
-  TEMPLATE_STATUS_PILL,
-  contractStatusPill,
-  shortDate,
-} from "@/components/admin/contracts/format";
+import { contractStatusPill, shortDate } from "@/components/admin/contracts/format";
 import { getRelationshipHead } from "@/components/admin/contracts/queries";
 import { requireAdminForPage } from "@/lib/auth/require-admin";
-import { listContractTemplates, listContracts } from "@/lib/contracts/queries";
+import { listContracts } from "@/lib/contracts/queries";
 import { prisma } from "@/lib/db/client";
 import { isPendingEnvelopeId } from "@/lib/docusign/workflow";
 
@@ -30,9 +26,8 @@ export default async function ContractsPage({ params }: ContractsPageProps) {
   await requireAdminForPage();
 
   const { id } = await params;
-  const [relationship, templates, contractsRaw] = await Promise.all([
+  const [relationship, contractsRaw] = await Promise.all([
     getRelationshipHead(id),
-    listContractTemplates(id),
     listContracts(id),
   ]);
 
@@ -71,15 +66,8 @@ export default async function ContractsPage({ params }: ContractsPageProps) {
       : undefined,
   }));
 
-  const base = `/admin/relationships/${id}/contracts`;
-  // Generation lives on each published template until templates become
-  // global (R5): one published template goes straight to its form,
-  // otherwise the button jumps to the template list below.
-  const published = templates.filter((t) => t.status === "PUBLISHED");
-  const generateHref =
-    published.length === 1
-      ? `${base}/templates/${published[0].id}/generate`
-      : "#templates";
+  // Templates are global; generation picks one for this client (A19).
+  const generateHref = `/admin/relationships/${id}/contracts/generate`;
 
   return (
     <div className="ad-page">
@@ -210,76 +198,11 @@ export default async function ContractsPage({ params }: ContractsPageProps) {
         )}
       </section>
 
-      <section
-        className="panel panel--clip ac-templates"
-        id="templates"
-        aria-labelledby="templates-heading"
-      >
-        <div className="panel__head">
-          <h2 className="panel__title" id="templates-heading">
-            Templates
-          </h2>
-          <Link className="btn btn--sm btn--secondary" href={`${base}/templates/new`}>
-            New template
-          </Link>
-        </div>
-
-        {templates.length === 0 ? (
-          <p className="ad-empty">
-            No contract templates yet. Create one to start building your
-            contract library.
-          </p>
-        ) : (
-          <table className="tbl">
-            <thead>
-              <tr>
-                <th scope="col">Template</th>
-                <th scope="col">Status</th>
-                <th scope="col">Versions</th>
-                <th scope="col">Updated</th>
-                <th scope="col">
-                  <span className="sr-only">Actions</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {templates.map((template) => {
-                const status = TEMPLATE_STATUS_PILL[template.status];
-                return (
-                  <tr key={template.id}>
-                    <td data-label="Template">
-                      <Link
-                        className="ac-strong"
-                        href={`${base}/templates/${template.id}`}
-                      >
-                        {template.name}
-                      </Link>
-                    </td>
-                    <td data-label="Status">
-                      <span className={`pill ${status.pill}`}>{status.label}</span>
-                    </td>
-                    <td data-label="Versions" className="tab">
-                      {template._count.versions}
-                    </td>
-                    <td data-label="Updated">
-                      <span className="tab">
-                        {shortDate.format(template.updatedAt)}
-                      </span>
-                    </td>
-                    <td data-label="">
-                      {template.status === "PUBLISHED" ? (
-                        <Link href={`${base}/templates/${template.id}/generate`}>
-                          Generate
-                        </Link>
-                      ) : null}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        )}
-      </section>
+      <p className="lbl">
+        Only this client’s contracts live here. Templates are shared across
+        every client:{" "}
+        <Link href="/admin/contracts/templates">Contracts › Templates</Link>.
+      </p>
     </div>
   );
 }

@@ -9,11 +9,14 @@ import type { SendEnvelopeOptions } from "@/lib/docusign/client";
 import { sendContractToDocuSign, type SendContractDependencies } from "./workflow";
 
 const slugPrefix = `factory002-send-${Date.now()}`;
+// Templates are global, so deleting the relationships no longer removes them.
+const templateIds: string[] = [];
 
 after(async () => {
   await prisma.clientRelationship.deleteMany({
     where: { slug: { startsWith: slugPrefix } },
   });
+  await prisma.contractTemplate.deleteMany({ where: { id: { in: templateIds } } });
   await prisma.$disconnect();
 });
 
@@ -23,7 +26,6 @@ async function generatedContract(suffix: string) {
   });
   const template = await prisma.contractTemplate.create({
     data: {
-      clientRelationshipId: relationship.id,
       name: "Services agreement",
       status: "PUBLISHED",
       versions: {
@@ -36,6 +38,7 @@ async function generatedContract(suffix: string) {
     },
     include: { versions: true },
   });
+  templateIds.push(template.id);
   const contract = await prisma.contract.create({
     data: {
       clientRelationshipId: relationship.id,

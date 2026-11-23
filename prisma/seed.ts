@@ -85,9 +85,9 @@ async function main() {
     },
   });
 
+  // Templates are global (Unit 17): no relationship on the template.
   const template = await prisma.contractTemplate.create({
     data: {
-      clientRelationshipId: relationship.id,
       name: "Seed Services Agreement",
       status: "DRAFT",
       versions: {

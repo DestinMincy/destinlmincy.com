@@ -142,7 +142,6 @@ model ClientRelationship {
   users             ClientUser[]
   applications      ApplicationSite[]
   projects          Project[]
-  contractTemplates ContractTemplate[]
   paymentGates      PaymentGate[]
   subscriptions     SubscriptionReference[]
   milestones        Milestone[]
@@ -231,16 +230,13 @@ model Project {
 
 model ContractTemplate {
   id                   String                 @id @default(cuid())
-  clientRelationshipId String
   name                 String
   status               ContractTemplateStatus @default(DRAFT)
   createdAt            DateTime               @default(now())
   updatedAt            DateTime               @updatedAt
 
-  clientRelationship ClientRelationship        @relation(fields: [clientRelationshipId], references: [id], onDelete: Cascade)
   versions           ContractTemplateVersion[]
 
-  @@index([clientRelationshipId])
   @@map("contract_templates")
 }
 

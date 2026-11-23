@@ -14,6 +14,33 @@ export default function config(phase: string): NextConfig {
   return {
     allowedDevOrigins: ["127.0.0.1", "*.ngrok-free.app"],
     reactStrictMode: true,
+    // Unit 17 R5: contract templates became global, so the old per-relationship
+    // template URLs move permanently. Generation stays under the relationship.
+    async redirects() {
+      const old = "/admin/relationships/:id/contracts/templates";
+      return [
+        {
+          source: `${old}/new`,
+          destination: "/admin/contracts/templates/new",
+          permanent: true,
+        },
+        {
+          source: `${old}/:templateId/edit`,
+          destination: "/admin/contracts/templates/:templateId/edit",
+          permanent: true,
+        },
+        {
+          source: `${old}/:templateId/generate`,
+          destination: "/admin/relationships/:id/contracts/generate?template=:templateId",
+          permanent: true,
+        },
+        {
+          source: `${old}/:templateId`,
+          destination: "/admin/contracts/templates/:templateId",
+          permanent: true,
+        },
+      ];
+    },
     ...(useVisualAuthStub
       ? {
           // Keeps the dev badge out of the screenshots.

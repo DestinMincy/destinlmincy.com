@@ -7,7 +7,7 @@ import { PageHead } from "@/components/admin/contracts/PageHead";
 import { requireAdminForPage } from "@/lib/auth/require-admin";
 import { getRelationshipIdentity } from "@/lib/client-work/queries";
 import { createContractFormAction } from "@/lib/contracts/actions";
-import { getContractTemplate } from "@/lib/contracts/queries";
+import { listGeneratableTemplates } from "@/lib/contracts/queries";
 import { parseTemplateSnapshot } from "@/lib/contracts/template-validation";
 import type { TemplateVariable } from "@/lib/contracts/types";
 
@@ -17,35 +17,58 @@ export const metadata: Metadata = {
   title: "Generate contract",
 };
 
+type SearchParams = Record<string, string | string[] | undefined>;
+
 interface GenerateContractPageProps {
-  params: Promise<{ id: string; templateId: string }>;
+  params: Promise<{ id: string }>;
+  searchParams?: Promise<SearchParams>;
 }
 
+function one(value: string | string[] | undefined): string {
+  return (Array.isArray(value) ? value[0] : value)?.trim() ?? "";
+}
+
+/**
+ * A19: generate a contract for this client from any global template that has
+ * a published version. `?template=` and `?version=` preselect the pickers, so
+ * the variables below are always the chosen version's, rendered on the server.
+ */
 export default async function GenerateContractPage({
   params,
+  searchParams,
 }: GenerateContractPageProps) {
   await requireAdminForPage();
 
-  const { id, templateId } = await params;
-  const [relationship, template] = await Promise.all([
+  const { id } = await params;
+  const query = (await searchParams) ?? {};
+  const [relationship, templates] = await Promise.all([
     getRelationshipIdentity(id),
-    getContractTemplate(templateId, id),
+    listGeneratableTemplates(),
   ]);
 
-  if (!relationship || !template) {
+  if (!relationship) {
     notFound();
   }
 
   const base = `/admin/relationships/${id}`;
-  const templateHref = `${base}/contracts/templates/${templateId}`;
+  const contractsHref = `${base}/contracts`;
   const crumbs = [
     { label: "Relationships", href: "/admin/relationships" },
     { label: relationship.name, href: base },
-    { label: "Contracts", href: `${base}/contracts` },
+    { label: "Contracts", href: contractsHref },
     { label: "Generate" },
   ];
 
-  if (template.status !== "PUBLISHED") {
+  const requestedTemplate = one(query.template);
+  const template = requestedTemplate
+    ? templates.find((t) => t.id === requestedTemplate)
+    : templates[0];
+  const requestedVersion = one(query.version);
+  const version = template
+    ? (template.versions.find((v) => v.id === requestedVersion) ?? template.versions[0])
+    : undefined;
+
+  if (!template || !version) {
     return (
       <div className="ad-page">
         <PageHead
@@ -61,8 +84,15 @@ export default async function GenerateContractPage({
               Publish a version first.
             </p>
             <div className="ac-actions">
-              <Link className="btn btn--sm btn--secondary" href={templateHref}>
-                Back to template
+              <Link
+                className="btn btn--sm btn--secondary"
+                href={
+                  requestedTemplate
+                    ? `/admin/contracts/templates/${requestedTemplate}`
+                    : "/admin/contracts/templates"
+                }
+              >
+                {requestedTemplate ? "Back to template" : "Templates"}
               </Link>
             </div>
           </div>
@@ -71,14 +101,8 @@ export default async function GenerateContractPage({
     );
   }
 
-  const publishedVersions = template.versions.filter((v) => v.publishedAt);
-  const latestVersion = publishedVersions[0];
-
-  // Custom variables come from the latest published version snapshot.
-  const parsedSnapshot = latestVersion
-    ? parseTemplateSnapshot(latestVersion.snapshot)
-    : null;
-  const customVariables: TemplateVariable[] = parsedSnapshot?.ok
+  const parsedSnapshot = parseTemplateSnapshot(version.snapshot);
+  const variables: TemplateVariable[] = parsedSnapshot.ok
     ? parsedSnapshot.snapshot.variables
     : [];
 
@@ -92,14 +116,18 @@ export default async function GenerateContractPage({
 
       <div className="ac-gen-grid">
         <GenerateContractForm
-          action={createContractFormAction.bind(null, id, templateId)}
-          templateName={template.name}
-          versions={publishedVersions.map((version) => ({
-            id: version.id,
-            versionNumber: version.versionNumber,
+          key={version.id}
+          action={createContractFormAction.bind(null, id)}
+          generateHref={`${contractsHref}/generate`}
+          templates={templates.map((t) => ({ id: t.id, name: t.name }))}
+          templateId={template.id}
+          versions={template.versions.map((v) => ({
+            id: v.id,
+            versionNumber: v.versionNumber,
           }))}
-          variables={customVariables}
-          cancelHref={templateHref}
+          versionId={version.id}
+          variables={variables}
+          cancelHref={contractsHref}
         />
 
         <section className="panel panel--clip" aria-labelledby="after-heading">
