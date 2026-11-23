@@ -17,22 +17,34 @@ export type StripeConnection =
 const CACHE_MS = 10 * 60 * 1000;
 let cached: { at: number; value: StripeConnection } | null = null;
 
-export async function getStripeConnection(now = Date.now()): Promise<StripeConnection> {
+/** The one Stripe call the check makes. Replaceable so tests never reach Stripe. */
+export type StripeProbe = (key: string) => Promise<unknown>;
+
+const probeStripe: StripeProbe = (key) =>
+  new Stripe(key, { maxNetworkRetries: 0, timeout: 5000 }).accounts.retrieveCurrent();
+
+export async function getStripeConnection(
+  now = Date.now(),
+  probe: StripeProbe = probeStripe,
+): Promise<StripeConnection> {
   const key = process.env.STRIPE_SECRET_KEY?.trim();
   if (!key) return { state: "not-configured" };
   if (cached && now - cached.at < CACHE_MS) return cached.value;
 
   let value: StripeConnection;
   try {
-    const stripe = new Stripe(key, { maxNetworkRetries: 0, timeout: 5000 });
-    await stripe.accounts.retrieveCurrent();
+    await probe(key);
     value = { state: "connected" };
   } catch (error: unknown) {
     const type = (error as { type?: string } | null)?.type;
+    // A permission error means Stripe accepted the key and it is a restricted
+    // key without account read access: the key works, so it is connected.
     value =
-      type === "StripeAuthenticationError" || type === "StripePermissionError"
-        ? { state: "rejected" }
-        : { state: "unreachable" };
+      type === "StripePermissionError"
+        ? { state: "connected" }
+        : type === "StripeAuthenticationError"
+          ? { state: "rejected" }
+          : { state: "unreachable" };
     // Message only: never log the key.
     console.error(
       "Stripe connection check failed",
