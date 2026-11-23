@@ -1,12 +1,16 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
+import { DeleteMilestoneButton } from "@/components/admin/DeleteMilestoneButton";
 import { MilestoneForm } from "@/components/admin/MilestoneForm";
 import { WorkPageHead } from "@/components/admin/work/Crumbs";
 import { gateWithAmount } from "@/components/admin/work/format";
 import { requireAdminForPage } from "@/lib/auth/require-admin";
 import { getProject, getRelationshipIdentity } from "@/lib/client-work/queries";
-import { updateMilestoneAction } from "@/lib/milestones/actions";
+import {
+  deleteMilestoneAction,
+  updateMilestoneAction,
+} from "@/lib/milestones/actions";
 import { getMilestone } from "@/lib/milestones/queries";
 import { listPaymentGates } from "@/lib/payment-gates/queries";
 import { formatPaymentGateAmount } from "@/lib/payment-gates/types";
@@ -40,7 +44,7 @@ export default async function EditMilestonePage({
     ],
   );
 
-  if (!relationship || !project || !milestone) {
+  if (!relationship || !project || !milestone || milestone.project.id !== projectId) {
     notFound();
   }
 
@@ -86,6 +90,11 @@ export default async function EditMilestonePage({
           submitLabel="Save milestone"
           cancelHref={milestoneHref}
           concurrencyToken={milestone.updatedAt.toISOString()}
+          dangerAction={
+            <DeleteMilestoneButton
+              action={deleteMilestoneAction.bind(null, milestoneId, id, projectId)}
+            />
+          }
         />
       </div>
     </div>

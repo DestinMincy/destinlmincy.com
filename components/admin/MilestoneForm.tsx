@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { useActionState, type ReactNode } from "react";
 
 import { FormField } from "@/components/admin/FormField";
 import type {
@@ -31,6 +31,8 @@ interface MilestoneFormProps {
   cancelHref: string;
   /** The milestone's `updatedAt` when the edit page loaded (ISO string). */
   concurrencyToken?: string;
+  /** Right-aligned footer control: Delete milestone (A12). */
+  dangerAction?: ReactNode;
 }
 
 export function MilestoneForm({
@@ -40,6 +42,7 @@ export function MilestoneForm({
   submitLabel,
   cancelHref,
   concurrencyToken,
+  dangerAction,
 }: MilestoneFormProps) {
   const [state, formAction, isPending] = useActionState(action, {
     status: "idle",
@@ -179,6 +182,12 @@ export function MilestoneForm({
         <Link className="btn btn--sm btn--secondary" href={cancelHref}>
           Cancel
         </Link>
+        {dangerAction ? (
+          <>
+            <span className="aw-form__spacer" />
+            {dangerAction}
+          </>
+        ) : null}
       </div>
     </form>
   );

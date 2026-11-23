@@ -9,6 +9,7 @@ import {
   addMilestoneApproval,
   createMilestone,
   createProjectDeliverable,
+  deleteMilestone,
   updateMilestone,
 } from "./queries";
 
@@ -617,4 +618,101 @@ test("a milestone in another relationship is not reachable", async () => {
   });
 
   assert.deepEqual(result, { status: "milestone-missing" });
+});
+
+// ── Delete milestone (A12) ───────────────────────────────────────────────────
+
+test("deleting a milestone removes its deliverables and leaves the other numbers alone", async () => {
+  const { relationship, projectA, projectB } = await fixture("delete");
+  const other = await fixture("delete-other");
+
+  const one = await createNumbered(relationship.id, projectA.id, "One");
+  const two = await createNumbered(relationship.id, projectA.id, "Two");
+  const three = await createNumbered(relationship.id, projectA.id, "Three");
+
+  const [underTwo, projectLevel] = await Promise.all([
+    prisma.deliverable.create({
+      data: {
+        clientRelationshipId: relationship.id,
+        projectId: projectA.id,
+        milestoneId: two.id,
+        label: "Under milestone two",
+      },
+    }),
+    prisma.deliverable.create({
+      data: {
+        clientRelationshipId: relationship.id,
+        projectId: projectA.id,
+        label: "Project level",
+      },
+    }),
+  ]);
+
+  // Wrong relationship, then wrong project: nothing is deleted.
+  assert.deepEqual(
+    await deleteMilestone(two.id, other.relationship.id, other.projectA.id),
+    { status: "milestone-missing" },
+  );
+  assert.deepEqual(
+    await deleteMilestone(two.id, relationship.id, projectB.id),
+    { status: "milestone-missing" },
+  );
+  assert.equal(await prisma.milestone.count({ where: { id: two.id } }), 1);
+  assert.equal(await prisma.deliverable.count({ where: { id: underTwo.id } }), 1);
+
+  assert.deepEqual(
+    await deleteMilestone(two.id, relationship.id, projectA.id),
+    { status: "deleted" },
+  );
+
+  assert.equal(await prisma.milestone.count({ where: { id: two.id } }), 0);
+  assert.equal(await prisma.deliverable.count({ where: { id: underTwo.id } }), 0);
+  assert.equal(
+    await prisma.deliverable.count({ where: { id: projectLevel.id } }),
+    1,
+    "a project-level deliverable is not the milestone's",
+  );
+
+  const remaining = await prisma.milestone.findMany({
+    where: { projectId: projectA.id },
+    orderBy: { number: "asc" },
+    select: { id: true, number: true },
+  });
+  assert.deepEqual(remaining, [
+    { id: one.id, number: 1 },
+    { id: three.id, number: 3 },
+  ]);
+});
+
+test("a milestone with approval records is not deleted", async () => {
+  const { relationship, projectA, milestone } = await reviewableMilestone("delete-approved");
+  const deliverable = await prisma.deliverable.create({
+    data: {
+      clientRelationshipId: relationship.id,
+      projectId: projectA.id,
+      milestoneId: milestone.id,
+      label: "Staging link",
+    },
+  });
+  const decision = await addMilestoneApproval({
+    milestoneId: milestone.id,
+    clientRelationshipId: relationship.id,
+    action: "CHANGES_REQUESTED",
+    note: "The header copy is wrong",
+    ...ACTOR,
+  });
+  assert.equal(decision.status, "recorded");
+
+  assert.deepEqual(
+    await deleteMilestone(milestone.id, relationship.id, projectA.id),
+    { status: "has-approvals" },
+  );
+
+  assert.equal(await prisma.milestone.count({ where: { id: milestone.id } }), 1);
+  assert.equal(await prisma.deliverable.count({ where: { id: deliverable.id } }), 1);
+  assert.equal(
+    await prisma.milestoneApproval.count({ where: { milestoneId: milestone.id } }),
+    1,
+    "the client's record is kept",
+  );
 });

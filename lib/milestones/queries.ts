@@ -264,6 +264,55 @@ export async function updateMilestone(
   }, SERIALIZABLE);
 }
 
+export type MilestoneDeleteResult =
+  | { status: "deleted" }
+  | { status: "milestone-missing" }
+  /** The milestone has approval records. Nothing was deleted. */
+  | { status: "has-approvals" };
+
+/**
+ * Deletes a milestone and the deliverables filed under it (A12).
+ *
+ * A milestone with approval records is never deleted: approvals and change
+ * requests are the client's audit trail, and deleting the milestone would
+ * take them with it. The other milestones in the project keep their numbers.
+ *
+ * Serializable, and the delete itself is conditional on there being no
+ * approvals, so a client decision recorded while this runs is not lost.
+ */
+export async function deleteMilestone(
+  id: string,
+  relationshipId: string,
+  projectId: string,
+): Promise<MilestoneDeleteResult> {
+  return prisma.$transaction(async (tx): Promise<MilestoneDeleteResult> => {
+    const milestone = await tx.milestone.findFirst({
+      where: { id, clientRelationshipId: relationshipId, projectId },
+      select: { id: true, _count: { select: { approvals: true } } },
+    });
+    if (!milestone) return { status: "milestone-missing" };
+    if (milestone._count.approvals > 0) return { status: "has-approvals" };
+
+    // Deliverables restrict the delete of their milestone, so they go first.
+    await tx.deliverable.deleteMany({
+      where: { milestoneId: id, clientRelationshipId: relationshipId },
+    });
+    const deleted = await tx.milestone.deleteMany({
+      where: {
+        id,
+        clientRelationshipId: relationshipId,
+        projectId,
+        approvals: { none: {} },
+      },
+    });
+    if (deleted.count === 0) {
+      // Throwing rolls the deliverable delete back.
+      throw new Error("Milestone changed while it was being deleted.");
+    }
+    return { status: "deleted" };
+  }, SERIALIZABLE);
+}
+
 // ── Milestone Approvals ──────────────────────────────────────────────────────
 
 export interface AddMilestoneApprovalInput {

@@ -7,6 +7,7 @@ import { getAdminUser } from "@/lib/auth/require-admin";
 import {
   createMilestone,
   createProjectDeliverable,
+  deleteMilestone,
   updateMilestone,
   type MilestoneWriteResult,
 } from "@/lib/milestones/queries";
@@ -16,6 +17,7 @@ import {
   notifyMilestoneReadyForReview,
 } from "@/lib/notifications/events";
 import type {
+  DeleteMilestoneState,
   DeliverableFormState,
   DeliverableFormValues,
   MilestoneFormState,
@@ -235,6 +237,44 @@ export async function updateMilestoneAction(
   }
 
   revalidatePath(milestonesPath(clientRelationshipId, projectId));
+  redirect(milestonesPath(clientRelationshipId, projectId));
+}
+
+/**
+ * "Delete milestone" (A12). Admin only, and scoped to the relationship and
+ * project in the URL. A milestone with approval records is refused: they are
+ * the client's audit trail. Otherwise the milestone and its deliverables go,
+ * and the project's other milestones keep their numbers.
+ */
+export async function deleteMilestoneAction(
+  milestoneId: string,
+  clientRelationshipId: string,
+  projectId: string,
+  _prevState: DeleteMilestoneState,
+  _formData: FormData,
+): Promise<DeleteMilestoneState> {
+  if (!(await getAdminUser())) {
+    return { error: NOT_AUTHORIZED };
+  }
+
+  try {
+    const result = await deleteMilestone(milestoneId, clientRelationshipId, projectId);
+    if (result.status === "has-approvals") {
+      return {
+        error:
+          "This milestone has approval history from the client, so it cannot be deleted.",
+      };
+    }
+    if (result.status === "milestone-missing") {
+      return { error: "That milestone no longer exists." };
+    }
+  } catch (error: unknown) {
+    console.error("Failed to delete milestone", error);
+    return { error: "Something went wrong. Try again." };
+  }
+
+  revalidatePath(milestonesPath(clientRelationshipId, projectId));
+  revalidatePath(deliverablesPath(clientRelationshipId, projectId));
   redirect(milestonesPath(clientRelationshipId, projectId));
 }
 

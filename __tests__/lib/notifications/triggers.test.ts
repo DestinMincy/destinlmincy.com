@@ -50,7 +50,7 @@ mock.module("@/lib/db/client", {
   namedExports: { prisma: { paymentGate, clientRelationship, project, contract, $transaction } },
 });
 mock.module("@/lib/milestones/queries", {
-  namedExports: { createMilestone, updateMilestone, createProjectDeliverable: mock.fn() },
+  namedExports: { createMilestone, updateMilestone, createProjectDeliverable: mock.fn(), deleteMilestone: mock.fn() },
 });
 mock.module("@/lib/notifications/events", {
   namedExports: {

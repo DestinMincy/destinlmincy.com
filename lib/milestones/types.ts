@@ -61,6 +61,11 @@ export const EMPTY_MILESTONE_FORM_VALUES: MilestoneFormValues = {
   paymentDependencyId: "",
 } as const;
 
+/** Result of "Delete milestone" (A12). Success redirects, so only errors land here. */
+export interface DeleteMilestoneState {
+  error?: string;
+}
+
 export type { DeliverableType, DeliverableVisibility };
 
 /** In the order the A14 selects list them. */

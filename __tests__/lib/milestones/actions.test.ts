@@ -20,6 +20,7 @@ const redirect = mock.fn<(url: string) => never>();
 const createMilestone = mock.fn<(input: unknown) => Promise<unknown>>();
 const updateMilestone = mock.fn<(...args: unknown[]) => Promise<unknown>>();
 const createProjectDeliverable = mock.fn<(input: unknown) => Promise<unknown>>();
+const deleteMilestone = mock.fn<(...args: unknown[]) => Promise<unknown>>();
 
 neutraliseServerOnly();
 mockPackage("@/lib/auth/require-admin", { getAdminUser });
@@ -27,7 +28,7 @@ mockPackage("next/cache", { revalidatePath });
 mockPackage("next/navigation", { redirect });
 mock.module("@/lib/db/client", { namedExports: { prisma: {} } });
 mock.module("@/lib/milestones/queries", {
-  namedExports: { createMilestone, updateMilestone, createProjectDeliverable },
+  namedExports: { createMilestone, updateMilestone, createProjectDeliverable, deleteMilestone },
 });
 
 type Actions = typeof import("@/lib/milestones/actions");
@@ -35,6 +36,7 @@ type Actions = typeof import("@/lib/milestones/actions");
 let createMilestoneAction: Actions["createMilestoneAction"];
 let updateMilestoneAction: Actions["updateMilestoneAction"];
 let createDeliverableAction: Actions["createDeliverableAction"];
+let deleteMilestoneAction: Actions["deleteMilestoneAction"];
 
 const DELIVERABLE_IDLE = {
   status: "idle" as const,
@@ -52,7 +54,12 @@ function form(fields: Record<string, string>): FormData {
 }
 
 before(async () => {
-  ({ createMilestoneAction, updateMilestoneAction, createDeliverableAction } =
+  ({
+    createMilestoneAction,
+    updateMilestoneAction,
+    createDeliverableAction,
+    deleteMilestoneAction,
+  } =
     await import("@/lib/milestones/actions"));
 });
 
@@ -64,6 +71,7 @@ beforeEach(() => {
     createMilestone,
     updateMilestone,
     createProjectDeliverable,
+    deleteMilestone,
   ]) {
     fn.mock.resetCalls();
   }
@@ -77,6 +85,41 @@ beforeEach(() => {
   });
   createMilestone.mock.mockImplementation(async () => ({ status: "saved", id: "ms-1" }));
   updateMilestone.mock.mockImplementation(async () => ({ status: "saved", id: "ms-1" }));
+  deleteMilestone.mock.mockImplementation(async () => ({ status: "deleted" }));
+});
+
+test("delete removes the milestone in its relationship and project, then returns to the list", async () => {
+  await assert.rejects(
+    deleteMilestoneAction("ms-1", "rel-1", "proj-1", {}, new FormData()),
+    /REDIRECT/,
+  );
+
+  assert.deepEqual(deleteMilestone.mock.calls[0]?.arguments, ["ms-1", "rel-1", "proj-1"]);
+  assert.equal(
+    redirect.mock.calls[0]?.arguments[0],
+    "/admin/relationships/rel-1/projects/proj-1/milestones",
+  );
+});
+
+test("delete is refused with a reason when the milestone has approval records", async () => {
+  deleteMilestone.mock.mockImplementation(async () => ({ status: "has-approvals" }));
+
+  const state = await deleteMilestoneAction("ms-1", "rel-1", "proj-1", {}, new FormData());
+
+  assert.equal(
+    state.error,
+    "This milestone has approval history from the client, so it cannot be deleted.",
+  );
+  assert.equal(redirect.mock.callCount(), 0);
+});
+
+test("a non-admin cannot delete a milestone", async () => {
+  getAdminUser.mock.mockImplementation(async () => null);
+
+  const state = await deleteMilestoneAction("ms-1", "rel-1", "proj-1", {}, new FormData());
+
+  assert.equal(state.error, "You are not authorized to do that.");
+  assert.equal(deleteMilestone.mock.callCount(), 0);
 });
 
 test("create returns an out-of-scope payment gate as a field error", async () => {
