@@ -1,4 +1,3 @@
-import { ClerkProvider } from "@clerk/nextjs";
 import type { Metadata, Viewport } from "next";
 import Script from "next/script";
 import type { ReactNode } from "react";
@@ -6,6 +5,7 @@ import type { ReactNode } from "react";
 import "@/app/styles/tokens.css";
 import "@/app/styles/components.css";
 import "@/app/styles/shells.css";
+import { AppClerkProvider } from "@/components/auth/AppClerkProvider";
 import { site } from "@/lib/site";
 import { THEME_BOOTSTRAP_SCRIPT } from "@/lib/theme";
 
@@ -50,15 +50,10 @@ export const viewport: Viewport = {
   colorScheme: "light dark",
 };
 
-/** Clerk footer links worded as on the M12 and M13 boards. */
-const clerkLocalization = {
-  signIn: { start: { actionText: "New client?", actionLink: "Create your account" } },
-  signUp: { start: { actionText: "Already have an account?", actionLink: "Sign in" } },
-};
-
 /**
  * Root document: theme bootstrap (no flash, System follows the OS live) and
- * Clerk. Each surface (marketing, portal, admin) owns its own shell.
+ * Clerk (wording per boards M12 and M13: lib/auth/clerk-localization.ts).
+ * Each surface (marketing, portal, admin) owns its own shell.
  */
 export default function RootLayout({
   children,
@@ -78,7 +73,7 @@ export default function RootLayout({
         <a className="skip-link" href="#main">
           Skip to content
         </a>
-        <ClerkProvider localization={clerkLocalization}>{children}</ClerkProvider>
+        <AppClerkProvider>{children}</AppClerkProvider>
       </body>
     </html>
   );
