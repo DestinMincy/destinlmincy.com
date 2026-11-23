@@ -31,33 +31,30 @@ export function LifecycleControl({ action, current }: LifecycleControlProps) {
     state.status === "error" ? (state.lifecycle ?? current) : current;
 
   return (
-    <form className="lifecycle-form" action={formAction}>
-      <label className="lifecycle-form__label" htmlFor="lifecycle-select">
-        Lifecycle
-      </label>
-      <select
-        id="lifecycle-select"
-        name="lifecycle"
-        key={current}
-        defaultValue={selectedLifecycle}
-        aria-invalid={state.error ? true : undefined}
-        aria-describedby={state.error ? "lifecycle-select-error" : undefined}
-      >
-        {LIFECYCLE_VALUES.map((value) => (
-          <option key={value} value={value}>
-            {LIFECYCLE_LABELS[value]}
-          </option>
-        ))}
-      </select>
-      <button
-        className="button button--secondary button--compact"
-        type="submit"
-        disabled={isPending}
-      >
-        {isPending ? "Saving" : "Update"}
+    <form className="ar-inline" action={formAction}>
+      <div className="field ar-inline__grow">
+        <label htmlFor="lifecycle-select">Stage</label>
+        <select
+          id="lifecycle-select"
+          name="lifecycle"
+          className="select"
+          key={current}
+          defaultValue={selectedLifecycle}
+          aria-invalid={state.error ? true : undefined}
+          aria-describedby={state.error ? "lifecycle-select-error" : undefined}
+        >
+          {LIFECYCLE_VALUES.map((value) => (
+            <option key={value} value={value}>
+              {LIFECYCLE_LABELS[value]}
+            </option>
+          ))}
+        </select>
+      </div>
+      <button className="btn btn--sm btn--secondary ar-inline__btn" type="submit" disabled={isPending}>
+        Update
       </button>
       {state.error ? (
-        <p className="field-error" id="lifecycle-select-error" role="alert">
+        <p className="field-error ar-inline__error" id="lifecycle-select-error" role="alert">
           {state.error}
         </p>
       ) : null}

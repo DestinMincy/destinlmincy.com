@@ -26,17 +26,6 @@ export const LIFECYCLE_LABELS: Record<ClientRelationshipLifecycle, string> = {
  * Semantic status-dot tone per lifecycle state. Maps to CSS custom
  * properties only (no hardcoded colors), matching the token system.
  */
-export const LIFECYCLE_TONE: Record<ClientRelationshipLifecycle, "neutral" | "signal" | "success" | "muted" | "accent"> = {
-  LEAD: "neutral",
-  DISCOVERY: "neutral",
-  PROPOSAL: "neutral",
-  CONTRACTED: "signal",
-  AWAITING_PAYMENT: "signal",
-  ACTIVE: "success",
-  PAUSED: "muted",
-  COMPLETED: "accent",
-  ARCHIVED: "muted",
-};
 
 export interface RelationshipFormValues {
   name: string;

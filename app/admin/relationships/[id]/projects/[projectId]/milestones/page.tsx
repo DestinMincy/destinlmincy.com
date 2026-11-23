@@ -2,15 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { StatusBadge } from "@/components/admin/StatusBadge";
+import { WorkPageHead } from "@/components/admin/work/Crumbs";
+import { MilestoneTable, type GateSummary } from "@/components/admin/work/MilestoneTable";
 import { requireAdminForPage } from "@/lib/auth/require-admin";
-import { clientWorkDateFormatter } from "@/lib/client-work/format";
 import { getProject, getRelationshipIdentity } from "@/lib/client-work/queries";
 import { listMilestones } from "@/lib/milestones/queries";
-import {
-  MILESTONE_STATUS_LABELS,
-  MILESTONE_STATUS_TONE,
-} from "@/lib/milestones/types";
+import { listPaymentGates } from "@/lib/payment-gates/queries";
+
+import "@/app/styles/admin-b.css";
 
 export const metadata: Metadata = {
   title: "Milestones",
@@ -33,88 +32,58 @@ export default async function MilestonesPage({ params }: MilestonesPageProps) {
     notFound();
   }
 
-  const milestones = await listMilestones(id, { projectId });
+  const [milestones, paymentGates] = await Promise.all([
+    listMilestones(id, { projectId }),
+    listPaymentGates(id),
+  ]);
+  const gates = new Map<string, GateSummary>(
+    paymentGates.map((gate) => [gate.id, { label: gate.label, status: gate.status }]),
+  );
+
+  const base = `/admin/relationships/${id}`;
+  const projectHref = `${base}/projects/${projectId}`;
 
   return (
-    <div className="container section section--tight admin-screen">
-      <nav aria-label="Breadcrumb">
-        <Link
-          className="admin-breadcrumb"
-          href={`/admin/relationships/${id}/projects/${projectId}`}
-        >
-          {project.name}
-        </Link>
-      </nav>
+    <div className="ad-page">
+      <WorkPageHead
+        crumbs={[
+          { label: "Relationships", href: "/admin/relationships" },
+          { label: relationship.name, href: base },
+          { label: "Projects", href: `${base}/projects` },
+          { label: project.name, href: projectHref },
+          { label: "Milestones" },
+        ]}
+        title="Milestones"
+        sub={`${project.name}, ${relationship.name}`}
+        actions={
+          <Link
+            className="btn btn--sm btn--primary"
+            href={`${projectHref}/milestones/new`}
+          >
+            Add milestone
+          </Link>
+        }
+      />
 
-      <header className="admin-head">
-        <div>
-          <p className="eyebrow">Milestones</p>
-          <h1 className="admin-title">
-            {milestones.length === 1
-              ? "1 milestone"
-              : `${milestones.length} milestones`}
-          </h1>
-        </div>
-        <Link
-          className="button button--primary"
-          href={`/admin/relationships/${id}/projects/${projectId}/milestones/new`}
-        >
-          Add milestone
-        </Link>
-      </header>
-
-      {milestones.length === 0 ? (
-        <div className="admin-panel admin-empty">
-          <h2>No milestones yet</h2>
-          <p>
-            Milestones give clients operational visibility into the project.
-            Add one to start tracking progress.
+      <div className="panel panel--clip">
+        {milestones.length === 0 ? (
+          <p className="ad-empty">
+            No milestones yet. Milestones show the client where the project
+            stands.
           </p>
-        </div>
-      ) : (
-        <div className="admin-table-wrap">
-          <table className="admin-table">
-            <thead>
-              <tr>
-                <th scope="col">Title</th>
-                <th scope="col">Status</th>
-                <th scope="col">Target date</th>
-                <th scope="col">Deliverables</th>
-                <th scope="col">Updated</th>
-              </tr>
-            </thead>
-            <tbody>
-              {milestones.map((milestone) => (
-                <tr key={milestone.id}>
-                  <td>
-                    <Link
-                      href={`/admin/relationships/${id}/projects/${projectId}/milestones/${milestone.id}`}
-                    >
-                      {milestone.title}
-                    </Link>
-                  </td>
-                  <td>
-                    <StatusBadge
-                      status={milestone.status}
-                      label={MILESTONE_STATUS_LABELS[milestone.status]}
-                      tone={MILESTONE_STATUS_TONE[milestone.status]}
-                    />
-                  </td>
-                  <td>
-                    {milestone.targetDate ? (
-                      clientWorkDateFormatter.format(milestone.targetDate)
-                    ) : (
-                      <span className="admin-table__none">Not set</span>
-                    )}
-                  </td>
-                  <td>{milestone._count.deliverables}</td>
-                  <td>{clientWorkDateFormatter.format(milestone.updatedAt)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+        ) : (
+          <MilestoneTable
+            milestones={milestones}
+            gates={gates}
+            hrefBase={`${projectHref}/milestones`}
+            showApproval
+          />
+        )}
+      </div>
+
+      <p className="lbl">
+        Drag to reorder is not in this version: order follows target date.
+      </p>
     </div>
   );
 }

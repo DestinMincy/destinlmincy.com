@@ -47,6 +47,8 @@ mockPackage("next/navigation", { redirect, notFound });
 mock.module("@/lib/relationships/queries", {
   namedExports: { listClientRelationships },
 });
+// Node cannot load stylesheets; the page imports its own for Next to bundle.
+mock.module("@/app/styles/admin-a.css", { namedExports: {} });
 
 type Page = typeof import("@/app/admin/relationships/page");
 

@@ -56,9 +56,18 @@ enum MilestoneStatus {
   COMPLETE
 }
 
+/// INVITED: a Clerk invitation was sent to an email with no account yet.
+/// The row has no clerkUserId until that person signs up with the email.
 enum ClientUserStatus {
   ACTIVE
   REMOVED
+  INVITED
+}
+
+/// Where an integration event came from (admin Today, Signals panel).
+enum IntegrationEventSource {
+  DOCUSIGN_WEBHOOK
+  CONTRACT_PDF_ARCHIVE
 }
 
 enum ApplicationSiteType {
@@ -146,10 +155,14 @@ model ClientRelationship {
 model ClientUser {
   id                   String           @id @default(cuid())
   clientRelationshipId String
-  clerkUserId          String
+  /// Null only while status is INVITED.
+  clerkUserId          String?
   email                String
   name                 String?
   status               ClientUserStatus @default(ACTIVE)
+  /// Set when a Clerk invitation is sent (status INVITED).
+  invitedAt            DateTime?
+  clerkInvitationId    String?
   createdAt            DateTime         @default(now())
   updatedAt            DateTime         @updatedAt
 
@@ -157,6 +170,7 @@ model ClientUser {
 
   @@unique([clientRelationshipId, clerkUserId])
   @@index([clerkUserId])
+  @@index([email, status])
   @@map("client_users")
 }
 
@@ -395,4 +409,21 @@ model Contract {
   @@index([clientRelationshipId])
   @@index([contractTemplateVersionId])
   @@map("contracts")
+}
+
+/// One row per notable integration outcome, read by the admin Today
+/// "Signals" panel: each verified DocuSign webhook delivery, and each failed
+/// signed-PDF archive (resolvedAt is set once that contract archives).
+model IntegrationEvent {
+  id         String                 @id @default(cuid())
+  source     IntegrationEventSource
+  ok         Boolean
+  detail     String?
+  contractId String?
+  resolvedAt DateTime?
+  createdAt  DateTime               @default(now())
+
+  @@index([source, createdAt])
+  @@index([contractId])
+  @@map("integration_events")
 }

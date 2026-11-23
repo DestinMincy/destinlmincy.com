@@ -32,7 +32,7 @@ async function wipe() {
     `TRUNCATE "client_relationships", "contract_templates" RESTART IDENTITY CASCADE`,
   );
   const extra = await prisma.$queryRawUnsafe<{ tablename: string }[]>(
-    `SELECT tablename FROM pg_tables WHERE schemaname='public' AND tablename IN ('notes')`,
+    `SELECT tablename FROM pg_tables WHERE schemaname='public' AND tablename IN ('notes', 'integration_events')`,
   );
   for (const { tablename } of extra) {
     await prisma.$executeRawUnsafe(`TRUNCATE "${tablename}" CASCADE`);
@@ -84,6 +84,14 @@ async function main() {
         clerkUserId: "user_visual_client",
         email: "sam@laurelbakery.test",
         name: "Sam Ridley",
+      },
+      {
+        // A04: an invitation not yet accepted.
+        clientRelationshipId: laurel.id,
+        email: "jo@laurelbakery.test",
+        status: "INVITED",
+        invitedAt: d("2026-11-17"),
+        clerkInvitationId: "inv_visual_jo",
       },
     ],
   });
@@ -229,6 +237,31 @@ async function main() {
   });
 
   // Template plus Laurel's signed agreement.
+  const templateSnapshot = {
+    blocks: [
+      { id: "b1", type: "heading", order: 0, content: "Web Application Build Agreement" },
+      { id: "b2", type: "paragraph", order: 1, content: "This agreement is between Destin L Mincy and {{clientLegalName}} for the project described below." },
+      {
+        id: "b3",
+        type: "feeSchedule",
+        order: 2,
+        content: "Fee schedule",
+        data: {
+          kind: "feeSchedule",
+          items: [
+            { label: "Deposit", dueOn: "On signing", amount: "{{depositAmount}}" },
+            { label: "Milestone 2", dueOn: "On approval of milestone 2", amount: "{{milestone2Amount}}" },
+          ],
+        },
+      },
+      { id: "b4", type: "signature", order: 3, content: "Signatures" },
+    ],
+    variables: [
+      { key: "clientLegalName", label: "Client legal name", required: true },
+      { key: "depositAmount", label: "Deposit amount", required: true },
+      { key: "milestone2Amount", label: "Milestone 2 amount", required: true },
+    ],
+  };
   const template = await prisma.contractTemplate.create({
     data: {
       clientRelationshipId: laurel.id,
@@ -239,12 +272,7 @@ async function main() {
           {
             versionNumber: 2,
             publishedAt: d("2026-09-15"),
-            blocks: [
-              { id: "b1", type: "heading", content: "Project agreement" },
-              { id: "b2", type: "paragraph", content: "This agreement covers {{projectName}}." },
-              { id: "b3", type: "signature", content: "Signatures" },
-            ],
-            variables: [{ key: "projectName", label: "Project name", required: true }],
+            snapshot: templateSnapshot,
           },
         ],
       },
@@ -301,6 +329,16 @@ async function main() {
     },
   });
 
+  // A18: a template still in draft, for the editor board.
+  await prisma.contractTemplate.create({
+    data: {
+      clientRelationshipId: laurel.id,
+      name: "Care plan",
+      status: "DRAFT",
+      versions: { create: [{ versionNumber: 1, snapshot: templateSnapshot }] },
+    },
+  });
+
   // ── The rest of the pipeline (A01, A02) ─────────────────────────────────
   const foothills = await relationship("Foothills Dental", "AWAITING_PAYMENT", ["Ana Ruiz", "ana@foothillsdental.test"], "2026-11-06");
   const fhProject = await prisma.project.create({
@@ -344,6 +382,15 @@ async function main() {
   await relationship("Smoky Bend Coffee", "DISCOVERY", ["Ivy Lane", "ivy@smokybend.test"], "2026-11-10");
   await relationship("Maple Row Dentistry", "LEAD", ["Dr. Lin", "lin@maplerow.test"], "2026-11-09");
   await relationship("The Corner Salon", "COMPLETED", ["Rae Cole", "rae@cornersalon.test"], "2025-09-25");
+
+  // A01 Signals: a recent verified webhook and one unresolved archive failure.
+  await prisma.integrationEvent.create({
+    data: { source: "DOCUSIGN_WEBHOOK", ok: true, createdAt: new Date(Date.now() - 2 * 3600 * 1000) },
+  });
+  const tallContract = await prisma.contract.findFirstOrThrow({ where: { clientRelationshipId: tall.id } });
+  await prisma.integrationEvent.create({
+    data: { source: "CONTRACT_PDF_ARCHIVE", ok: false, contractId: tallContract.id, detail: "visual seed" },
+  });
 
   console.log("visual seed: done");
 }

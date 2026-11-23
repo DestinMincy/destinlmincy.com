@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState } from "react";
 
 import { FormField } from "@/components/admin/FormField";
@@ -27,6 +28,7 @@ interface MilestoneFormProps {
   initialValues: MilestoneFormValues;
   paymentGates: PaymentGateOption[];
   submitLabel: string;
+  cancelHref: string;
   /** The milestone's `updatedAt` when the edit page loaded (ISO string). */
   concurrencyToken?: string;
 }
@@ -36,6 +38,7 @@ export function MilestoneForm({
   initialValues,
   paymentGates,
   submitLabel,
+  cancelHref,
   concurrencyToken,
 }: MilestoneFormProps) {
   const [state, formAction, isPending] = useActionState(action, {
@@ -45,14 +48,16 @@ export function MilestoneForm({
   });
 
   const values = state.status === "idle" ? initialValues : state.values;
+  const approvalHelpId = "approvalRequired-help";
+  const approvalErrorId = "approvalRequired-error";
 
   return (
-    <form className="admin-form" action={formAction} noValidate>
+    <form className="panel aw-form" action={formAction} noValidate>
       {concurrencyToken ? (
         <input type="hidden" name="concurrencyToken" value={concurrencyToken} />
       ) : null}
       {state.formError ? (
-        <p className="form-error" role="alert">
+        <p className="notice notice--bad" role="alert">
           {state.formError}
         </p>
       ) : null}
@@ -61,6 +66,7 @@ export function MilestoneForm({
         {(control) => (
           <input
             {...control}
+            className="input"
             type="text"
             required
             maxLength={200}
@@ -69,10 +75,10 @@ export function MilestoneForm({
         )}
       </FormField>
 
-      <div className="admin-form__row">
+      <div className="aw-form__row">
         <FormField id="status" label="Status" error={state.errors.status}>
           {(control) => (
-            <select {...control} defaultValue={values.status}>
+            <select {...control} className="select" defaultValue={values.status}>
               {MILESTONE_STATUS_VALUES.map((s) => (
                 <option key={s} value={s}>
                   {MILESTONE_STATUS_LABELS[s]}
@@ -90,6 +96,7 @@ export function MilestoneForm({
           {(control) => (
             <input
               {...control}
+              className="input"
               type="date"
               defaultValue={values.targetDate}
             />
@@ -105,6 +112,7 @@ export function MilestoneForm({
         {(control) => (
           <textarea
             {...control}
+            className="textarea"
             rows={3}
             defaultValue={values.clientFacingUpdate}
             placeholder="What clients see in the portal about this milestone"
@@ -112,52 +120,65 @@ export function MilestoneForm({
         )}
       </FormField>
 
-      <div className="admin-form__row">
-        <FormField
-          id="paymentDependencyId"
-          label="Payment dependency (optional)"
-          error={state.errors.paymentDependencyId}
-        >
-          {(control) => (
-            <select {...control} defaultValue={values.paymentDependencyId}>
-              <option value="">No dependency</option>
-              {paymentGates.map((gate) => (
-                <option key={gate.id} value={gate.id}>
-                  {gate.label}
-                </option>
-              ))}
-            </select>
-          )}
-        </FormField>
-
-        <FormField
-          id="approvalRequired"
-          label="Client approval"
-          error={state.errors.approvalRequired}
-        >
-          {(control) => (
-            <label className="checkbox-label">
-              <input
-                id={control.id}
-                name={control.name}
-                type="checkbox"
-                value="true"
-                defaultChecked={values.approvalRequired}
-              />
-              Require client approval before proceeding
-            </label>
-          )}
-        </FormField>
+      <div className="aw-check-field">
+        <label className="aw-check" htmlFor="approvalRequired">
+          <input
+            id="approvalRequired"
+            name="approvalRequired"
+            type="checkbox"
+            value="true"
+            defaultChecked={values.approvalRequired}
+            aria-invalid={state.errors.approvalRequired ? true : undefined}
+            aria-describedby={
+              state.errors.approvalRequired
+                ? `${approvalHelpId} ${approvalErrorId}`
+                : approvalHelpId
+            }
+          />
+          <span>Client approval</span>
+        </label>
+        <p className="help aw-check-help" id={approvalHelpId}>
+          The client must approve before this milestone is complete.
+        </p>
+        {state.errors.approvalRequired ? (
+          <p className="field-error aw-check-help" id={approvalErrorId} role="alert">
+            {state.errors.approvalRequired}
+          </p>
+        ) : null}
       </div>
 
-      <div className="button-row">
+      <FormField
+        id="paymentDependencyId"
+        label="Payment dependency (optional)"
+        error={state.errors.paymentDependencyId}
+      >
+        {(control) => (
+          <select
+            {...control}
+            className="select"
+            defaultValue={values.paymentDependencyId}
+          >
+            <option value="">No dependency</option>
+            {paymentGates.map((gate) => (
+              <option key={gate.id} value={gate.id}>
+                {gate.label}
+              </option>
+            ))}
+          </select>
+        )}
+      </FormField>
+
+      <div className="hair aw-form__actions">
         <button
-          className="button button--primary"
+          className="btn btn--sm btn--primary"
           type="submit"
           disabled={isPending}
         >
           {isPending ? "Saving" : submitLabel}
         </button>
+        <Link className="btn btn--sm btn--secondary" href={cancelHref}>
+          Cancel
+        </Link>
       </div>
     </form>
   );

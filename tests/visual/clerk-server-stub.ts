@@ -75,6 +75,19 @@ export async function clerkClient() {
   return {
     users: {
       getUserList: async () => ({ data: [], totalCount: 0 }),
+      getUser: async (id: string) => {
+        const identity = Object.values(IDENTITIES).find((i) => i.id === id);
+        return {
+          id,
+          emailAddresses: identity
+            ? [{ emailAddress: identity.email, verification: { status: "verified" } }]
+            : [],
+        };
+      },
+    },
+    invitations: {
+      createInvitation: async () => ({ id: `inv_visual_${Date.now()}` }),
+      revokeInvitation: async () => ({}),
     },
   };
 }

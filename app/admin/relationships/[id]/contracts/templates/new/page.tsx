@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { CreateContractTemplateForm } from "@/components/admin/CreateContractTemplateForm";
+import { PageHead } from "@/components/admin/contracts/PageHead";
 import { createContractTemplateAction } from "@/lib/contracts/actions";
 import { requireAdminForPage } from "@/lib/auth/require-admin";
 import { getRelationshipIdentity } from "@/lib/client-work/queries";
+
+import "@/app/styles/admin-c.css";
 
 export const metadata: Metadata = {
   title: "New contract template",
@@ -27,26 +29,25 @@ export default async function NewContractTemplatePage({
     notFound();
   }
 
+  const base = `/admin/relationships/${id}`;
+
   return (
-    <div className="container section section--tight narrow admin-screen">
-      <nav aria-label="Breadcrumb">
-        <Link
-          className="admin-breadcrumb"
-          href={`/admin/relationships/${id}/contracts`}
-        >
-          Contracts
-        </Link>
-      </nav>
+    <div className="ad-page">
+      <PageHead
+        crumbs={[
+          { label: "Relationships", href: "/admin/relationships" },
+          { label: relationship.name, href: base },
+          { label: "Contracts", href: `${base}/contracts` },
+          { label: "New template" },
+        ]}
+        title="New contract template"
+        sub={`For ${relationship.name}`}
+      />
 
-      <header>
-        <p className="eyebrow">{relationship.name}</p>
-        <h1 className="admin-title">New contract template</h1>
-      </header>
-
-      <div className="admin-panel">
+      <div className="ac-formcol">
         <CreateContractTemplateForm
           action={createContractTemplateAction.bind(null, id)}
-          cancelHref={`/admin/relationships/${id}/contracts`}
+          cancelHref={`${base}/contracts`}
         />
       </div>
     </div>

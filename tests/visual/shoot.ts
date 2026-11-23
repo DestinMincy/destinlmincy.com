@@ -41,6 +41,7 @@ async function resolveIds(): Promise<Record<string, string>> {
     const site = await prisma.applicationSite.findFirstOrThrow({ where: { clientRelationshipId: laurel.id, name: "Order system" } });
     const sub = await prisma.subscriptionReference.findFirstOrThrow({ where: { clientRelationshipId: laurel.id } });
     const template = await prisma.contractTemplate.findFirstOrThrow({ where: { name: "Project agreement" } });
+    const draftTemplate = await prisma.contractTemplate.findFirstOrThrow({ where: { status: "DRAFT" } });
     const ids: Record<string, string> = {
       rel: laurel.id,
       project: project.id,
@@ -49,6 +50,7 @@ async function resolveIds(): Promise<Record<string, string>> {
       site: site.id,
       sub: sub.id,
       template: template.id,
+      draftTemplate: draftTemplate.id,
     };
     try {
       const note = await (prisma as unknown as { note?: { findFirst: () => Promise<{ id: string } | null> } }).note?.findFirst();
@@ -111,6 +113,10 @@ async function main() {
         const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
         const problems: string[] = [];
         if (status >= 400 && !route.expectStatus) problems.push(`HTTP ${status}`);
+        // Dev can stream notFound() with a 200, so also look for the 404 page itself.
+        if (!route.expectStatus && (await page.locator('[class*="m404-"]').count()) > 0) {
+          problems.push("rendered the 404 page");
+        }
         if (route.expectStatus && status !== route.expectStatus) problems.push(`HTTP ${status}, expected ${route.expectStatus}`);
         if (size.name === "phone" && scrollWidth > 390) problems.push(`scrollWidth ${scrollWidth} > 390`);
         if (errors.length) problems.push(`page errors: ${errors.join("; ").slice(0, 200)}`);

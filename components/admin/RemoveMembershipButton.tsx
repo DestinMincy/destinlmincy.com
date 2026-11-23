@@ -14,8 +14,9 @@ interface RemoveMembershipButtonProps {
 }
 
 /**
- * Deactivates a client user's membership. Removal is reversible by
- * re-attaching the same email, so no confirmation step is required.
+ * Removes a client user's portal access (an invited person's invitation is
+ * revoked too). Reversible by inviting the same email again, so no
+ * confirmation step is required.
  */
 export function RemoveMembershipButton({
   action,
@@ -26,14 +27,14 @@ export function RemoveMembershipButton({
   });
 
   return (
-    <form className="remove-form" action={formAction}>
+    <form className="ar-remove" action={formAction}>
       <button
-        className="link-button--danger"
+        className="btn btn--sm btn--quiet ar-remove__btn"
         type="submit"
         disabled={isPending}
         aria-label={`Remove ${label}`}
       >
-        {isPending ? "Removing" : "Remove"}
+        Remove
       </button>
       {state.error ? (
         <p className="field-error" role="alert">

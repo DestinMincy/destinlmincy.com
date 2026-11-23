@@ -349,14 +349,10 @@ export async function attachClientUserAction(
     );
 
     if (!match) {
-      return {
-        status: "error",
-        email,
-        errors: {
-          email:
-            "No account with a verified matching email was found. The person must sign up and verify that email before they can be attached.",
-        },
-      };
+      // No account yet: invite them (Unit 17, owner decision). Clerk emails
+      // the invitation; the INVITED row is linked on their first sign-in
+      // with this verified email (lib/auth/client-membership.ts).
+      return inviteClientUser(relationshipId, email);
     }
 
     clerkUserId = match.id;
@@ -446,6 +442,68 @@ export async function attachClientUserAction(
   return { status: "idle", email: "", errors: {} };
 }
 
+async function inviteClientUser(
+  relationshipId: string,
+  email: string,
+): Promise<AttachClientUserFormState> {
+  const already = await prisma.clientUser.findFirst({
+    where: { clientRelationshipId: relationshipId, email, status: "INVITED" },
+    select: { id: true },
+  });
+  if (already) {
+    return { status: "error", email, errors: { email: "That email already has an invitation." } };
+  }
+
+  let invitationId: string;
+  try {
+    const client = await clerkClient();
+    const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "";
+    const invitation = await client.invitations.createInvitation({
+      emailAddress: email,
+      redirectUrl: appUrl ? new URL("/sign-up", appUrl).toString() : undefined,
+      notify: true,
+      ignoreExisting: true,
+    });
+    invitationId = invitation.id;
+  } catch (error: unknown) {
+    console.error(
+      "Failed to create Clerk invitation",
+      error instanceof Error ? error.message : String(error),
+    );
+    return {
+      status: "error",
+      email,
+      errors: {},
+      formError: "Could not send the invitation. Try again in a moment.",
+    };
+  }
+
+  try {
+    await prisma.clientUser.create({
+      data: {
+        clientRelationshipId: relationshipId,
+        email,
+        status: "INVITED",
+        invitedAt: new Date(),
+        clerkInvitationId: invitationId,
+      },
+      select: { id: true },
+    });
+  } catch (error: unknown) {
+    console.error("Failed to record client user invitation", error);
+    return {
+      status: "error",
+      email,
+      errors: {},
+      formError: "Something went wrong while saving. Try again.",
+    };
+  }
+
+  revalidatePath(RELATIONSHIPS_PATH);
+  revalidatePath(relationshipPath(relationshipId));
+  return { status: "idle", email: "", errors: {} };
+}
+
 export async function removeClientUserAction(
   relationshipId: string,
   clientUserId: string,
@@ -457,6 +515,26 @@ export async function removeClientUserAction(
     return { status: "error", error: NOT_AUTHORIZED };
   }
 
+  // An invited person who never signed up: revoke the Clerk invitation too,
+  // so the emailed link stops working (best effort; the row is retired anyway).
+  const invited = await prisma.clientUser
+    .findFirst({
+      where: { id: clientUserId, clientRelationshipId: relationshipId, status: "INVITED" },
+      select: { clerkInvitationId: true },
+    })
+    .catch(() => null);
+  if (invited?.clerkInvitationId) {
+    try {
+      const client = await clerkClient();
+      await client.invitations.revokeInvitation(invited.clerkInvitationId);
+    } catch (error: unknown) {
+      console.error(
+        "Failed to revoke Clerk invitation",
+        error instanceof Error ? error.message : String(error),
+      );
+    }
+  }
+
   let count = 0;
 
   try {
@@ -464,7 +542,7 @@ export async function removeClientUserAction(
       where: {
         id: clientUserId,
         clientRelationshipId: relationshipId,
-        status: "ACTIVE",
+        status: { in: ["ACTIVE", "INVITED"] },
       },
       data: { status: "REMOVED" },
     });

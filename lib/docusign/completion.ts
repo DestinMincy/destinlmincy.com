@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db/client";
+import { recordIntegrationEvent, resolveArchiveFailures } from "@/lib/integrations/events";
 import { downloadSignedPdf } from "@/lib/docusign/client";
 import { uploadToPrivateS3 } from "@/lib/storage/s3";
 
@@ -112,6 +113,7 @@ export async function completeSignedContract(
       return { status: "in-progress" };
     }
 
+    await resolveArchiveFailures(envelope.contractId);
     return { status: "completed", s3Key: stored.key };
   } catch (error: unknown) {
     // Message only: SDK errors can carry request headers (bearer tokens).
@@ -127,6 +129,13 @@ export async function completeSignedContract(
       .catch((releaseError: unknown) => {
         console.error("Failed to release the signed PDF archive claim", releaseError);
       });
+    // Shown on admin Today (Signals) until this contract archives.
+    await recordIntegrationEvent({
+      source: "CONTRACT_PDF_ARCHIVE",
+      ok: false,
+      contractId: envelope.contractId,
+      detail: error instanceof Error ? error.message : String(error),
+    });
     return { status: "archive-failed" };
   }
 }

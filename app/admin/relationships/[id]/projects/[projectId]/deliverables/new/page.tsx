@@ -1,15 +1,18 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { DeliverableForm } from "@/components/admin/DeliverableForm";
+import { WorkPageHead } from "@/components/admin/work/Crumbs";
 import { requireAdminForPage } from "@/lib/auth/require-admin";
 import { getProject, getRelationshipIdentity } from "@/lib/client-work/queries";
 import { createDeliverableAction } from "@/lib/milestones/actions";
+import { getMilestone } from "@/lib/milestones/queries";
 import { EMPTY_DELIVERABLE_FORM_VALUES } from "@/lib/milestones/types";
 
+import "@/app/styles/admin-b.css";
+
 export const metadata: Metadata = {
-  title: "New deliverable",
+  title: "Add deliverable",
 };
 
 interface NewDeliverablePageProps {
@@ -26,34 +29,39 @@ export default async function NewDeliverablePage({
   const { id, projectId } = await params;
   const { milestoneId } = await searchParams;
 
-  const [relationship, project] = await Promise.all([
+  const [relationship, project, milestone] = await Promise.all([
     getRelationshipIdentity(id),
     getProject(id, projectId),
+    milestoneId ? getMilestone(milestoneId, id) : Promise.resolve(null),
   ]);
 
   if (!relationship || !project) {
     notFound();
   }
 
+  const base = `/admin/relationships/${id}`;
+  const projectHref = `${base}/projects/${projectId}`;
   const cancelHref =
     milestoneId
-      ? `/admin/relationships/${id}/projects/${projectId}/milestones/${milestoneId}`
-      : `/admin/relationships/${id}/projects/${projectId}`;
+      ? `${projectHref}/milestones/${milestoneId}`
+      : projectHref;
+  const milestoneTitle =
+    milestone && milestone.project.id === projectId ? milestone.title : null;
 
   return (
-    <div className="container section section--tight narrow admin-screen">
-      <nav aria-label="Breadcrumb">
-        <Link className="admin-breadcrumb" href={cancelHref}>
-          {milestoneId ? "Milestone" : project.name}
-        </Link>
-      </nav>
+    <div className="ad-page">
+      <WorkPageHead
+        crumbs={[
+          { label: "Relationships", href: "/admin/relationships" },
+          { label: relationship.name, href: base },
+          { label: project.name, href: projectHref },
+          { label: "Add deliverable" },
+        ]}
+        title="Add deliverable"
+        sub={milestoneTitle ? `${milestoneTitle}, ${project.name}` : project.name}
+      />
 
-      <header>
-        <p className="eyebrow">{project.name}</p>
-        <h1 className="admin-title">New deliverable</h1>
-      </header>
-
-      <div className="admin-panel">
+      <div className="aw-form-wrap">
         <DeliverableForm
           action={createDeliverableAction.bind(
             null,

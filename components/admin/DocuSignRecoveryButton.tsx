@@ -66,23 +66,19 @@ export function DocuSignRecoveryButton({
         {state.status !== "idle" && state.message ? (
           <p
             className={
-              state.status === "error"
-                ? "admin-form__error"
-                : "admin-empty__note"
+              state.status === "error" ? "ac-msg ac-msg--bad" : "ac-msg"
             }
-            style={{ marginBottom: 4 }}
           >
             {state.message}
           </p>
         ) : null}
       </div>
       <button
-        className="button button--secondary"
+        className="btn btn--sm btn--secondary"
         type="submit"
         disabled={isPending}
         aria-disabled={isPending}
         title={config.describe}
-        style={{ fontSize: "0.8rem", padding: "4px 10px" }}
       >
         {isPending ? config.pending : config.idle}
       </button>

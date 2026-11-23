@@ -1,10 +1,14 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { PageHead } from "@/components/admin/contracts/PageHead";
+import { SERVICE_TYPE_LABEL } from "@/components/admin/contracts/format";
 import { requireAdminForPage } from "@/lib/auth/require-admin";
+import { getRelationshipIdentity } from "@/lib/client-work/queries";
 import { prisma } from "@/lib/db/client";
 import { EditSubscriptionForm } from "./EditSubscriptionForm";
+
+import "@/app/styles/admin-c.css";
 
 export const metadata: Metadata = {
   title: "Edit subscription",
@@ -21,44 +25,49 @@ export default async function EditSubscriptionPage({
 
   const { id, subId } = await params;
 
-  const subscription = await prisma.subscriptionReference.findFirst({
-    where: { id: subId, clientRelationshipId: id },
-  });
+  const [relationship, subscription] = await Promise.all([
+    getRelationshipIdentity(id),
+    prisma.subscriptionReference.findFirst({
+      where: { id: subId, clientRelationshipId: id },
+    }),
+  ]);
 
-  if (!subscription) {
+  if (!relationship || !subscription) {
     notFound();
   }
 
+  const base = `/admin/relationships/${id}`;
+  const service = SERVICE_TYPE_LABEL[subscription.serviceType] ?? subscription.serviceType;
+
   return (
-    <div className="container section section--tight narrow admin-screen">
-      <nav aria-label="Breadcrumb">
-        <Link
-          className="admin-breadcrumb"
-          href={`/admin/relationships/${id}/subscriptions`}
-        >
-          Subscriptions
-        </Link>
-      </nav>
-
-      <header>
-        <p className="eyebrow">Edit subscription</p>
-        <h1 className="admin-title">
-          {subscription.serviceType === "HOSTING" ? "Hosting" : "Maintenance"}
-        </h1>
-      </header>
-
-      <EditSubscriptionForm
-        clientRelationshipId={id}
-        subscriptionId={subId}
-        defaultValues={{
-          status: subscription.status,
-          clerkSubscriptionId: subscription.clerkSubscriptionId ?? "",
-          entitlementKey: subscription.entitlementKey ?? "",
-          currentPeriodEndsAt: subscription.currentPeriodEndsAt
-            ? subscription.currentPeriodEndsAt.toISOString().slice(0, 10)
-            : "",
-        }}
+    <div className="ad-page">
+      <PageHead
+        crumbs={[
+          { label: "Relationships", href: "/admin/relationships" },
+          { label: relationship.name, href: base },
+          { label: "Subscriptions", href: `${base}/subscriptions` },
+          { label: service },
+          { label: "Edit" },
+        ]}
+        title="Edit subscription"
+        sub={`${service}, ${relationship.name}`}
       />
+
+      <div className="ac-formcol">
+        <EditSubscriptionForm
+          clientRelationshipId={id}
+          subscriptionId={subId}
+          serviceType={subscription.serviceType}
+          defaultValues={{
+            status: subscription.status,
+            clerkSubscriptionId: subscription.clerkSubscriptionId ?? "",
+            entitlementKey: subscription.entitlementKey ?? "",
+            currentPeriodEndsAt: subscription.currentPeriodEndsAt
+              ? subscription.currentPeriodEndsAt.toISOString().slice(0, 10)
+              : "",
+          }}
+        />
+      </div>
     </div>
   );
 }

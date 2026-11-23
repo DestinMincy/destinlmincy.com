@@ -3,12 +3,15 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { GenerateContractForm } from "@/components/admin/GenerateContractForm";
+import { PageHead } from "@/components/admin/contracts/PageHead";
 import { requireAdminForPage } from "@/lib/auth/require-admin";
 import { getRelationshipIdentity } from "@/lib/client-work/queries";
 import { createContractFormAction } from "@/lib/contracts/actions";
 import { getContractTemplate } from "@/lib/contracts/queries";
 import { parseTemplateSnapshot } from "@/lib/contracts/template-validation";
 import type { TemplateVariable } from "@/lib/contracts/types";
+
+import "@/app/styles/admin-c.css";
 
 export const metadata: Metadata = {
   title: "Generate contract",
@@ -33,29 +36,36 @@ export default async function GenerateContractPage({
     notFound();
   }
 
+  const base = `/admin/relationships/${id}`;
+  const templateHref = `${base}/contracts/templates/${templateId}`;
+  const crumbs = [
+    { label: "Relationships", href: "/admin/relationships" },
+    { label: relationship.name, href: base },
+    { label: "Contracts", href: `${base}/contracts` },
+    { label: "Generate" },
+  ];
+
   if (template.status !== "PUBLISHED") {
     return (
-      <div className="container section section--tight narrow admin-screen">
-        <nav aria-label="Breadcrumb">
-          <Link
-            className="admin-breadcrumb"
-            href={`/admin/relationships/${id}/contracts/templates/${templateId}`}
-          >
-            {template.name}
-          </Link>
-        </nav>
-        <div className="admin-panel admin-empty">
-          <h1 className="admin-title">Cannot generate contract</h1>
-          <p>
-            Only published templates can be used to generate contracts. Publish
-            a version first.
-          </p>
-          <Link
-            className="button button--secondary"
-            href={`/admin/relationships/${id}/contracts/templates/${templateId}`}
-          >
-            Back to template
-          </Link>
+      <div className="ad-page">
+        <PageHead
+          crumbs={crumbs}
+          title="Generate contract"
+          sub={`For ${relationship.name}`}
+        />
+        <div className="ac-formcol">
+          <div className="panel ac-formpanel">
+            <p className="sub">Cannot generate contract</p>
+            <p className="muted">
+              Only published templates can be used to generate contracts.
+              Publish a version first.
+            </p>
+            <div className="ac-actions">
+              <Link className="btn btn--sm btn--secondary" href={templateHref}>
+                Back to template
+              </Link>
+            </div>
+          </div>
         </div>
       </div>
     );
@@ -73,38 +83,42 @@ export default async function GenerateContractPage({
     : [];
 
   return (
-    <div className="container section section--tight narrow admin-screen">
-      <nav aria-label="Breadcrumb">
-        <Link
-          className="admin-breadcrumb"
-          href={`/admin/relationships/${id}/contracts/templates/${templateId}`}
-        >
-          {template.name}
-        </Link>
-      </nav>
+    <div className="ad-page">
+      <PageHead
+        crumbs={crumbs}
+        title="Generate contract"
+        sub={`For ${relationship.name}`}
+      />
 
-      <header>
-        <p className="eyebrow">Generate contract</p>
-        <h1 className="admin-title">{template.name}</h1>
-      </header>
-
-      <div className="admin-panel">
-        <p className="admin-head__meta">
-          This creates a contract record from the published template, generates
-          a PDF, and stores it ready for DocuSign signing.
-        </p>
-      </div>
-
-      <div className="admin-panel">
+      <div className="ac-gen-grid">
         <GenerateContractForm
           action={createContractFormAction.bind(null, id, templateId)}
+          templateName={template.name}
           versions={publishedVersions.map((version) => ({
             id: version.id,
             versionNumber: version.versionNumber,
           }))}
           variables={customVariables}
-          cancelHref={`/admin/relationships/${id}/contracts/templates/${templateId}`}
+          cancelHref={templateHref}
         />
+
+        <section className="panel panel--clip" aria-labelledby="after-heading">
+          <div className="panel__head">
+            <h2 className="panel__title" id="after-heading">
+              After you generate
+            </h2>
+          </div>
+          <div className="panel__body">
+            <ol className="ac-steps">
+              <li>1. The PDF is stored privately and shows as Generated.</li>
+              <li>2. Review it, then Send to DocuSign.</li>
+              <li>
+                3. Status moves to Out for signature, then Client signed, then
+                Signed by both, from DocuSign’s webhook.
+              </li>
+            </ol>
+          </div>
+        </section>
       </div>
     </div>
   );

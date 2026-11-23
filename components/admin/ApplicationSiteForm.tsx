@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState } from "react";
+import Link from "next/link";
+import { useActionState, type ReactNode } from "react";
 
 import { FormField } from "@/components/admin/FormField";
 import type {
@@ -21,12 +22,17 @@ interface ApplicationSiteFormProps {
   action: ApplicationSiteFormAction;
   initialValues: ApplicationSiteFormValues;
   submitLabel: string;
+  cancelHref: string;
+  /** Right-aligned footer control, e.g. the Archive button (A07). */
+  dangerAction?: ReactNode;
 }
 
 export function ApplicationSiteForm({
   action,
   initialValues,
   submitLabel,
+  cancelHref,
+  dangerAction,
 }: ApplicationSiteFormProps) {
   const [state, formAction, isPending] = useActionState(action, {
     status: "idle",
@@ -39,21 +45,22 @@ export function ApplicationSiteForm({
   return (
     <form
       key={formKey}
-      className="admin-form"
+      className="panel aw-form"
       action={formAction}
       noValidate
     >
       {state.formError ? (
-        <p className="form-error" role="alert">
+        <p className="notice notice--bad" role="alert">
           {state.formError}
         </p>
       ) : null}
 
-      <div className="admin-form__row">
+      <div className="aw-form__row">
         <FormField id="name" label="Name" error={state.errors.name}>
           {(control) => (
             <input
               {...control}
+              className="input"
               type="text"
               required
               maxLength={120}
@@ -64,7 +71,7 @@ export function ApplicationSiteForm({
 
         <FormField id="type" label="Type" error={state.errors.type}>
           {(control) => (
-            <select {...control} defaultValue={values.type}>
+            <select {...control} className="select" defaultValue={values.type}>
               {APPLICATION_SITE_TYPE_VALUES.map((value) => (
                 <option key={value} value={value}>
                   {APPLICATION_SITE_TYPE_LABELS[value]}
@@ -83,6 +90,7 @@ export function ApplicationSiteForm({
         {(control) => (
           <input
             {...control}
+            className="input"
             type="url"
             inputMode="url"
             maxLength={2048}
@@ -92,61 +100,71 @@ export function ApplicationSiteForm({
         )}
       </FormField>
 
-      <div className="admin-form__row">
-        <FormField
-          id="stagingUrl"
-          label="Staging URL"
-          error={state.errors.stagingUrl}
-        >
-          {(control) => (
-            <input
-              {...control}
-              type="url"
-              inputMode="url"
-              maxLength={2048}
-              placeholder="https://staging.example.com"
-              defaultValue={values.stagingUrl}
-            />
-          )}
-        </FormField>
+      <FormField
+        id="stagingUrl"
+        label="Staging URL"
+        error={state.errors.stagingUrl}
+      >
+        {(control) => (
+          <input
+            {...control}
+            className="input"
+            type="url"
+            inputMode="url"
+            maxLength={2048}
+            placeholder="https://staging.example.com"
+            defaultValue={values.stagingUrl}
+          />
+        )}
+      </FormField>
 
-        <FormField
-          id="repositoryUrl"
-          label="Repository URL"
-          error={state.errors.repositoryUrl}
-        >
-          {(control) => (
-            <input
-              {...control}
-              type="url"
-              inputMode="url"
-              maxLength={2048}
-              placeholder="https://github.com/org/repository"
-              defaultValue={values.repositoryUrl}
-            />
-          )}
-        </FormField>
-      </div>
+      <FormField
+        id="repositoryUrl"
+        label="Repository URL"
+        error={state.errors.repositoryUrl}
+      >
+        {(control) => (
+          <input
+            {...control}
+            className="input"
+            type="url"
+            inputMode="url"
+            maxLength={2048}
+            placeholder="https://github.com/org/repository"
+            defaultValue={values.repositoryUrl}
+          />
+        )}
+      </FormField>
 
       <FormField id="notes" label="Internal notes" error={state.errors.notes}>
         {(control) => (
           <textarea
             {...control}
-            rows={6}
+            className="textarea"
+            rows={3}
             maxLength={4000}
             defaultValue={values.notes}
           />
         )}
       </FormField>
 
-      <div className="button-row">
+      <div className="hair aw-form__actions">
         <button
-          className="button button--primary"
+          className="btn btn--sm btn--primary"
           type="submit"
           disabled={isPending}
         >
           {isPending ? "Saving" : submitLabel}
         </button>
+        <Link className="btn btn--sm btn--secondary" href={cancelHref}>
+          Cancel
+        </Link>
+        {dangerAction ? (
+          <>
+            <span className="aw-form__spacer" />
+            {dangerAction}
+          </>
+        ) : null}
       </div>
     </form>
   );

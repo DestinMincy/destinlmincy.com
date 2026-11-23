@@ -1,0 +1,173 @@
+/*
+ * Shared admin page primitives (A01 to A31). Page-specific styles live in
+ * admin-a.css / admin-b.css / admin-c.css. Values from design/redesign/html.
+ */
+
+.ad-page {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  max-width: 1200px;
+}
+
+.ad-page-title {
+  font-size: 30px;
+  line-height: 1.15;
+}
+
+.ad-page-sub {
+  margin: 4px 0 0;
+  font-size: 15px;
+  color: var(--muted);
+}
+
+/* Page heading row: title block left, actions right. */
+.ad-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 24px;
+}
+
+.ad-head__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ad-rel-head__crumb {
+  margin-bottom: 10px;
+}
+
+.ad-rel-head__row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 24px;
+}
+
+.ad-rel-head__title {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.ad-rel-head__actions {
+  display: flex;
+  gap: 8px;
+}
+
+.ad-rel-head__tabs {
+  margin-top: 18px;
+}
+
+/* Forms (A03, A05, A07, A09, A12, A14, A21, A23). */
+.ad-form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  max-width: 720px;
+}
+
+.ad-form__row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.ad-form__section {
+  margin: 8px 0 0;
+  font-weight: 600;
+  font-size: 15px;
+}
+
+.ad-form__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding-top: 8px;
+}
+
+.ad-form__actions-spacer {
+  flex: 1;
+}
+
+/* Definition lists in side panels (A04, A10, A13). */
+.ad-dl {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  gap: 10px 16px;
+  margin: 0;
+  font-size: 15px;
+}
+
+.ad-dl dt {
+  color: var(--muted);
+}
+
+.ad-dl dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ad-empty {
+  padding: 28px 18px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+@media (max-width: 767px) {
+  .ad-head,
+  .ad-rel-head__row {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  /* Boards: every phone h1 is 38px (mockup.css .ph h1). */
+  .ad-page-title {
+    font-size: 38px;
+    line-height: 1.05;
+  }
+
+  .ad-form__row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Boards keep label and value side by side on phone. */
+  .ad-dl {
+    grid-template-columns: 120px minmax(0, 1fr);
+  }
+}
+
+/* ArchiveButton (default mode): a quiet danger link with its error under it. */
+.archive-form {
+  display: grid;
+  gap: 6px;
+  justify-items: end;
+}
+
+.link-button--danger {
+  border: none;
+  padding: 2px 4px;
+  background: none;
+  color: var(--red-text);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.link-button--danger:hover {
+  text-decoration: underline;
+}
+
+.link-button--danger:disabled {
+  cursor: default;
+  opacity: 0.65;
+  text-decoration: none;
+  pointer-events: none;
+}

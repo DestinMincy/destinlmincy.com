@@ -1,9 +1,13 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { updateProjectAction } from "@/app/admin/relationships/work-actions";
+import {
+  archiveProjectAction,
+  updateProjectAction,
+} from "@/app/admin/relationships/work-actions";
+import { ArchiveButton } from "@/components/admin/ArchiveButton";
 import { ProjectForm } from "@/components/admin/ProjectForm";
+import { WorkPageHead } from "@/components/admin/work/Crumbs";
 import { requireAdminForPage } from "@/lib/auth/require-admin";
 import { dateToInputValue } from "@/lib/client-work/format";
 import {
@@ -11,6 +15,8 @@ import {
   getRelationshipIdentity,
   listApplicationSiteOptions,
 } from "@/lib/client-work/queries";
+
+import "@/app/styles/admin-b.css";
 
 export const metadata: Metadata = {
   title: "Edit project",
@@ -39,23 +45,23 @@ export default async function EditProjectPage({
     project.applicationSiteId,
   );
 
+  const base = `/admin/relationships/${id}`;
+  const projectHref = `${base}/projects/${project.id}`;
+
   return (
-    <div className="container section section--tight narrow admin-screen">
-      <nav aria-label="Breadcrumb">
-        <Link
-          className="admin-breadcrumb"
-          href={`/admin/relationships/${id}/projects`}
-        >
-          Projects
-        </Link>
-      </nav>
+    <div className="ad-page">
+      <WorkPageHead
+        crumbs={[
+          { label: "Relationships", href: "/admin/relationships" },
+          { label: relationship.name, href: base },
+          { label: "Projects", href: `${base}/projects` },
+          { label: project.name, href: projectHref },
+          { label: "Edit" },
+        ]}
+        title={`Edit ${project.name}`}
+      />
 
-      <header>
-        <p className="eyebrow">Edit project</p>
-        <h1 className="admin-title">{project.name}</h1>
-      </header>
-
-      <div className="admin-panel">
+      <div className="aw-form-wrap">
         <ProjectForm
           key={project.id}
           action={updateProjectAction.bind(null, id, project.id)}
@@ -70,7 +76,19 @@ export default async function EditProjectPage({
             startsAt: dateToInputValue(project.startsAt),
             targetDate: dateToInputValue(project.targetDate),
           }}
-          submitLabel="Save changes"
+          submitLabel="Save project"
+          cancelHref={projectHref}
+          dangerAction={
+            project.status !== "ARCHIVED" ? (
+              <ArchiveButton
+                inForm
+                text="Archive project"
+                action={archiveProjectAction.bind(null, id, project.id)}
+                label={project.name}
+                redirectTo={`${base}/projects`}
+              />
+            ) : null
+          }
         />
       </div>
     </div>

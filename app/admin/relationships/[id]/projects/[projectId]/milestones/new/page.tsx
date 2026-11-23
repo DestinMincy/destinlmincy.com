@@ -1,16 +1,20 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { MilestoneForm } from "@/components/admin/MilestoneForm";
+import { WorkPageHead } from "@/components/admin/work/Crumbs";
+import { gateWithAmount } from "@/components/admin/work/format";
 import { requireAdminForPage } from "@/lib/auth/require-admin";
 import { getProject, getRelationshipIdentity } from "@/lib/client-work/queries";
 import { createMilestoneAction } from "@/lib/milestones/actions";
 import { EMPTY_MILESTONE_FORM_VALUES } from "@/lib/milestones/types";
 import { listPaymentGates } from "@/lib/payment-gates/queries";
+import { formatPaymentGateAmount } from "@/lib/payment-gates/types";
+
+import "@/app/styles/admin-b.css";
 
 export const metadata: Metadata = {
-  title: "New milestone",
+  title: "Add milestone",
 };
 
 interface NewMilestonePageProps {
@@ -35,31 +39,32 @@ export default async function NewMilestonePage({
 
   const paymentGates = allPaymentGates.map((g) => ({
     id: g.id,
-    label: g.label,
+    label: gateWithAmount(g.label, formatPaymentGateAmount(g.amount, g.currency)),
   }));
 
+  const base = `/admin/relationships/${id}`;
+  const projectHref = `${base}/projects/${projectId}`;
+
   return (
-    <div className="container section section--tight narrow admin-screen">
-      <nav aria-label="Breadcrumb">
-        <Link
-          className="admin-breadcrumb"
-          href={`/admin/relationships/${id}/projects/${projectId}/milestones`}
-        >
-          Milestones
-        </Link>
-      </nav>
+    <div className="ad-page">
+      <WorkPageHead
+        crumbs={[
+          { label: "Relationships", href: "/admin/relationships" },
+          { label: relationship.name, href: base },
+          { label: project.name, href: projectHref },
+          { label: "Milestones", href: `${projectHref}/milestones` },
+          { label: "Add milestone" },
+        ]}
+        title="Add milestone"
+      />
 
-      <header>
-        <p className="eyebrow">{project.name}</p>
-        <h1 className="admin-title">New milestone</h1>
-      </header>
-
-      <div className="admin-panel">
+      <div className="aw-form-wrap">
         <MilestoneForm
           action={createMilestoneAction.bind(null, id, projectId)}
           initialValues={EMPTY_MILESTONE_FORM_VALUES}
           paymentGates={paymentGates}
-          submitLabel="Add milestone"
+          submitLabel="Save milestone"
+          cancelHref={`${projectHref}/milestones`}
         />
       </div>
     </div>

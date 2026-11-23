@@ -69,6 +69,8 @@ export const ROUTES: VisualRoute[] = [
   },
 
   // Admin
+  { name: "A00-search", path: "/admin/search?q=laurel", role: "admin" },
+  { name: "A00-new-project", path: "/admin/projects/new", role: "admin" },
   { name: "A01-today", path: "/admin", role: "admin" },
   { name: "A02-relationships", path: "/admin/relationships", role: "admin" },
   { name: "A03-relationship-new", path: "/admin/relationships/new", role: "admin" },
@@ -84,6 +86,10 @@ export const ROUTES: VisualRoute[] = [
   { name: "A13-milestone", path: "/admin/relationships/{rel}/projects/{project}/milestones/{milestone}", role: "admin" },
   { name: "A14-deliverable-new", path: "/admin/relationships/{rel}/projects/{project}/deliverables/new", role: "admin" },
   { name: "A15-contracts", path: "/admin/relationships/{rel}/contracts", role: "admin" },
+  { name: "A16-template-new", path: "/admin/relationships/{rel}/contracts/templates/new", role: "admin" },
+  { name: "A17-template", path: "/admin/relationships/{rel}/contracts/templates/{template}", role: "admin" },
+  { name: "A18-template-edit", path: "/admin/relationships/{rel}/contracts/templates/{draftTemplate}/edit", role: "admin" },
+  { name: "A19-generate", path: "/admin/relationships/{rel}/contracts/templates/{template}/generate", role: "admin" },
   { name: "A20-payments", path: "/admin/relationships/{rel}/payment-gates", role: "admin" },
   { name: "A21-payment-form", path: "/admin/relationships/{rel}/payment-gates/new", role: "admin" },
   { name: "A22-subscriptions", path: "/admin/relationships/{rel}/subscriptions", role: "admin" },

@@ -2,7 +2,6 @@
 
 import { useActionState } from "react";
 
-import { FormField } from "@/components/admin/FormField";
 import type { AttachClientUserFormState } from "@/lib/relationships/types";
 
 type AttachClientUserAction = (
@@ -15,9 +14,8 @@ interface AttachClientUserFormProps {
 }
 
 /**
- * Attaches an existing account to the relationship by email. The server
- * action resolves the email against Clerk and reports a clear field
- * error when no account exists.
+ * Portal access invite (A04). The server action attaches an existing account
+ * by verified email, or sends a Clerk invitation when the email has none.
  */
 export function AttachClientUserForm({ action }: AttachClientUserFormProps) {
   const [state, formAction, isPending] = useActionState(action, {
@@ -25,42 +23,40 @@ export function AttachClientUserForm({ action }: AttachClientUserFormProps) {
     email: "",
     errors: {},
   });
+  const error = state.errors.email;
 
   return (
-    <form className="attach-form" action={formAction} noValidate>
+    <form className="ar-inline ar-invite" action={formAction} noValidate>
       {state.formError ? (
-        <p className="form-error" role="alert">
+        <p className="notice notice--bad ar-inline__error" role="alert">
           {state.formError}
         </p>
       ) : null}
-
-      <div className="attach-form__row">
-        <FormField
+      <div className="field ar-inline__grow">
+        <label htmlFor="attach-email">Account email</label>
+        <input
           id="attach-email"
           name="email"
-          label="Account email"
-          error={state.errors.email}
-        >
-          {(control) => (
-            <input
-              {...control}
-              key={`${state.status}:${state.email}`}
-              type="email"
-              required
-              maxLength={254}
-              autoComplete="off"
-              defaultValue={state.email}
-            />
-          )}
-        </FormField>
-        <button
-          className="button button--secondary button--compact"
-          type="submit"
-          disabled={isPending}
-        >
-          {isPending ? "Checking" : "Attach user"}
-        </button>
+          className="input"
+          key={`${state.status}:${state.email}`}
+          type="email"
+          required
+          maxLength={254}
+          autoComplete="off"
+          placeholder="name@business.com"
+          defaultValue={state.email}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? "attach-email-error" : undefined}
+        />
       </div>
+      <button className="btn btn--sm btn--primary ar-inline__btn" type="submit" disabled={isPending}>
+        Invite
+      </button>
+      {error ? (
+        <p className="field-error ar-inline__error" id="attach-email-error" role="alert">
+          {error}
+        </p>
+      ) : null}
     </form>
   );
 }

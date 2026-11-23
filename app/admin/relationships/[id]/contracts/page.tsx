@@ -3,42 +3,23 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { DocuSignRecoveryButton } from "@/components/admin/DocuSignRecoveryButton";
+import { RelationshipHeader } from "@/components/admin/RelationshipHeader";
 import { SendToDocuSignButton } from "@/components/admin/SendToDocuSignButton";
-import { StatusBadge } from "@/components/admin/StatusBadge";
-import { requireAdminForPage } from "@/lib/auth/require-admin";
-import { clientWorkDateFormatter } from "@/lib/client-work/format";
-import { getRelationshipIdentity } from "@/lib/client-work/queries";
-import { listContractTemplates, listContracts } from "@/lib/contracts/queries";
 import {
-  CONTRACT_TEMPLATE_STATUS_LABELS,
-  CONTRACT_TEMPLATE_STATUS_TONE,
-} from "@/lib/contracts/types";
+  TEMPLATE_STATUS_PILL,
+  contractStatusPill,
+  shortDate,
+} from "@/components/admin/contracts/format";
+import { getRelationshipHead } from "@/components/admin/contracts/queries";
+import { requireAdminForPage } from "@/lib/auth/require-admin";
+import { listContractTemplates, listContracts } from "@/lib/contracts/queries";
 import { prisma } from "@/lib/db/client";
 import { isPendingEnvelopeId } from "@/lib/docusign/workflow";
 
+import "@/app/styles/admin-c.css";
+
 export const metadata: Metadata = {
   title: "Contracts",
-};
-
-const CONTRACT_STATUS_LABELS: Record<string, string> = {
-  DRAFT: "Draft",
-  GENERATED: "Generated",
-  SENT_FOR_SIGNING: "Sent for signing",
-  CLIENT_SIGNED: "Client signed",
-  COMPLETE: "Complete",
-  VOIDED: "Voided",
-};
-
-const CONTRACT_STATUS_TONE: Record<
-  string,
-  "signal" | "success" | "muted" | "accent" | "neutral"
-> = {
-  DRAFT: "neutral",
-  GENERATED: "accent",
-  SENT_FOR_SIGNING: "signal",
-  CLIENT_SIGNED: "signal",
-  COMPLETE: "success",
-  VOIDED: "muted",
 };
 
 interface ContractsPageProps {
@@ -50,7 +31,7 @@ export default async function ContractsPage({ params }: ContractsPageProps) {
 
   const { id } = await params;
   const [relationship, templates, contractsRaw] = await Promise.all([
-    getRelationshipIdentity(id),
+    getRelationshipHead(id),
     listContractTemplates(id),
     listContracts(id),
   ]);
@@ -90,203 +71,115 @@ export default async function ContractsPage({ params }: ContractsPageProps) {
       : undefined,
   }));
 
+  const base = `/admin/relationships/${id}/contracts`;
+  // Generation lives on each published template until templates become
+  // global (R5): one published template goes straight to its form,
+  // otherwise the button jumps to the template list below.
+  const published = templates.filter((t) => t.status === "PUBLISHED");
+  const generateHref =
+    published.length === 1
+      ? `${base}/templates/${published[0].id}/generate`
+      : "#templates";
+
   return (
-    <div className="container section section--tight admin-screen">
-      <nav aria-label="Breadcrumb">
-        <Link className="admin-breadcrumb" href={`/admin/relationships/${id}`}>
-          {relationship.name}
-        </Link>
-      </nav>
+    <div className="ad-page">
+      <RelationshipHeader relationship={relationship} tab="contracts" />
 
-      <header className="admin-head">
-        <div>
-          <p className="eyebrow">Contracts</p>
-          <h1 className="admin-title">
-            {templates.length === 1
-              ? "1 template"
-              : `${templates.length} templates`}
-          </h1>
-        </div>
-        <Link
-          className="button button--primary"
-          href={`/admin/relationships/${id}/contracts/templates/new`}
-        >
-          New template
-        </Link>
-      </header>
-
-      <section className="admin-panel" aria-labelledby="templates-heading">
-        <div className="admin-panel__head">
-          <h2 className="admin-panel__title" id="templates-heading">
-            Contract templates
+      <section className="panel panel--clip" aria-labelledby="contracts-heading">
+        <div className="panel__head">
+          <h2 className="panel__title" id="contracts-heading">
+            Contracts
           </h2>
-          <p className="admin-head__meta">
-            Draft and publish reusable contract blocks. Published versions are
-            immutable.
-          </p>
-        </div>
-
-        {templates.length === 0 ? (
-          <p className="admin-empty__note">
-            No contract templates yet. Create one to start building your
-            contract library.
-          </p>
-        ) : (
-          <div className="admin-table-wrap">
-            <table className="admin-table">
-              <thead>
-                <tr>
-                  <th scope="col">Name</th>
-                  <th scope="col">Status</th>
-                  <th scope="col">Versions</th>
-                  <th scope="col">Updated</th>
-                  <th scope="col">
-                    <span className="visually-hidden">Actions</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {templates.map((template) => (
-                  <tr key={template.id}>
-                    <td>
-                      <Link
-                        href={`/admin/relationships/${id}/contracts/templates/${template.id}`}
-                      >
-                        {template.name}
-                      </Link>
-                    </td>
-                    <td>
-                      <StatusBadge
-                        status={template.status}
-                        label={CONTRACT_TEMPLATE_STATUS_LABELS[template.status]}
-                        tone={CONTRACT_TEMPLATE_STATUS_TONE[template.status]}
-                      />
-                    </td>
-                    <td>{template._count.versions}</td>
-                    <td>{clientWorkDateFormatter.format(template.updatedAt)}</td>
-                    <td className="admin-table__actions">
-                      <Link
-                        href={`/admin/relationships/${id}/contracts/templates/${template.id}`}
-                      >
-                        View
-                      </Link>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
-
-      <section className="admin-panel" aria-labelledby="generated-heading">
-        <div className="admin-panel__head">
-          <h2 className="admin-panel__title" id="generated-heading">
-            Generated contracts
-          </h2>
-          <p className="admin-head__meta">
-            Contracts generated from published templates. Send to DocuSign for
-            client and admin countersignature.
-          </p>
+          <Link className="btn btn--sm btn--primary" href={generateHref}>
+            Generate contract
+          </Link>
         </div>
 
         {contracts.length === 0 ? (
-          <p className="admin-empty__note">
+          <p className="ad-empty">
             No contracts yet. Generate one from a published template.
           </p>
         ) : (
-          <div className="admin-table-wrap">
-            <table className="admin-table">
-              <thead>
-                <tr>
-                  <th scope="col">Template</th>
-                  <th scope="col">Signer</th>
-                  <th scope="col">Status</th>
-                  <th scope="col">PDF</th>
-                  <th scope="col">Created</th>
-                  <th scope="col">
-                    <span className="visually-hidden">Actions</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {contracts.map((contract) => {
-                  const sendPending = isPendingEnvelopeId(
-                    contract.docusignEnvelopeId,
-                  );
-                  const isFinal =
-                    contract.status === "COMPLETE" ||
-                    contract.status === "VOIDED";
-                  const canSend =
-                    !contract.docusignEnvelopeId &&
-                    contract.s3Key != null &&
-                    !isFinal;
-                  // Status can only be pulled for a real envelope id.
-                  const canSync =
-                    contract.docusignEnvelopeId != null &&
-                    !sendPending &&
-                    !isFinal;
-                  return (
-                    <tr key={contract.id}>
-                      <td>
+          <table className="tbl">
+            <thead>
+              <tr>
+                <th scope="col">Template</th>
+                <th scope="col">Signer</th>
+                <th scope="col">Status</th>
+                <th scope="col">Updated</th>
+                <th scope="col">
+                  <span className="sr-only">Actions</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {contracts.map((contract) => {
+                const sendPending = isPendingEnvelopeId(
+                  contract.docusignEnvelopeId,
+                );
+                const isFinal =
+                  contract.status === "COMPLETE" ||
+                  contract.status === "VOIDED";
+                const canSend =
+                  !contract.docusignEnvelopeId &&
+                  contract.s3Key != null &&
+                  !isFinal;
+                // Status can only be pulled for a real envelope id.
+                const canSync =
+                  contract.docusignEnvelopeId != null &&
+                  !sendPending &&
+                  !isFinal;
+                const status = contractStatusPill(
+                  contract.status,
+                  contract.s3Key != null,
+                );
+                return (
+                  <tr key={contract.id}>
+                    <td data-label="Template">
+                      <span className="ac-strong">
                         {contract.templateInfo
                           ? `${contract.templateInfo.name} v${contract.templateInfo.version}`
-                          : "—"}
-                      </td>
-                      <td>{contract.signerEmail ?? "—"}</td>
-                      <td>
-                        <StatusBadge
-                          status={contract.status}
-                          label={
-                            CONTRACT_STATUS_LABELS[contract.status] ??
-                            contract.status
-                          }
-                          tone={
-                            CONTRACT_STATUS_TONE[contract.status] ?? "neutral"
-                          }
-                        />
-                        {contract.docusignEnvelopeId ? (
-                          <span
-                            style={{
-                              fontSize: "0.75rem",
-                              color: "var(--text-muted)",
-                              display: "block",
-                            }}
-                          >
-                            {sendPending
-                              ? "DocuSign: send unresolved"
-                              : `DocuSign: ${contract.docusignStatus ?? "sent"}`}
+                          : "No template"}
+                      </span>
+                    </td>
+                    <td data-label="Signer">
+                      {contract.signerEmail ?? (
+                        <span className="ac-none">None</span>
+                      )}
+                    </td>
+                    <td data-label="Status">
+                      <span>
+                        <span className={`pill ${status.pill}`}>
+                          {status.label}
+                        </span>
+                        {sendPending ? (
+                          <span className="ac-sub">
+                            DocuSign didn’t confirm the envelope
                           </span>
                         ) : null}
-                      </td>
-                      <td>
-                        {contract.s3Key || contract.signedS3Key ? (
-                          <span className="contract-pdf-links">
-                            {contract.s3Key ? (
-                              <a
-                                href={`/api/contracts/${contract.id}/download?doc=generated`}
-                              >
-                                Generated
-                              </a>
-                            ) : null}
-                            {contract.signedS3Key ? (
-                              <a
-                                href={`/api/contracts/${contract.id}/download?doc=signed`}
-                              >
-                                Signed
-                              </a>
-                            ) : null}
-                          </span>
-                        ) : (
-                          <span className="status-mark status-mark--neutral">
-                            No PDF
-                          </span>
-                        )}
-                      </td>
-                      <td>
-                        {clientWorkDateFormatter.format(contract.createdAt)}
-                      </td>
-                      <td className="admin-table__actions">
+                      </span>
+                    </td>
+                    <td data-label="Updated">
+                      <span className="tab">
+                        {shortDate.format(contract.updatedAt)}
+                      </span>
+                    </td>
+                    <td data-label="">
+                      <div className="ac-row-actions">
+                        {contract.signedS3Key ? (
+                          <a href={`/api/contracts/${contract.id}/download?doc=signed`}>
+                            PDF
+                          </a>
+                        ) : contract.s3Key ? (
+                          <a href={`/api/contracts/${contract.id}/download?doc=generated`}>
+                            PDF
+                          </a>
+                        ) : null}
+                        {contract.signedS3Key && contract.s3Key ? (
+                          <a href={`/api/contracts/${contract.id}/download?doc=generated`}>
+                            Generated
+                          </a>
+                        ) : null}
                         {canSend ? (
                           <SendToDocuSignButton
                             clientRelationshipId={id}
@@ -307,13 +200,84 @@ export default async function ContractsPage({ params }: ContractsPageProps) {
                             mode="sync-status"
                           />
                         ) : null}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+      </section>
+
+      <section
+        className="panel panel--clip ac-templates"
+        id="templates"
+        aria-labelledby="templates-heading"
+      >
+        <div className="panel__head">
+          <h2 className="panel__title" id="templates-heading">
+            Templates
+          </h2>
+          <Link className="btn btn--sm btn--secondary" href={`${base}/templates/new`}>
+            New template
+          </Link>
+        </div>
+
+        {templates.length === 0 ? (
+          <p className="ad-empty">
+            No contract templates yet. Create one to start building your
+            contract library.
+          </p>
+        ) : (
+          <table className="tbl">
+            <thead>
+              <tr>
+                <th scope="col">Template</th>
+                <th scope="col">Status</th>
+                <th scope="col">Versions</th>
+                <th scope="col">Updated</th>
+                <th scope="col">
+                  <span className="sr-only">Actions</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {templates.map((template) => {
+                const status = TEMPLATE_STATUS_PILL[template.status];
+                return (
+                  <tr key={template.id}>
+                    <td data-label="Template">
+                      <Link
+                        className="ac-strong"
+                        href={`${base}/templates/${template.id}`}
+                      >
+                        {template.name}
+                      </Link>
+                    </td>
+                    <td data-label="Status">
+                      <span className={`pill ${status.pill}`}>{status.label}</span>
+                    </td>
+                    <td data-label="Versions" className="tab">
+                      {template._count.versions}
+                    </td>
+                    <td data-label="Updated">
+                      <span className="tab">
+                        {shortDate.format(template.updatedAt)}
+                      </span>
+                    </td>
+                    <td data-label="">
+                      {template.status === "PUBLISHED" ? (
+                        <Link href={`${base}/templates/${template.id}/generate`}>
+                          Generate
+                        </Link>
+                      ) : null}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         )}
       </section>
     </div>

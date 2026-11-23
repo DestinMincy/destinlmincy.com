@@ -3,23 +3,22 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { ProjectStatusBadge } from "@/components/admin/ClientWorkStatusBadge";
-import { StatusBadge } from "@/components/admin/StatusBadge";
+import { WorkPageHead } from "@/components/admin/work/Crumbs";
+import { formatLongDay } from "@/components/admin/work/format";
+import { MilestoneTable, type GateSummary } from "@/components/admin/work/MilestoneTable";
+import { getApplicationSiteType } from "@/components/admin/work/queries";
+import {
+  DELIVERABLE_TYPE_LABELS,
+  DELIVERABLE_VISIBILITY_LABELS,
+} from "@/components/admin/work/pills";
 import { requireAdminForPage } from "@/lib/auth/require-admin";
-import { clientWorkDateFormatter } from "@/lib/client-work/format";
 import { getProject, getRelationshipIdentity } from "@/lib/client-work/queries";
+import { APPLICATION_SITE_TYPE_LABELS } from "@/lib/client-work/types";
 import { listDeliverables, listMilestones } from "@/lib/milestones/queries";
 import { listPaymentGates } from "@/lib/payment-gates/queries";
-import {
-  PAYMENT_GATE_STATUS_LABELS,
-  PAYMENT_GATE_STATUS_TONE,
-  formatPaymentGateAmount,
-  isPaymentGateOverdue,
-  isPaymentGateSatisfied,
-} from "@/lib/payment-gates/types";
-import {
-  MILESTONE_STATUS_LABELS,
-  MILESTONE_STATUS_TONE,
-} from "@/lib/milestones/types";
+import { isPaymentGateSatisfied } from "@/lib/payment-gates/types";
+
+import "@/app/styles/admin-b.css";
 
 export const metadata: Metadata = {
   title: "Project",
@@ -27,6 +26,13 @@ export const metadata: Metadata = {
 
 interface ProjectDetailPageProps {
   params: Promise<{ id: string; projectId: string }>;
+}
+
+function approvalsSummary(milestones: { approvalRequired: boolean }[]): string {
+  if (milestones.length === 0) return "No milestones yet";
+  const required = milestones.filter((m) => m.approvalRequired).length;
+  if (required === milestones.length) return "Every milestone needs client approval";
+  return `${required} of ${milestones.length} milestones need client approval`;
 }
 
 export default async function ProjectDetailPage({
@@ -44,342 +50,215 @@ export default async function ProjectDetailPage({
     notFound();
   }
 
-  const [milestones, deliverables, paymentGates] = await Promise.all([
+  const [milestones, deliverables, paymentGates, siteType] = await Promise.all([
     listMilestones(id, { projectId }),
     listDeliverables(id, { projectId }),
-    listPaymentGates(id, { projectId }),
+    listPaymentGates(id),
+    getApplicationSiteType(id, project.applicationSiteId),
   ]);
 
-  const now = new Date();
+  const gates = new Map<string, GateSummary>(
+    paymentGates.map((gate) => [gate.id, { label: gate.label, status: gate.status }]),
+  );
   const blockingGates = paymentGates.filter(
-    (gate) => gate.requiredBeforeWork && !isPaymentGateSatisfied(gate.status),
+    (gate) =>
+      gate.projectId === projectId &&
+      gate.requiredBeforeWork &&
+      !isPaymentGateSatisfied(gate.status),
   );
 
+  const base = `/admin/relationships/${id}`;
+  const projectHref = `${base}/projects/${projectId}`;
+  const start = project.startDate ?? project.startsAt;
+  const clientDescription =
+    project.clientFacingDescription ?? project.clientDescription;
+  const sub =
+    project.applicationSite && siteType
+      ? `${relationship.name}. ${APPLICATION_SITE_TYPE_LABELS[siteType]}: ${project.applicationSite.name}.`
+      : `${relationship.name}.`;
+
   return (
-    <div className="container section section--tight admin-screen">
-      <nav aria-label="Breadcrumb">
-        <Link className="admin-breadcrumb" href={`/admin/relationships/${id}/projects`}>
-          Projects
-        </Link>
-      </nav>
-
-      <header className="admin-head">
-        <div>
-          <p className="eyebrow">{relationship.name}</p>
-          <h1 className="admin-title">{project.name}</h1>
-        </div>
-        <div className="button-row">
-          <Link
-            className="button button--secondary button--compact"
-            href={`/admin/relationships/${id}/projects/${projectId}/edit`}
-          >
-            Edit project
-          </Link>
-        </div>
-      </header>
-
-      <div className="admin-grid">
-        <div className="admin-panel">
-          <h2 className="admin-panel__title">Overview</h2>
-          <dl className="admin-dl">
-            <div>
-              <dt>Status</dt>
-              <dd>
-                <ProjectStatusBadge status={project.status} />
-              </dd>
-            </div>
-            {project.applicationSite ? (
-              <div>
-                <dt>App / site</dt>
-                <dd>
-                  <Link
-                    href={`/admin/relationships/${id}/applications/${project.applicationSite.id}/edit`}
-                  >
-                    {project.applicationSite.name}
-                  </Link>
-                  {project.applicationSite.status === "ARCHIVED" ? (
-                    <span className="admin-table__sub">Archived</span>
-                  ) : null}
-                </dd>
-              </div>
-            ) : null}
-            {project.createsNewAsset ? (
-              <div>
-                <dt>Asset</dt>
-                <dd>Creates a new asset</dd>
-              </div>
-            ) : null}
-            <div>
-              <dt>Start</dt>
-              <dd>
-                {project.startsAt ? (
-                  clientWorkDateFormatter.format(project.startsAt)
-                ) : (
-                  <span className="admin-table__none">Not set</span>
-                )}
-              </dd>
-            </div>
-            <div>
-              <dt>Target</dt>
-              <dd>
-                {project.targetDate ? (
-                  clientWorkDateFormatter.format(project.targetDate)
-                ) : (
-                  <span className="admin-table__none">Not set</span>
-                )}
-              </dd>
-            </div>
-            <div>
-              <dt>Updated</dt>
-              <dd>{clientWorkDateFormatter.format(project.updatedAt)}</dd>
-            </div>
-          </dl>
-
-          {project.summary ? (
-            <div className="admin-summary">
-              <h3 className="admin-panel__subtitle">Internal summary</h3>
-              <p>{project.summary}</p>
-            </div>
-          ) : null}
-
-          {project.clientDescription ? (
-            <div className="admin-summary">
-              <h3 className="admin-panel__subtitle">Client description</h3>
-              <p>{project.clientDescription}</p>
-            </div>
-          ) : null}
-        </div>
-
-        <div style={{ display: "grid", gap: "18px" }}>
-          <section className="admin-panel" aria-labelledby="quick-links-heading">
-            <h2 className="admin-panel__title" id="quick-links-heading">
-              Actions
-            </h2>
-            <ul className="admin-nav-list">
-              <li>
-                <Link
-                  href={`/admin/relationships/${id}/projects/${projectId}/milestones/new`}
-                >
-                  Add milestone
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href={`/admin/relationships/${id}/projects/${projectId}/deliverables/new`}
-                >
-                  Add deliverable
-                </Link>
-              </li>
-            </ul>
-          </section>
-        </div>
-      </div>
-
-      <section
-        className={`admin-panel${blockingGates.length > 0 ? " admin-panel--signal" : ""}`}
-        aria-labelledby="payments-heading"
-      >
-        <div className="admin-panel__head">
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px" }}>
-            <h2 className="admin-panel__title" id="payments-heading">
-              Payments
-            </h2>
-            <Link
-              className="button button--secondary button--compact"
-              href={`/admin/relationships/${id}/payment-gates/new`}
-            >
-              Add payment gate
+    <div className="ad-page">
+      <WorkPageHead
+        crumbs={[
+          { label: "Relationships", href: "/admin/relationships" },
+          { label: relationship.name, href: base },
+          { label: "Projects", href: `${base}/projects` },
+          { label: project.name },
+        ]}
+        title={project.name}
+        sub={sub}
+        actions={
+          <>
+            <Link className="btn btn--sm btn--secondary" href={`${projectHref}/edit`}>
+              Edit
             </Link>
-          </div>
-          {blockingGates.length > 0 ? (
-            <p className="admin-head__meta">
-              {blockingGates.length === 1
-                ? "1 required payment is unpaid. This project cannot start until it is paid or waived."
-                : `${blockingGates.length} required payments are unpaid. This project cannot start until they are paid or waived.`}
-            </p>
-          ) : null}
-        </div>
+            <Link
+              className="btn btn--sm btn--primary"
+              href={`${projectHref}/milestones/new`}
+            >
+              Add milestone
+            </Link>
+          </>
+        }
+      />
 
-        {paymentGates.length === 0 ? (
-          <p className="admin-empty__note">No payment gates on this project.</p>
-        ) : (
-          <div className="admin-table-wrap">
-            <table className="admin-table">
-              <thead>
-                <tr>
-                  <th scope="col">Label</th>
-                  <th scope="col">Status</th>
-                  <th scope="col">Amount</th>
-                  <th scope="col">Due</th>
-                  <th scope="col">Stripe</th>
-                </tr>
-              </thead>
-              <tbody>
-                {paymentGates.map((gate) => {
-                  const amount = formatPaymentGateAmount(gate.amount, gate.currency);
-                  return (
-                    <tr key={gate.id}>
-                      <td>
-                        <Link
-                          href={`/admin/relationships/${id}/payment-gates/${gate.id}/edit`}
-                        >
-                          {gate.label}
-                        </Link>
-                        {gate.requiredBeforeWork ? (
-                          <span className="admin-table__sub">Required before work</span>
-                        ) : null}
-                      </td>
-                      <td>
-                        <StatusBadge
-                          status={gate.status}
-                          label={PAYMENT_GATE_STATUS_LABELS[gate.status]}
-                          tone={PAYMENT_GATE_STATUS_TONE[gate.status]}
-                        />
-                        {isPaymentGateOverdue(gate, now) ? (
-                          <span className="admin-table__sub">Overdue</span>
-                        ) : null}
-                      </td>
-                      <td>
-                        {amount ?? <span className="admin-table__none">Not set</span>}
-                      </td>
-                      <td>
-                        {gate.dueDate ? (
-                          clientWorkDateFormatter.format(gate.dueDate)
-                        ) : (
-                          <span className="admin-table__none">Not set</span>
-                        )}
-                      </td>
-                      <td>
-                        {gate.stripeUrl ? (
-                          <a href={gate.stripeUrl} target="_blank" rel="noreferrer">
-                            {gate.stripeId || "Open link"}
+      {blockingGates.length > 0 ? (
+        <p className="notice notice--info" role="status">
+          {blockingGates.length === 1
+            ? "1 required payment is unpaid. This project cannot start until it is paid or waived."
+            : `${blockingGates.length} required payments are unpaid. This project cannot start until they are paid or waived.`}
+        </p>
+      ) : null}
+
+      <div className="aw-grid">
+        <div className="aw-col">
+          <section className="panel panel--clip" aria-labelledby="milestones-heading">
+            <div className="panel__head">
+              <h2 className="panel__title" id="milestones-heading">
+                Milestones
+              </h2>
+              <Link className="aw-head-link" href={`${projectHref}/milestones`}>
+                Open milestones
+              </Link>
+            </div>
+            {milestones.length === 0 ? (
+              <p className="ad-empty">No milestones yet.</p>
+            ) : (
+              <MilestoneTable
+                milestones={milestones}
+                gates={gates}
+                hrefBase={`${projectHref}/milestones`}
+              />
+            )}
+          </section>
+
+          <section className="panel panel--clip" aria-labelledby="deliverables-heading">
+            <div className="panel__head">
+              <h2 className="panel__title" id="deliverables-heading">
+                Deliverables
+              </h2>
+              <Link
+                className="btn btn--sm btn--secondary"
+                href={`${projectHref}/deliverables/new`}
+              >
+                Add deliverable
+              </Link>
+            </div>
+            {deliverables.length === 0 ? (
+              <p className="ad-empty">No deliverables yet.</p>
+            ) : (
+              <table className="tbl">
+                <thead>
+                  <tr>
+                    <th scope="col">Deliverable</th>
+                    <th scope="col">Type</th>
+                    <th scope="col">Milestone</th>
+                    <th scope="col">Visible to</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {deliverables.map((deliverable) => (
+                    <tr key={deliverable.id}>
+                      <td data-label="Deliverable">
+                        {deliverable.url ? (
+                          <a
+                            className="aw-name"
+                            href={deliverable.url}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            {deliverable.label}
                           </a>
                         ) : (
-                          <span className="admin-table__none">Not attached</span>
+                          deliverable.label
                         )}
                       </td>
+                      <td data-label="Type">
+                        {DELIVERABLE_TYPE_LABELS[deliverable.type]}
+                      </td>
+                      <td data-label="Milestone">
+                        {deliverable.milestone ? (
+                          deliverable.milestone.title
+                        ) : (
+                          <span className="aw-none">None</span>
+                        )}
+                      </td>
+                      <td data-label="Visible to">
+                        {DELIVERABLE_VISIBILITY_LABELS[deliverable.visibility]}
+                      </td>
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
-
-      <section className="admin-panel" aria-labelledby="milestones-heading">
-        <div className="admin-panel__head">
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px" }}>
-            <h2 className="admin-panel__title" id="milestones-heading">
-              Milestones
-            </h2>
-            <Link
-              className="button button--secondary button--compact"
-              href={`/admin/relationships/${id}/projects/${projectId}/milestones`}
-            >
-              View all milestones
-            </Link>
-          </div>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </section>
         </div>
 
-        {milestones.length === 0 ? (
-          <p className="admin-empty__note">No milestones yet.</p>
-        ) : (
-          <div className="admin-table-wrap">
-            <table className="admin-table">
-              <thead>
-                <tr>
-                  <th scope="col">Title</th>
-                  <th scope="col">Status</th>
-                  <th scope="col">Target date</th>
-                </tr>
-              </thead>
-              <tbody>
-                {milestones.map((milestone) => (
-                  <tr key={milestone.id}>
-                    <td>
-                      <Link
-                        href={`/admin/relationships/${id}/projects/${projectId}/milestones/${milestone.id}`}
-                      >
-                        {milestone.title}
-                      </Link>
-                    </td>
-                    <td>
-                      <StatusBadge
-                        status={milestone.status}
-                        label={MILESTONE_STATUS_LABELS[milestone.status]}
-                        tone={MILESTONE_STATUS_TONE[milestone.status]}
-                      />
-                    </td>
-                    <td>
-                      {milestone.targetDate ? (
-                        clientWorkDateFormatter.format(milestone.targetDate)
-                      ) : (
-                        <span className="admin-table__none">Not set</span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+        <div className="aw-col">
+          <section className="panel panel--clip" aria-labelledby="details-heading">
+            <div className="panel__head">
+              <h2 className="panel__title" id="details-heading">
+                Details
+              </h2>
+            </div>
+            <div className="panel__body">
+              <dl className="ad-dl aw-dl">
+                <dt>Status</dt>
+                <dd>
+                  <ProjectStatusBadge status={project.status} />
+                </dd>
+                <dt>Approvals</dt>
+                <dd>{approvalsSummary(milestones)}</dd>
+                <dt>Start</dt>
+                <dd className="tab">{start ? formatLongDay(start) : "Not set"}</dd>
+                <dt>Target</dt>
+                <dd className="tab">
+                  {project.targetDate ? formatLongDay(project.targetDate) : "Not set"}
+                </dd>
+                <dt>Site or app</dt>
+                <dd>
+                  {project.applicationSite ? (
+                    <Link
+                      href={`${base}/applications/${project.applicationSite.id}/edit`}
+                    >
+                      {project.applicationSite.name}
+                    </Link>
+                  ) : (
+                    "None"
+                  )}
+                </dd>
+              </dl>
+            </div>
+          </section>
 
-      <section className="admin-panel" aria-labelledby="deliverables-heading">
-        <div className="admin-panel__head">
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px" }}>
-            <h2 className="admin-panel__title" id="deliverables-heading">
-              Deliverables
-            </h2>
-            <Link
-              className="button button--secondary button--compact"
-              href={`/admin/relationships/${id}/projects/${projectId}/deliverables/new`}
-            >
-              Add deliverable
-            </Link>
-          </div>
+          {clientDescription ? (
+            <section className="panel panel--clip" aria-labelledby="client-description-heading">
+              <div className="panel__head">
+                <h2 className="panel__title" id="client-description-heading">
+                  Client description
+                </h2>
+              </div>
+              <div className="panel__body">
+                <p className="aw-text">{clientDescription}</p>
+              </div>
+            </section>
+          ) : null}
+
+          {project.summary ? (
+            <section className="panel panel--clip" aria-labelledby="summary-heading">
+              <div className="panel__head">
+                <h2 className="panel__title" id="summary-heading">
+                  Internal summary
+                </h2>
+              </div>
+              <div className="panel__body">
+                <p className="aw-text">{project.summary}</p>
+              </div>
+            </section>
+          ) : null}
         </div>
-
-        {deliverables.length === 0 ? (
-          <p className="admin-empty__note">No deliverables yet.</p>
-        ) : (
-          <div className="admin-table-wrap">
-            <table className="admin-table">
-              <thead>
-                <tr>
-                  <th scope="col">Label</th>
-                  <th scope="col">URL</th>
-                  <th scope="col">Added</th>
-                </tr>
-              </thead>
-              <tbody>
-                {deliverables.map((deliverable) => (
-                  <tr key={deliverable.id}>
-                    <td>{deliverable.label}</td>
-                    <td>
-                      {deliverable.url ? (
-                        <a
-                          href={deliverable.url}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          Open link
-                        </a>
-                      ) : (
-                        <span className="admin-table__none">No URL</span>
-                      )}
-                    </td>
-                    <td>
-                      {clientWorkDateFormatter.format(deliverable.createdAt)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+      </div>
     </div>
   );
 }

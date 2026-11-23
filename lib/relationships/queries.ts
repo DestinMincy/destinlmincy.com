@@ -1,25 +1,19 @@
+import { STEP_SOURCE_SELECT } from "@/lib/admin/steps";
 import { prisma } from "@/lib/db/client";
 
 /**
- * Lists all client relationships for the admin index, newest activity
- * first, with a count of active client users per relationship.
+ * Lists all client relationships for the admin index (A02), newest activity
+ * first, with the inputs the shared next-step rules need
+ * (`lib/admin/steps.ts`). Filtering and paging happen in the page.
  */
 export async function listClientRelationships() {
   return prisma.clientRelationship.findMany({
     orderBy: { updatedAt: "desc" },
     select: {
-      id: true,
-      name: true,
+      ...STEP_SOURCE_SELECT,
       legalName: true,
-      lifecycle: true,
-      primaryContactName: true,
       primaryContactEmail: true,
       updatedAt: true,
-      _count: {
-        select: {
-          users: { where: { status: "ACTIVE" } },
-        },
-      },
     },
   });
 }

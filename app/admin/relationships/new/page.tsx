@@ -6,32 +6,47 @@ import { RelationshipForm } from "@/components/admin/RelationshipForm";
 import { requireAdminForPage } from "@/lib/auth/require-admin";
 import { EMPTY_RELATIONSHIP_FORM_VALUES } from "@/lib/relationships/types";
 
+import "@/app/styles/admin-a.css";
+
 export const metadata: Metadata = {
-  title: "New client relationship",
+  title: "New relationship",
 };
 
 export default async function NewRelationshipPage() {
   await requireAdminForPage();
 
   return (
-    <div className="container section section--tight narrow admin-screen">
-      <nav aria-label="Breadcrumb">
-        <Link className="admin-breadcrumb" href="/admin/relationships">
-          Client relationships
-        </Link>
-      </nav>
+    <div className="ad-page">
+      <div>
+        <nav aria-label="Breadcrumb" className="crumb ad-rel-head__crumb">
+          <Link href="/admin/relationships">Relationships</Link>
+          <span aria-hidden="true">/</span>
+          <span aria-current="page">New</span>
+        </nav>
+        <div className="ad-head">
+          <h1 className="disp ad-page-title">New relationship</h1>
+        </div>
+      </div>
 
-      <header>
-        <p className="eyebrow">New relationship</p>
-        <h1 className="admin-title">Start a client relationship</h1>
-      </header>
-
-      <div className="admin-panel">
+      <div className="ar-split">
         <RelationshipForm
           action={createRelationshipAction}
           initialValues={EMPTY_RELATIONSHIP_FORM_VALUES}
           submitLabel="Create relationship"
+          cancelHref="/admin/relationships"
         />
+        <section className="panel panel--clip" aria-labelledby="ar-next">
+          <div className="panel__head">
+            <h2 className="panel__title" id="ar-next">
+              What happens next
+            </h2>
+          </div>
+          <div className="panel__body">
+            <p className="ar-note">
+              After you create it, invite the client from the Overview tab. Nothing is sent until you do.
+            </p>
+          </div>
+        </section>
       </div>
     </div>
   );

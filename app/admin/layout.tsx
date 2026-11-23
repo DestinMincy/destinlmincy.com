@@ -5,6 +5,8 @@ import { AdminSidebar, AdminTabBar } from "@/components/admin/AdminNav";
 import { Icon } from "@/components/ui/Icon";
 import { requireAdminForPage } from "@/lib/auth/require-admin";
 
+import "@/app/styles/admin.css";
+
 /**
  * Admin shell (A01 to A31). Every page and action still checks the allowlist
  * itself; this check only keeps the shell from rendering for anyone else.

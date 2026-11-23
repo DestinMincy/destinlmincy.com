@@ -1,0 +1,236 @@
+/*
+ * Admin work pages: sites and apps, projects, milestones, deliverables
+ * (A06 to A14). Values from design/redesign/html/A06 to A14. Prefix: aw-.
+ */
+
+/* Toolbar above a relationship-tab table (A06, A08). */
+.aw-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: -8px;
+}
+
+/* Tables. */
+.aw-name {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.aw-name:hover {
+  color: var(--ink);
+}
+
+.aw-url {
+  display: inline-block;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
+.aw-none {
+  color: var(--muted);
+}
+
+.aw-ms {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  white-space: nowrap;
+}
+
+.aw-ms__num {
+  width: 14px;
+  flex: none;
+}
+
+.aw-pay {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.aw-nowrap {
+  white-space: nowrap;
+}
+
+/* Two-column detail layouts (A10, A13). */
+.aw-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.aw-grid--even {
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+}
+
+.aw-col {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  min-width: 0;
+}
+
+.aw-head-link {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.aw-text {
+  margin: 0;
+  font-size: 14px;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+.aw-text--lg {
+  font-size: 15px;
+}
+
+/* Detail lists stay two columns on phone, as the boards show. */
+.aw-dl.ad-dl {
+  grid-template-columns: 150px minmax(0, 1fr);
+}
+
+/* "Waiting on the client" banner (A13). */
+.aw-wait {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 18px 20px;
+  border-color: var(--rule-emphasis);
+}
+
+.aw-wait__text {
+  margin: 0;
+  font-weight: 600;
+}
+
+/* Approval history (A13). */
+.aw-history {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+}
+
+.aw-history li {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 12px;
+}
+
+.aw-history p {
+  margin: 0;
+}
+
+/* Forms (A07, A09, A12, A14). */
+.aw-form-wrap {
+  max-width: 720px;
+}
+
+.aw-form {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 28px;
+}
+
+.aw-form__row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.aw-form__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  padding-top: 20px;
+}
+
+.aw-form__spacer {
+  flex: 1;
+}
+
+.aw-archive {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.aw-check-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.aw-check {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 22px;
+  color: var(--ink);
+}
+
+.aw-check input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+  accent-color: var(--primary);
+}
+
+.aw-check-help {
+  margin-left: 30px;
+}
+
+@media (max-width: 767px) {
+  .aw-toolbar {
+    justify-content: flex-start;
+    margin-bottom: 0;
+  }
+
+  .aw-grid,
+  .aw-grid--even,
+  .aw-form__row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .aw-url {
+    max-width: 190px;
+  }
+
+  .aw-ms {
+    white-space: normal;
+  }
+
+  .aw-pay {
+    align-items: flex-end;
+  }
+
+  .aw-wait {
+    flex-wrap: wrap;
+  }
+
+  .aw-dl.ad-dl {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 10px 16px;
+  }
+
+  .aw-dl.ad-dl dd {
+    margin-bottom: 0;
+  }
+}

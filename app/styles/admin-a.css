@@ -1,0 +1,454 @@
+/*
+ * Admin part A: Today (at-), relationships A02 to A05 (ar-), search and new
+ * project picker (as-). Values from design/redesign/html/A01 to A05.
+ */
+
+/* ── Today (A01) ──────────────────────────────────────────────────────── */
+
+.at-grid {
+  display: grid;
+  gap: 20px;
+}
+
+.at-grid--2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.at-grid--3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.at-count {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.at-title-hex {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.at-hex {
+  width: 14px;
+  height: 16px;
+}
+
+.at-head__link {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.at-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.at-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 12px;
+  align-items: center;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--rule);
+  font-size: 14px;
+}
+
+.at-row--wait {
+  grid-template-columns: minmax(0, 1fr) 72px;
+}
+
+.at-row__text {
+  min-width: 0;
+}
+
+.at-row__text p {
+  margin: 0;
+}
+
+.at-row__title {
+  font-weight: 600;
+}
+
+.at-row__title a {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.at-row__title a:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+.at-days {
+  margin: 0;
+  font-weight: 600;
+}
+
+.at-days--late {
+  color: var(--red-ink);
+}
+
+.at-stages {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.at-stage {
+  display: flex;
+  flex-direction: column;
+  padding: 10px 12px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-control);
+  background: var(--ground);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.at-stage:hover {
+  color: var(--ink);
+  border-color: var(--rule-strong);
+}
+
+.at-stage__n {
+  font-weight: 600;
+  font-size: 20px;
+  line-height: 1.55;
+}
+
+.at-strong {
+  font-weight: 600;
+}
+
+.at-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+}
+
+.at-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.at-list--plain li {
+  display: block;
+}
+
+.at-list__link {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.at-list__link:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+.at-alert {
+  color: var(--red-ink);
+  font-weight: 600;
+}
+
+.at-retry {
+  display: inline;
+}
+
+.at-retry__btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--link);
+  text-decoration: underline;
+  text-underline-offset: 0.16em;
+  cursor: pointer;
+}
+
+.at-retry__btn:hover {
+  color: var(--link-hover);
+}
+
+.at-retry__btn:disabled {
+  color: var(--muted);
+  cursor: progress;
+}
+
+.at-retry__msg:not(:empty) {
+  display: block;
+  margin-top: 4px;
+  font-weight: 400;
+  color: var(--ink-2);
+}
+
+/* ── Relationships list (A02) ─────────────────────────────────────────── */
+
+.ar-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.ar-filters__q,
+.ar-filters__lc {
+  min-height: 36px;
+  height: 36px;
+  font-size: 14px;
+}
+
+.ar-filters__q {
+  width: 260px;
+}
+
+.ar-filters__lc {
+  width: 200px;
+}
+
+.ar-filters__check {
+  gap: 12px;
+  font-weight: 600;
+  line-height: 22px;
+}
+
+.ar-filters__check input {
+  margin-top: 2px;
+}
+
+.ar-filters__spacer {
+  flex: 1;
+}
+
+.ar-name {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.ar-name:hover {
+  color: var(--ink);
+}
+
+.ar-pager {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 18px;
+  border-top: 1px solid var(--rule);
+}
+
+.ar-pager__btns {
+  display: flex;
+  gap: 8px;
+}
+
+/* ── Relationship forms (A03, A05) ────────────────────────────────────── */
+
+.ar-split {
+  display: grid;
+  grid-template-columns: minmax(0, 720px) minmax(0, 1fr);
+  gap: 32px;
+  align-items: start;
+}
+
+.ar-split--single {
+  grid-template-columns: minmax(0, 720px);
+}
+
+.ar-form {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 28px;
+}
+
+.ar-form .ad-form__row {
+  align-items: start;
+}
+
+.ar-form__section {
+  margin-top: 8px;
+}
+
+.ar-form__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding-top: 20px;
+}
+
+.ar-note {
+  margin: 0;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+
+/* ── Relationship overview (A04) ──────────────────────────────────────── */
+
+.ar-overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.ar-col {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  min-width: 0;
+}
+
+.ar-activity {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+}
+
+.ar-activity li {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 12px;
+}
+
+.ar-activity p {
+  margin: 0;
+}
+
+.ar-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.ar-inline__grow {
+  flex: 1 1 0;
+}
+
+.ar-inline__btn {
+  height: 44px;
+}
+
+.ar-inline__error {
+  flex-basis: 100%;
+}
+
+.ar-invite {
+  padding: 14px 18px;
+  border-top: 1px solid var(--rule);
+}
+
+.ar-remove {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.ar-remove__btn,
+.ar-remove__btn:hover {
+  color: var(--red-text);
+}
+
+.ar-users td:last-child {
+  text-align: right;
+}
+
+.ar-summary {
+  margin: 0;
+  font-size: 14px;
+  color: var(--ink-2);
+  white-space: pre-line;
+}
+
+/* ── Search and new project (as-) ─────────────────────────────────────── */
+
+.as-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  max-width: 720px;
+}
+
+.as-form .field {
+  flex: 1 1 260px;
+}
+
+.as-form .btn {
+  height: 44px;
+}
+
+.as-results {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.as-link {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.as-link:hover {
+  color: var(--ink);
+}
+
+/* ── Phone layer ──────────────────────────────────────────────────────── */
+
+@media (max-width: 767px) {
+  .at-grid--2,
+  .at-grid--3,
+  .ar-split,
+  .ar-overview {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .at-head {
+    flex-wrap: wrap;
+  }
+
+  .at-row,
+  .at-row--wait {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+  }
+
+  .at-row .btn {
+    width: 100%;
+  }
+
+  .at-stages {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ar-filters__q,
+  .ar-filters__lc {
+    max-width: 100%;
+  }
+
+  .ar-form {
+    padding: 20px;
+  }
+
+  .ar-remove {
+    align-items: flex-start;
+  }
+}

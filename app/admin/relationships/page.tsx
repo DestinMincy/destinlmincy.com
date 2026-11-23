@@ -1,102 +1,167 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import { LifecycleBadge } from "@/components/admin/LifecycleBadge";
+import { RelationshipFilters } from "@/app/admin/relationships/RelationshipFilters";
+import { LifecyclePill } from "@/components/admin/RelationshipHeader";
+import { shortDate } from "@/lib/admin/format";
+import { deriveSteps, openBalance, stepShort } from "@/lib/admin/steps";
 import { requireAdminForPage } from "@/lib/auth/require-admin";
+import type { ClientRelationshipLifecycle } from "@/lib/generated/prisma/enums";
 import { listClientRelationships } from "@/lib/relationships/queries";
-import { relationshipDateFormatter } from "@/lib/relationships/format";
+import { LIFECYCLE_VALUES } from "@/lib/relationships/types";
+
+import "@/app/styles/admin-a.css";
 
 export const metadata: Metadata = {
-  title: "Client relationships",
+  title: "Relationships",
 };
 
-export default async function RelationshipsPage() {
+const PAGE_SIZE = 8;
+
+type SearchParams = Record<string, string | string[] | undefined>;
+
+function one(value: string | string[] | undefined): string {
+  return (Array.isArray(value) ? value[0] : value)?.trim() ?? "";
+}
+
+function pageHref(params: { q: string; lifecycle: string | null; needs: boolean }, page: number) {
+  const search = new URLSearchParams();
+  if (params.q) search.set("q", params.q);
+  if (params.lifecycle) search.set("lifecycle", params.lifecycle);
+  if (params.needs) search.set("needs", "1");
+  if (page > 1) search.set("page", String(page));
+  const qs = search.toString();
+  return qs ? `/admin/relationships?${qs}` : "/admin/relationships";
+}
+
+export default async function RelationshipsPage({
+  searchParams,
+}: { searchParams?: Promise<SearchParams> } = {}) {
   await requireAdminForPage();
 
-  const relationships = await listClientRelationships();
+  const params = (await searchParams) ?? {};
+  const q = one(params.q).slice(0, 100);
+  const rawLifecycle = one(params.lifecycle);
+  const lifecycle = LIFECYCLE_VALUES.includes(rawLifecycle as ClientRelationshipLifecycle)
+    ? (rawLifecycle as ClientRelationshipLifecycle)
+    : null;
+  const needs = one(params.needs) === "1";
+
+  const now = new Date();
+  const all = await listClientRelationships();
+  // Archived relationships only show when that lifecycle is picked.
+  const visible = all.filter((r) => r.lifecycle !== "ARCHIVED");
+
+  const rows = all
+    .filter((r) => (lifecycle ? r.lifecycle === lifecycle : r.lifecycle !== "ARCHIVED"))
+    .filter((r) => !q || r.name.toLowerCase().includes(q.toLowerCase()))
+    .map((r) => {
+      const next = deriveSteps(r, now)[0] ?? null;
+      return { r, next, balance: openBalance(r) };
+    })
+    .filter((row) => !needs || row.next?.on === "you");
+
+  const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+  const requested = Number.parseInt(one(params.page), 10);
+  const page = Number.isFinite(requested) ? Math.min(Math.max(requested, 1), pages) : 1;
+  const pageRows = rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const filterState = { q, lifecycle, needs };
 
   return (
-    <div className="container section section--tight admin-screen">
-      <nav aria-label="Breadcrumb">
-        <Link className="admin-breadcrumb" href="/admin">
-          Admin
-        </Link>
-      </nav>
-
-      <header className="admin-head">
+    <div className="ad-page">
+      <div className="ad-head">
         <div>
-          <p className="eyebrow">Client relationships</p>
-          <h1 className="admin-title">
-            {relationships.length === 1
-              ? "1 relationship"
-              : `${relationships.length} relationships`}
-          </h1>
-        </div>
-        <Link className="button button--primary" href="/admin/relationships/new">
-          New relationship
-        </Link>
-      </header>
-
-      {relationships.length === 0 ? (
-        <div className="admin-panel admin-empty">
-          <h2>No relationships yet</h2>
-          <p>
-            Every engagement starts here. Create the first client
-            relationship to track its lifecycle, contacts, and users.
+          <h1 className="disp ad-page-title">Relationships</h1>
+          <p className="ad-page-sub">
+            {visible.length === 1 ? "1 client or lead" : `${visible.length} clients and leads`}
           </p>
         </div>
-      ) : (
-        <div className="admin-table-wrap">
-          <table className="admin-table">
+        <div className="ad-head__actions">
+          <Link className="btn btn--sm btn--primary" href="/admin/relationships/new">
+            New relationship
+          </Link>
+        </div>
+      </div>
+
+      <div className="panel panel--clip">
+        <RelationshipFilters
+          q={q}
+          lifecycle={lifecycle}
+          needs={needs}
+          showing={`Showing ${pageRows.length} of ${rows.length}`}
+        />
+        {pageRows.length === 0 ? (
+          <p className="ad-empty">
+            {all.length === 0 ? "No relationships yet." : "No relationships match these filters."}
+          </p>
+        ) : (
+          <table className="tbl">
             <thead>
               <tr>
-                <th scope="col">Name</th>
+                <th scope="col">Client</th>
                 <th scope="col">Lifecycle</th>
-                <th scope="col">Primary contact</th>
-                <th scope="col">Users</th>
-                <th scope="col">Updated</th>
+                <th scope="col">Next step</th>
+                <th scope="col">On</th>
+                <th scope="col" className="num">
+                  Open balance
+                </th>
+                <th scope="col" className="num">
+                  Last activity
+                </th>
               </tr>
             </thead>
             <tbody>
-              {relationships.map((relationship) => (
-                <tr key={relationship.id}>
-                  <td>
-                    <Link href={`/admin/relationships/${relationship.id}`}>
-                      {relationship.name}
+              {pageRows.map(({ r, next, balance }) => (
+                <tr key={r.id}>
+                  <td data-label="Client">
+                    <Link className="ar-name" href={`/admin/relationships/${r.id}`}>
+                      {r.name}
                     </Link>
-                    {relationship.legalName ? (
-                      <span className="admin-table__sub">
-                        {relationship.legalName}
-                      </span>
-                    ) : null}
                   </td>
-                  <td>
-                    <LifecycleBadge lifecycle={relationship.lifecycle} />
+                  <td data-label="Lifecycle">
+                    <LifecyclePill lifecycle={r.lifecycle} />
                   </td>
-                  <td>
-                    {relationship.primaryContactName ? (
-                      <>
-                        {relationship.primaryContactName}
-                        {relationship.primaryContactEmail ? (
-                          <span className="admin-table__sub">
-                            {relationship.primaryContactEmail}
-                          </span>
-                        ) : null}
-                      </>
-                    ) : relationship.primaryContactEmail ? (
-                      relationship.primaryContactEmail
-                    ) : (
-                      <span className="admin-table__none">None</span>
-                    )}
+                  <td data-label="Next step">{next ? stepShort(next) : "None"}</td>
+                  <td data-label="On">
+                    {next ? next.on === "you" ? <strong>You</strong> : "Client" : "None"}
                   </td>
-                  <td>{relationship._count.users}</td>
-                  <td>{relationshipDateFormatter.format(relationship.updatedAt)}</td>
+                  <td data-label="Open balance" className="num">
+                    {balance ?? "None"}
+                  </td>
+                  <td data-label="Last activity" className="num">
+                    <span className="tab">{shortDate(r.updatedAt)}</span>
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
+        )}
+        <div className="ar-pager">
+          <p className="lbl">
+            Page {page} of {pages}
+          </p>
+          <div className="ar-pager__btns">
+            {page > 1 ? (
+              <Link className="btn btn--sm btn--secondary" href={pageHref(filterState, page - 1)}>
+                Previous
+              </Link>
+            ) : (
+              <span className="btn btn--sm btn--secondary" aria-disabled="true">
+                Previous
+              </span>
+            )}
+            {page < pages ? (
+              <Link className="btn btn--sm btn--secondary" href={pageHref(filterState, page + 1)}>
+                Next
+              </Link>
+            ) : (
+              <span className="btn btn--sm btn--secondary" aria-disabled="true">
+                Next
+              </span>
+            )}
+          </div>
         </div>
-      )}
+      </div>
     </div>
   );
 }

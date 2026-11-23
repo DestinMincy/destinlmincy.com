@@ -1,0 +1,591 @@
+/*
+ * Admin contracts, templates, payments and subscriptions (A15 to A23).
+ * Prefixes: ac- contracts and templates, ap- payments, asub- subscriptions.
+ * Values from design/redesign/html/A15..A23. Colors through role tokens only.
+ */
+
+/* ── Shared page bits ─────────────────────────────────────────────────── */
+
+.ac-crumb {
+  margin-bottom: 10px;
+}
+
+.ac-crumb [aria-current="page"] {
+  color: var(--muted);
+}
+
+.ac-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.ac-head-actions form {
+  display: contents;
+}
+
+/* Form in a panel, 720px column (A16, A21, A23). */
+.ac-formcol {
+  display: grid;
+  grid-template-columns: minmax(0, 720px);
+}
+
+.ac-formpanel {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 28px;
+  min-width: 0;
+}
+
+.ac-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding-top: 20px;
+  border-top: 1px solid var(--rule);
+}
+
+.ac-actions__spacer {
+  flex: 1;
+}
+
+.ac-section {
+  margin-top: 8px;
+}
+
+.ac-strong {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+a.ac-strong:hover {
+  color: var(--ink);
+}
+
+.ac-none {
+  color: var(--muted);
+}
+
+.ac-msg {
+  margin: 0 0 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.ac-msg--bad {
+  color: var(--red-text);
+}
+
+.ac-msg--ok {
+  color: var(--green-text);
+}
+
+.ac-code {
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: 14px;
+  color: var(--ink);
+}
+
+.ac-trunc {
+  display: inline-block;
+  max-width: 14ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
+.ac-check-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ac-check-row .check {
+  font-weight: 600;
+  line-height: 22px;
+}
+
+.ac-check-row .check input {
+  margin-top: 2px;
+}
+
+/* ── A15 Contracts ────────────────────────────────────────────────────── */
+
+.ac-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.ac-row-actions form {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.ac-sub {
+  display: block;
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.ac-templates .panel__head p {
+  margin: 0;
+}
+
+/* ── A17 Template detail ──────────────────────────────────────────────── */
+
+.ac-detail-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.ac-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+
+.ac-preview p {
+  margin: 0;
+}
+
+.ac-preview__h {
+  font-weight: 700;
+  font-size: 18px;
+  color: var(--ink);
+}
+
+.ac-preview__cap {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.ac-preview__clause {
+  padding-left: 12px;
+  border-left: 1px solid var(--rule);
+}
+
+.ac-preview ol {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ac-preview .pill {
+  vertical-align: baseline;
+}
+
+.ac-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.ac-foot .archive-form {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ac-foot .link-button--danger {
+  height: 36px;
+  padding: 0 10px;
+  border: 0;
+  background: transparent;
+  color: var(--red-text);
+  font: 600 14px var(--font-body);
+  cursor: pointer;
+}
+
+/* ── A18 Template editor ──────────────────────────────────────────────── */
+
+.ac-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.ac-editor-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: 24px;
+  align-items: start;
+}
+
+.ac-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.ac-col--side {
+  gap: 16px;
+}
+
+.ac-blocks {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ac-block__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--sunken);
+  border-bottom: 1px solid var(--rule);
+}
+
+.ac-block__type {
+  flex: 1;
+  margin: 0;
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.ac-block__body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+}
+
+.ac-remove {
+  color: var(--red-text);
+}
+
+.ac-remove:hover {
+  color: var(--red-ink);
+}
+
+.btn--quiet.ac-remove:disabled,
+.btn--quiet:disabled {
+  border-color: transparent;
+}
+
+.ac-input--heading {
+  font-weight: 700;
+}
+
+.ac-empty-blocks {
+  padding: 28px 18px;
+  text-align: center;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.ac-addblock {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 14px;
+}
+
+.ac-addblock .field {
+  flex: 1;
+}
+
+.ac-addblock .btn {
+  height: 44px;
+}
+
+.ac-save {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+/* Variables panel */
+.ac-vars .tbl td {
+  vertical-align: top;
+}
+
+.ac-vars .tbl th,
+.ac-vars .tbl td {
+  padding-left: 8px;
+  padding-right: 8px;
+}
+
+.ac-vars .tbl th:first-child,
+.ac-vars .tbl td:first-child {
+  padding-left: 14px;
+}
+
+.ac-vars .tbl th:last-child,
+.ac-vars .tbl td:last-child {
+  padding-right: 14px;
+}
+
+.ac-vars .ac-code {
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.ac-var-key {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ac-var-key .check {
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.ac-var-key .check input {
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+}
+
+/* Reads as text like the board; the border shows on hover and focus. */
+.ac-var-label .input {
+  min-width: 0;
+  min-height: 36px;
+  padding: 0 6px;
+  border-color: transparent;
+  background: transparent;
+  font-size: 14px;
+}
+
+.ac-var-label .input:hover,
+.ac-var-label .input:focus {
+  border-color: var(--rule-strong);
+  background: var(--input);
+}
+
+.ac-var-used {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.ac-var-used .btn {
+  height: 28px;
+  padding: 0;
+  font-size: 13px;
+}
+
+.ac-varadd {
+  display: flex;
+  gap: 8px;
+  padding: 14px 18px;
+  border-top: 1px solid var(--rule);
+}
+
+.ac-varadd .input {
+  min-width: 0;
+}
+
+.ac-varadd .btn {
+  height: 44px;
+  flex: none;
+}
+
+.ac-varadd-error {
+  margin: 0;
+  padding: 0 18px 14px;
+}
+
+/* Structured blocks (table, fee schedule, milestone list) */
+.ac-struct {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ac-struct .tbl td {
+  padding: 8px 14px;
+}
+
+.ac-struct .tbl td .input {
+  min-width: 0;
+}
+
+.ac-struct .tbl td.ac-struct__x {
+  width: 1%;
+  white-space: nowrap;
+}
+
+.ac-cols {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 8px;
+}
+
+.ac-struct__btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.ac-struct__btns .btn {
+  padding: 0 4px;
+}
+
+/* ── A19 Generate ─────────────────────────────────────────────────────── */
+
+.ac-gen-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 640px) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.ac-gen-form {
+  gap: 18px;
+}
+
+.ac-fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ac-fieldset legend {
+  margin-bottom: 10px;
+  padding: 0;
+}
+
+.ac-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+
+/* ── A20 Payments ─────────────────────────────────────────────────────── */
+
+.ap-stripe a {
+  font-weight: 600;
+}
+
+.ap-stripe .lbl {
+  margin-top: 2px;
+}
+
+.ap-overdue {
+  display: block;
+  font-size: 13px;
+  color: var(--red-text);
+}
+
+/* ── A22 Subscriptions ────────────────────────────────────────────────── */
+
+.asub-linked {
+  display: block;
+  margin-top: 2px;
+}
+
+/* ── Phone layer ──────────────────────────────────────────────────────── */
+
+@media (max-width: 767px) {
+  .ac-formpanel {
+    padding: 20px;
+  }
+
+  .ac-detail-grid,
+  .ac-editor-grid,
+  .ac-gen-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ac-row-actions {
+    justify-content: flex-start;
+  }
+
+  .ac-struct .tbl tr {
+    padding: 10px 0;
+  }
+
+  .ac-struct .tbl td {
+    padding: 4px 0;
+  }
+
+  .ac-struct .tbl td .input {
+    flex: 1;
+    max-width: 65%;
+  }
+
+  .ac-struct .tbl td:first-child .input {
+    max-width: none;
+  }
+
+  .ac-struct .tbl td.ac-struct__x {
+    width: auto;
+  }
+
+  .ac-vars .tbl td:first-child {
+    padding-bottom: 4px;
+  }
+
+  .ac-vars .tbl td,
+  .ac-vars .tbl td:first-child,
+  .ac-vars .tbl td:last-child {
+    padding-left: 0;
+    padding-right: 0;
+  }
+
+  .ac-vars .ac-var-label .input {
+    flex: 1;
+    max-width: 65%;
+    border-color: var(--rule-strong);
+    background: var(--input);
+  }
+
+  .ac-vars .ac-var-used {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .ac-addblock {
+    flex-wrap: wrap;
+  }
+
+  .ac-addblock .field {
+    flex-basis: 100%;
+  }
+
+  .ac-trunc {
+    max-width: 18ch;
+  }
+}
+
+.ac-formpanel p {
+  margin: 0;
+}
+
+.ap-id {
+  display: block;
+}

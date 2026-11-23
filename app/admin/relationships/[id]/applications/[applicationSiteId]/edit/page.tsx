@@ -1,17 +1,23 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { updateApplicationSiteAction } from "@/app/admin/relationships/work-actions";
+import {
+  archiveApplicationSiteAction,
+  updateApplicationSiteAction,
+} from "@/app/admin/relationships/work-actions";
 import { ApplicationSiteForm } from "@/components/admin/ApplicationSiteForm";
+import { ArchiveButton } from "@/components/admin/ArchiveButton";
+import { WorkPageHead } from "@/components/admin/work/Crumbs";
 import { requireAdminForPage } from "@/lib/auth/require-admin";
 import {
   getApplicationSite,
   getRelationshipIdentity,
 } from "@/lib/client-work/queries";
 
+import "@/app/styles/admin-b.css";
+
 export const metadata: Metadata = {
-  title: "Edit application or site",
+  title: "Edit site or app",
 };
 
 interface EditApplicationSitePageProps {
@@ -32,23 +38,22 @@ export default async function EditApplicationSitePage({
     notFound();
   }
 
+  const base = `/admin/relationships/${id}`;
+  const listHref = `${base}/applications`;
+
   return (
-    <div className="container section section--tight narrow admin-screen">
-      <nav aria-label="Breadcrumb">
-        <Link
-          className="admin-breadcrumb"
-          href={`/admin/relationships/${id}/applications`}
-        >
-          Applications and sites
-        </Link>
-      </nav>
+    <div className="ad-page">
+      <WorkPageHead
+        crumbs={[
+          { label: "Relationships", href: "/admin/relationships" },
+          { label: relationship.name, href: base },
+          { label: "Sites and apps", href: listHref },
+          { label: "Edit" },
+        ]}
+        title={`Edit ${application.name}`}
+      />
 
-      <header>
-        <p className="eyebrow">Edit application or site</p>
-        <h1 className="admin-title">{application.name}</h1>
-      </header>
-
-      <div className="admin-panel">
+      <div className="aw-form-wrap">
         <ApplicationSiteForm
           key={application.id}
           action={updateApplicationSiteAction.bind(
@@ -64,7 +69,22 @@ export default async function EditApplicationSitePage({
             repositoryUrl: application.repositoryUrl ?? "",
             notes: application.notes ?? "",
           }}
-          submitLabel="Save changes"
+          submitLabel="Save"
+          cancelHref={listHref}
+          dangerAction={
+            application.status === "ACTIVE" ? (
+              <ArchiveButton
+                inForm
+                action={archiveApplicationSiteAction.bind(
+                  null,
+                  id,
+                  application.id,
+                )}
+                label={application.name}
+                redirectTo={listHref}
+              />
+            ) : null
+          }
         />
       </div>
     </div>

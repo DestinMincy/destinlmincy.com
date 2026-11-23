@@ -1,17 +1,16 @@
 "use client";
 
-import { useActionState } from "react";
+import Link from "next/link";
+import { useActionState, type ReactNode } from "react";
 
 import { FormField } from "@/components/admin/FormField";
 import type {
   ApplicationSiteStatus,
   ProjectFormState,
   ProjectFormValues,
+  ProjectStatus,
 } from "@/lib/client-work/types";
-import {
-  PROJECT_STATUS_LABELS,
-  PROJECT_STATUS_VALUES,
-} from "@/lib/client-work/types";
+import { PROJECT_STATUS_LABELS } from "@/lib/client-work/types";
 
 type ProjectFormAction = (
   prevState: ProjectFormState,
@@ -29,13 +28,32 @@ interface ProjectFormProps {
   applicationSites: ApplicationSiteOption[];
   initialValues: ProjectFormValues;
   submitLabel: string;
+  cancelHref: string;
+  /** Right-aligned footer control, e.g. Archive project (A09). */
+  dangerAction?: ReactNode;
 }
+
+/**
+ * The status list the A09 board shows: one option per meaning. The schema
+ * still has duplicates (ACTIVE and IN_PROGRESS, ON_HOLD and PAUSED, COMPLETE
+ * and COMPLETED); a project already on one of the older values keeps it as
+ * an extra option so saving never changes its status silently.
+ */
+const STATUS_OPTIONS: ProjectStatus[] = [
+  "PLANNED",
+  "IN_PROGRESS",
+  "ON_HOLD",
+  "COMPLETE",
+  "ARCHIVED",
+];
 
 export function ProjectForm({
   action,
   applicationSites,
   initialValues,
   submitLabel,
+  cancelHref,
+  dangerAction,
 }: ProjectFormProps) {
   const [state, formAction, isPending] = useActionState(action, {
     status: "idle",
@@ -45,37 +63,41 @@ export function ProjectForm({
   const values = state.status === "idle" ? initialValues : state.values;
   const formKey = state.status === "idle" ? "idle" : JSON.stringify(values);
   const createsNewAssetErrorId = "createsNewAsset-error";
+  const statusOptions = STATUS_OPTIONS.includes(values.status)
+    ? STATUS_OPTIONS
+    : [...STATUS_OPTIONS, values.status];
 
   return (
     <form
       key={formKey}
-      className="admin-form"
+      className="panel aw-form"
       action={formAction}
       noValidate
     >
       {state.formError ? (
-        <p className="form-error" role="alert">
+        <p className="notice notice--bad" role="alert">
           {state.formError}
         </p>
       ) : null}
 
-      <div className="admin-form__row">
-        <FormField id="name" label="Name" error={state.errors.name}>
-          {(control) => (
-            <input
-              {...control}
-              type="text"
-              required
-              maxLength={120}
-              defaultValue={values.name}
-            />
-          )}
-        </FormField>
+      <FormField id="name" label="Name" error={state.errors.name}>
+        {(control) => (
+          <input
+            {...control}
+            className="input"
+            type="text"
+            required
+            maxLength={120}
+            defaultValue={values.name}
+          />
+        )}
+      </FormField>
 
+      <div className="aw-form__row">
         <FormField id="status" label="Status" error={state.errors.status}>
           {(control) => (
-            <select {...control} defaultValue={values.status}>
-              {PROJECT_STATUS_VALUES.map((value) => (
+            <select {...control} className="select" defaultValue={values.status}>
+              {statusOptions.map((value) => (
                 <option key={value} value={value}>
                   {PROJECT_STATUS_LABELS[value]}
                 </option>
@@ -83,28 +105,32 @@ export function ProjectForm({
             </select>
           )}
         </FormField>
+
+        <FormField
+          id="applicationSiteId"
+          label="Existing application or site"
+          error={state.errors.applicationSiteId}
+        >
+          {(control) => (
+            <select
+              {...control}
+              className="select"
+              defaultValue={values.applicationSiteId}
+            >
+              <option value="">None</option>
+              {applicationSites.map((application) => (
+                <option key={application.id} value={application.id}>
+                  {application.name}
+                  {application.status === "ARCHIVED" ? " (archived)" : ""}
+                </option>
+              ))}
+            </select>
+          )}
+        </FormField>
       </div>
 
-      <FormField
-        id="applicationSiteId"
-        label="Existing application or site"
-        error={state.errors.applicationSiteId}
-      >
-        {(control) => (
-          <select {...control} defaultValue={values.applicationSiteId}>
-            <option value="">None</option>
-            {applicationSites.map((application) => (
-              <option key={application.id} value={application.id}>
-                {application.name}
-                {application.status === "ARCHIVED" ? " (archived)" : ""}
-              </option>
-            ))}
-          </select>
-        )}
-      </FormField>
-
-      <div className="field checkbox-field-wrap">
-        <label className="checkbox-field" htmlFor="createsNewAsset">
+      <div className="aw-check-field">
+        <label className="aw-check" htmlFor="createsNewAsset">
           <input
             id="createsNewAsset"
             name="createsNewAsset"
@@ -124,10 +150,15 @@ export function ProjectForm({
         ) : null}
       </div>
 
-      <div className="admin-form__row">
+      <div className="aw-form__row">
         <FormField id="startsAt" label="Start date" error={state.errors.startsAt}>
           {(control) => (
-            <input {...control} type="date" defaultValue={values.startsAt} />
+            <input
+              {...control}
+              className="input"
+              type="date"
+              defaultValue={values.startsAt}
+            />
           )}
         </FormField>
 
@@ -137,7 +168,12 @@ export function ProjectForm({
           error={state.errors.targetDate}
         >
           {(control) => (
-            <input {...control} type="date" defaultValue={values.targetDate} />
+            <input
+              {...control}
+              className="input"
+              type="date"
+              defaultValue={values.targetDate}
+            />
           )}
         </FormField>
       </div>
@@ -148,12 +184,16 @@ export function ProjectForm({
         error={state.errors.clientDescription}
       >
         {(control) => (
-          <textarea
-            {...control}
-            rows={5}
-            maxLength={2000}
-            defaultValue={values.clientDescription}
-          />
+          <>
+            <textarea
+              {...control}
+              className="textarea"
+              rows={3}
+              maxLength={2000}
+              defaultValue={values.clientDescription}
+            />
+            <p className="help">Shows on the client’s project page.</p>
+          </>
         )}
       </FormField>
 
@@ -163,23 +203,36 @@ export function ProjectForm({
         error={state.errors.summary}
       >
         {(control) => (
-          <textarea
-            {...control}
-            rows={5}
-            maxLength={2000}
-            defaultValue={values.summary}
-          />
+          <>
+            <textarea
+              {...control}
+              className="textarea"
+              rows={3}
+              maxLength={2000}
+              defaultValue={values.summary}
+            />
+            <p className="help">Only you see this.</p>
+          </>
         )}
       </FormField>
 
-      <div className="button-row">
+      <div className="hair aw-form__actions">
         <button
-          className="button button--primary"
+          className="btn btn--sm btn--primary"
           type="submit"
           disabled={isPending}
         >
           {isPending ? "Saving" : submitLabel}
         </button>
+        <Link className="btn btn--sm btn--secondary" href={cancelHref}>
+          Cancel
+        </Link>
+        {dangerAction ? (
+          <>
+            <span className="aw-form__spacer" />
+            {dangerAction}
+          </>
+        ) : null}
       </div>
     </form>
   );

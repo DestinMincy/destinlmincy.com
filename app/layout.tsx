@@ -5,7 +5,6 @@ import type { ReactNode } from "react";
 
 import "@/app/styles/tokens.css";
 import "@/app/styles/components.css";
-import "@/app/globals.css";
 import "@/app/styles/shells.css";
 import { site } from "@/lib/site";
 import { THEME_BOOTSTRAP_SCRIPT } from "@/lib/theme";

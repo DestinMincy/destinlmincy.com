@@ -1,0 +1,127 @@
+import { STEP_SOURCE_SELECT } from "@/lib/admin/steps";
+import { prisma } from "@/lib/db/client";
+import { formatPaymentGateAmount } from "@/lib/payment-gates/types";
+
+/**
+ * Read-only data for the relationship overview (A04): the step inputs, the
+ * projects table, portal access, and an activity feed built only from
+ * timestamps the schema already stores (no event log exists for these).
+ */
+export async function getRelationshipOverview(id: string) {
+  const relationship = await prisma.clientRelationship.findUnique({
+    where: { id },
+    select: {
+      ...STEP_SOURCE_SELECT,
+      legalName: true,
+      primaryContactEmail: true,
+      primaryContactPhone: true,
+      summary: true,
+      createdAt: true,
+      users: {
+        where: { status: { in: ["ACTIVE", "INVITED"] } },
+        orderBy: { createdAt: "asc" },
+        select: { id: true, email: true, name: true, status: true },
+      },
+      projects: {
+        where: { status: { not: "ARCHIVED" } },
+        orderBy: [{ createdAt: "desc" }],
+        select: {
+          id: true,
+          name: true,
+          status: true,
+          targetDate: true,
+          milestones: { select: { status: true } },
+        },
+      },
+    },
+  });
+  if (!relationship) return null;
+
+  const [approvals, readyMilestones, gates, contracts] = await Promise.all([
+    prisma.milestoneApproval.findMany({
+      where: { clientRelationshipId: id },
+      orderBy: { createdAt: "desc" },
+      take: 10,
+      select: {
+        id: true,
+        action: true,
+        actorName: true,
+        createdAt: true,
+        milestone: { select: { title: true } },
+      },
+    }),
+    prisma.milestone.findMany({
+      where: { clientRelationshipId: id, status: "READY_FOR_REVIEW" },
+      orderBy: { updatedAt: "desc" },
+      take: 10,
+      select: { id: true, title: true, updatedAt: true },
+    }),
+    prisma.paymentGate.findMany({
+      where: { clientRelationshipId: id, status: { in: ["ATTACHED", "PAID"] } },
+      orderBy: { updatedAt: "desc" },
+      take: 10,
+      select: { id: true, label: true, status: true, amount: true, currency: true, updatedAt: true },
+    }),
+    prisma.contract.findMany({
+      where: {
+        clientRelationshipId: id,
+        status: { in: ["SENT_FOR_SIGNING", "CLIENT_SIGNED", "COMPLETE"] },
+      },
+      orderBy: { updatedAt: "desc" },
+      take: 10,
+      select: {
+        id: true,
+        status: true,
+        updatedAt: true,
+        templateVersion: {
+          select: { versionNumber: true, contractTemplate: { select: { name: true } } },
+        },
+      },
+    }),
+  ]);
+
+  const activity: { key: string; at: Date; text: string }[] = [];
+  for (const a of approvals) {
+    const who = a.actorName ?? "The client";
+    activity.push({
+      key: `a-${a.id}`,
+      at: a.createdAt,
+      text:
+        a.action === "APPROVED"
+          ? `${who} approved “${a.milestone.title}”.`
+          : `${who} requested changes on “${a.milestone.title}”.`,
+    });
+  }
+  for (const m of readyMilestones) {
+    activity.push({ key: `m-${m.id}`, at: m.updatedAt, text: `You marked “${m.title}” ready for review.` });
+  }
+  for (const g of gates) {
+    const amount = formatPaymentGateAmount(g.amount, g.currency);
+    activity.push({
+      key: `g-${g.id}`,
+      at: g.updatedAt,
+      text:
+        g.status === "PAID"
+          ? `${g.label} paid${amount ? `, ${amount}` : ""}.`
+          : `${g.label} attached from Stripe.`,
+    });
+  }
+  for (const c of contracts) {
+    const name = c.templateVersion
+      ? `${c.templateVersion.contractTemplate.name} v${c.templateVersion.versionNumber}`
+      : "Contract";
+    const what =
+      c.status === "COMPLETE"
+        ? "signed by both parties"
+        : c.status === "CLIENT_SIGNED"
+          ? "signed by the client"
+          : "sent for signature";
+    activity.push({ key: `c-${c.id}`, at: c.updatedAt, text: `${name} ${what}.` });
+  }
+  activity.push({ key: "created", at: relationship.createdAt, text: "Relationship created." });
+  activity.sort((x, y) => y.at.getTime() - x.at.getTime());
+
+  return { relationship, activity: activity.slice(0, 6) };
+}
+
+export type RelationshipOverview = NonNullable<Awaited<ReturnType<typeof getRelationshipOverview>>>;

@@ -34,6 +34,25 @@ textarea {
   font-family: var(--font-body);
 }
 
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+/* Headings default to the display face; panel and form headings that the
+   boards set in body type use .panel__title or a page class. */
+h1,
+h2,
+h3 {
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-stretch: 112%;
+  letter-spacing: -0.02em;
+}
+
 a {
   color: var(--link);
   text-underline-offset: 0.16em;

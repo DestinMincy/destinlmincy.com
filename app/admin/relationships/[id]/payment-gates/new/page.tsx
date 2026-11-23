@@ -1,15 +1,17 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { PaymentGateForm } from "@/components/admin/PaymentGateForm";
+import { PageHead } from "@/components/admin/contracts/PageHead";
 import { requireAdminForPage } from "@/lib/auth/require-admin";
 import { getRelationshipIdentity, listProjects } from "@/lib/client-work/queries";
 import { createPaymentGateAction } from "@/lib/payment-gates/actions";
 import { EMPTY_PAYMENT_GATE_FORM_VALUES } from "@/lib/payment-gates/types";
 
+import "@/app/styles/admin-c.css";
+
 export const metadata: Metadata = {
-  title: "New payment gate",
+  title: "New payment",
 };
 
 interface NewPaymentGatePageProps {
@@ -35,28 +37,27 @@ export default async function NewPaymentGatePage({
     .filter((p) => p.status !== "ARCHIVED")
     .map((p) => ({ id: p.id, name: p.name }));
 
+  const base = `/admin/relationships/${id}`;
+
   return (
-    <div className="container section section--tight narrow admin-screen">
-      <nav aria-label="Breadcrumb">
-        <Link
-          className="admin-breadcrumb"
-          href={`/admin/relationships/${id}/payment-gates`}
-        >
-          Payment gates
-        </Link>
-      </nav>
+    <div className="ad-page">
+      <PageHead
+        crumbs={[
+          { label: "Relationships", href: "/admin/relationships" },
+          { label: relationship.name, href: base },
+          { label: "Payments", href: `${base}/payment-gates` },
+          { label: "New" },
+        ]}
+        title="New payment"
+      />
 
-      <header>
-        <p className="eyebrow">{relationship.name}</p>
-        <h1 className="admin-title">New payment gate</h1>
-      </header>
-
-      <div className="admin-panel">
+      <div className="ac-formcol">
         <PaymentGateForm
           action={createPaymentGateAction.bind(null, id)}
           initialValues={EMPTY_PAYMENT_GATE_FORM_VALUES}
           projects={activeProjects}
-          submitLabel="Add payment gate"
+          submitLabel="Add payment"
+          cancelHref={`${base}/payment-gates`}
         />
       </div>
     </div>

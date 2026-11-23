@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState } from "react";
 
 import { FormField } from "@/components/admin/FormField";
@@ -35,9 +36,9 @@ export function DeliverableForm({
   const values = state.status === "idle" ? initialValues : state.values;
 
   return (
-    <form className="admin-form" action={formAction} noValidate>
+    <form className="panel aw-form" action={formAction} noValidate>
       {state.formError ? (
-        <p className="form-error" role="alert">
+        <p className="notice notice--bad" role="alert">
           {state.formError}
         </p>
       ) : null}
@@ -46,6 +47,7 @@ export function DeliverableForm({
         {(control) => (
           <input
             {...control}
+            className="input"
             type="text"
             required
             maxLength={200}
@@ -59,6 +61,7 @@ export function DeliverableForm({
         {(control) => (
           <input
             {...control}
+            className="input"
             type="url"
             maxLength={2000}
             defaultValue={values.url}
@@ -67,17 +70,17 @@ export function DeliverableForm({
         )}
       </FormField>
 
-      <div className="button-row">
+      <div className="hair aw-form__actions">
         <button
-          className="button button--primary"
+          className="btn btn--sm btn--primary"
           type="submit"
           disabled={isPending}
         >
           {isPending ? "Saving" : submitLabel}
         </button>
-        <a className="button button--secondary" href={cancelHref}>
+        <Link className="btn btn--sm btn--secondary" href={cancelHref}>
           Cancel
-        </a>
+        </Link>
       </div>
     </form>
   );

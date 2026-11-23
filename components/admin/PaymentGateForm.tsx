@@ -1,14 +1,15 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState } from "react";
 
 import { FormField } from "@/components/admin/FormField";
+import { GATE_STATUS_LABEL } from "@/components/admin/contracts/format";
 import type {
   PaymentGateFormState,
   PaymentGateFormValues,
 } from "@/lib/payment-gates/types";
 import {
-  PAYMENT_GATE_STATUS_LABELS,
   PAYMENT_GATE_STATUS_VALUES,
   PAYMENT_GATE_TYPE_LABELS,
   PAYMENT_GATE_TYPE_VALUES,
@@ -29,13 +30,16 @@ interface PaymentGateFormProps {
   initialValues: PaymentGateFormValues;
   projects: ProjectOption[];
   submitLabel: string;
+  cancelHref: string;
 }
 
+/** A21: the payment (gate) form for both new and edit. */
 export function PaymentGateForm({
   action,
   initialValues,
   projects,
   submitLabel,
+  cancelHref,
 }: PaymentGateFormProps) {
   const [state, formAction, isPending] = useActionState(action, {
     status: "idle",
@@ -44,50 +48,38 @@ export function PaymentGateForm({
   });
 
   const values = state.status === "idle" ? initialValues : state.values;
+  const requiredError = state.errors.requiredBeforeWork;
 
   return (
-    <form className="admin-form" action={formAction} noValidate>
+    <form className="panel ac-formpanel" action={formAction} noValidate>
       {state.formError ? (
-        <p className="form-error" role="alert">
+        <p className="notice notice--bad" role="alert">
           {state.formError}
         </p>
       ) : null}
 
-      <div className="admin-form__row">
-        <FormField id="label" label="Label" error={state.errors.label}>
-          {(control) => (
-            <input
-              {...control}
-              type="text"
-              required
-              maxLength={200}
-              defaultValue={values.label}
-              placeholder="e.g. 50% deposit"
-            />
-          )}
-        </FormField>
+      <FormField id="label" label="Label" error={state.errors.label}>
+        {(control) => (
+          <input
+            {...control}
+            className="input"
+            type="text"
+            required
+            maxLength={200}
+            defaultValue={values.label}
+            placeholder="e.g. 50% deposit"
+          />
+        )}
+      </FormField>
 
-        <FormField id="status" label="Status" error={state.errors.status}>
-          {(control) => (
-            <select {...control} defaultValue={values.status}>
-              {PAYMENT_GATE_STATUS_VALUES.map((s) => (
-                <option key={s} value={s}>
-                  {PAYMENT_GATE_STATUS_LABELS[s]}
-                </option>
-              ))}
-            </select>
-          )}
-        </FormField>
-      </div>
-
-      <div className="admin-form__row">
+      <div className="ad-form__row">
         <FormField
           id="paymentType"
           label="Payment type"
           error={state.errors.paymentType}
         >
           {(control) => (
-            <select {...control} defaultValue={values.paymentType}>
+            <select {...control} className="select" defaultValue={values.paymentType}>
               {PAYMENT_GATE_TYPE_VALUES.map((t) => (
                 <option key={t} value={t}>
                   {PAYMENT_GATE_TYPE_LABELS[t]}
@@ -103,7 +95,7 @@ export function PaymentGateForm({
           error={state.errors.projectId}
         >
           {(control) => (
-            <select {...control} defaultValue={values.projectId}>
+            <select {...control} className="select" defaultValue={values.projectId}>
               <option value="">None</option>
               {projects.map((project) => (
                 <option key={project.id} value={project.id}>
@@ -115,7 +107,7 @@ export function PaymentGateForm({
         </FormField>
       </div>
 
-      <div className="admin-form__row">
+      <div className="ad-form__row">
         <FormField
           id="amount"
           label="Amount (optional)"
@@ -124,6 +116,7 @@ export function PaymentGateForm({
           {(control) => (
             <input
               {...control}
+              className="input"
               type="number"
               min="0"
               step="0.01"
@@ -141,6 +134,7 @@ export function PaymentGateForm({
           {(control) => (
             <input
               {...control}
+              className="input"
               type="text"
               maxLength={3}
               defaultValue={values.currency}
@@ -150,7 +144,7 @@ export function PaymentGateForm({
         </FormField>
       </div>
 
-      <div className="admin-form__row">
+      <div className="ad-form__row">
         <FormField
           id="dueDate"
           label="Due date (optional)"
@@ -159,72 +153,94 @@ export function PaymentGateForm({
           {(control) => (
             <input
               {...control}
+              className="input"
               type="date"
               defaultValue={values.dueDate}
             />
           )}
         </FormField>
 
-        <FormField
-          id="requiredBeforeWork"
-          label="Required before work begins"
-          error={state.errors.requiredBeforeWork}
-        >
+        <FormField id="status" label="Status" error={state.errors.status}>
           {(control) => (
-            <label className="checkbox-field">
-              <input
-                id={control.id}
-                name={control.name}
-                type="checkbox"
-                value="true"
-                defaultChecked={values.requiredBeforeWork}
-              />
-              Payment must be received before work starts
-            </label>
+            <select {...control} className="select" defaultValue={values.status}>
+              {PAYMENT_GATE_STATUS_VALUES.map((s) => (
+                <option key={s} value={s}>
+                  {GATE_STATUS_LABEL[s]}
+                </option>
+              ))}
+            </select>
           )}
         </FormField>
       </div>
 
-      <div className="admin-form__row">
-        <FormField
-          id="stripeUrl"
-          label="Stripe URL (optional)"
-          error={state.errors.stripeUrl}
-        >
-          {(control) => (
+      <div className="ac-check-row">
+        <label className="check">
+          <input
+            id="requiredBeforeWork"
+            name="requiredBeforeWork"
+            type="checkbox"
+            value="true"
+            defaultChecked={values.requiredBeforeWork}
+            aria-invalid={requiredError ? true : undefined}
+            aria-describedby={requiredError ? "requiredBeforeWork-error" : undefined}
+          />
+          Required before work begins
+        </label>
+        {requiredError ? (
+          <p className="field-error" id="requiredBeforeWork-error" role="alert">
+            {requiredError}
+          </p>
+        ) : null}
+      </div>
+
+      <p className="sub ac-section">Stripe</p>
+
+      <FormField
+        id="stripeId"
+        label="Stripe invoice / payment link ID (optional)"
+        error={state.errors.stripeId}
+      >
+        {(control) => (
+          <input
+            {...control}
+            className="input"
+            type="text"
+            defaultValue={values.stripeId}
+            placeholder="in_... or plink_..."
+          />
+        )}
+      </FormField>
+
+      <FormField
+        id="stripeUrl"
+        label="Stripe URL (optional)"
+        error={state.errors.stripeUrl}
+      >
+        {(control) => (
+          <>
             <input
               {...control}
+              className="input"
               type="url"
               defaultValue={values.stripeUrl}
               placeholder="https://invoice.stripe.com/i/..."
             />
-          )}
-        </FormField>
+            <p className="help">This is the link the client’s Pay invoice button opens.</p>
+          </>
+        )}
+      </FormField>
 
-        <FormField
-          id="stripeId"
-          label="Stripe invoice / payment link ID (optional)"
-          error={state.errors.stripeId}
-        >
-          {(control) => (
-            <input
-              {...control}
-              type="text"
-              defaultValue={values.stripeId}
-              placeholder="in_... or plink_..."
-            />
-          )}
-        </FormField>
-      </div>
-
-      <div className="button-row">
+      <div className="ac-actions">
         <button
-          className="button button--primary"
+          className="btn btn--sm btn--primary"
           type="submit"
           disabled={isPending}
         >
           {isPending ? "Saving" : submitLabel}
         </button>
+        <Link className="btn btn--sm btn--secondary" href={cancelHref}>
+          Cancel
+        </Link>
       </div>
     </form>
   );

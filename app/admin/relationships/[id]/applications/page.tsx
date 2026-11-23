@@ -2,23 +2,31 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { archiveApplicationSiteAction } from "@/app/admin/relationships/work-actions";
-import { ArchiveButton } from "@/components/admin/ArchiveButton";
 import { ApplicationSiteStatusBadge } from "@/components/admin/ClientWorkStatusBadge";
+import { RelationshipHeader } from "@/components/admin/RelationshipHeader";
+import { displayUrl } from "@/components/admin/work/format";
+import { getRelationshipHeader } from "@/components/admin/work/queries";
 import { requireAdminForPage } from "@/lib/auth/require-admin";
-import { clientWorkDateFormatter } from "@/lib/client-work/format";
-import {
-  getRelationshipIdentity,
-  listApplicationSites,
-} from "@/lib/client-work/queries";
+import { listApplicationSites } from "@/lib/client-work/queries";
 import { APPLICATION_SITE_TYPE_LABELS } from "@/lib/client-work/types";
 
+import "@/app/styles/admin-b.css";
+
 export const metadata: Metadata = {
-  title: "Applications and sites",
+  title: "Sites and apps",
 };
 
 interface ApplicationSitesPageProps {
   params: Promise<{ id: string }>;
+}
+
+function UrlCell({ url }: { url: string | null }) {
+  if (!url) return <>None</>;
+  return (
+    <a className="aw-url" href={url} target="_blank" rel="noreferrer" title={url}>
+      {displayUrl(url)}
+    </a>
+  );
 }
 
 export default async function ApplicationSitesPage({
@@ -27,7 +35,7 @@ export default async function ApplicationSitesPage({
   await requireAdminForPage();
   const { id } = await params;
   const [relationship, applications] = await Promise.all([
-    getRelationshipIdentity(id),
+    getRelationshipHeader(id),
     listApplicationSites(id),
   ]);
 
@@ -36,101 +44,68 @@ export default async function ApplicationSitesPage({
   }
 
   return (
-    <div className="container section section--tight admin-screen">
-      <nav aria-label="Breadcrumb">
-        <Link className="admin-breadcrumb" href={`/admin/relationships/${id}`}>
-          {relationship.name}
-        </Link>
-      </nav>
+    <div className="ad-page">
+      <RelationshipHeader relationship={relationship} tab="applications" />
 
-      <header className="admin-head">
-        <div>
-          <p className="eyebrow">Applications and sites</p>
-          <h1 className="admin-title">
-            {applications.length === 1
-              ? "1 application or site"
-              : `${applications.length} applications and sites`}
-          </h1>
-        </div>
+      <div className="aw-toolbar">
         <Link
-          className="button button--primary"
+          className="btn btn--sm btn--secondary"
           href={`/admin/relationships/${id}/applications/new`}
         >
-          New application or site
+          Add site or app
         </Link>
-      </header>
+      </div>
 
-      {applications.length === 0 ? (
-        <div className="admin-panel admin-empty">
-          <h2>No applications or sites yet</h2>
-          <p>
-            Add the assets this relationship owns or operates. Projects can
-            then attach to an existing asset.
+      <div className="panel panel--clip">
+        {applications.length === 0 ? (
+          <p className="ad-empty">
+            No sites or apps yet. Add the assets this relationship owns or
+            operates, so projects can attach to them.
           </p>
-        </div>
-      ) : (
-        <div className="admin-table-wrap">
-          <table className="admin-table">
+        ) : (
+          <table className="tbl">
             <thead>
               <tr>
                 <th scope="col">Name</th>
                 <th scope="col">Type</th>
                 <th scope="col">Production</th>
-                <th scope="col">Projects</th>
+                <th scope="col">Staging</th>
+                <th scope="col">Repository</th>
                 <th scope="col">Status</th>
-                <th scope="col">Updated</th>
-                <th scope="col">
-                  <span className="visually-hidden">Actions</span>
-                </th>
               </tr>
             </thead>
             <tbody>
               {applications.map((application) => (
                 <tr key={application.id}>
-                  <td>
+                  <td data-label="Name">
                     <Link
+                      className="aw-name"
                       href={`/admin/relationships/${id}/applications/${application.id}/edit`}
                     >
                       {application.name}
                     </Link>
                   </td>
-                  <td>{APPLICATION_SITE_TYPE_LABELS[application.type]}</td>
-                  <td>
-                    {application.productionUrl ? (
-                      <a
-                        href={application.productionUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        Visit
-                      </a>
-                    ) : (
-                      <span className="admin-table__none">None</span>
-                    )}
+                  <td data-label="Type">
+                    {APPLICATION_SITE_TYPE_LABELS[application.type]}
                   </td>
-                  <td>{application._count.projects}</td>
-                  <td>
+                  <td data-label="Production">
+                    <UrlCell url={application.productionUrl} />
+                  </td>
+                  <td data-label="Staging">
+                    <UrlCell url={application.stagingUrl} />
+                  </td>
+                  <td data-label="Repository">
+                    <UrlCell url={application.repositoryUrl} />
+                  </td>
+                  <td data-label="Status">
                     <ApplicationSiteStatusBadge status={application.status} />
-                  </td>
-                  <td>{clientWorkDateFormatter.format(application.updatedAt)}</td>
-                  <td className="admin-table__actions">
-                    {application.status === "ACTIVE" ? (
-                      <ArchiveButton
-                        action={archiveApplicationSiteAction.bind(
-                          null,
-                          id,
-                          application.id,
-                        )}
-                        label={application.name}
-                      />
-                    ) : null}
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 }

@@ -101,7 +101,11 @@ Set DocuSign up in this order:
 
 ## Stripe
 
-No Stripe variables. v1 does not call the Stripe API: payment gates store a Stripe invoice or payment-link URL and ID that you paste in by hand, and you mark them paid yourself (`context/architecture.md`, Payment And Subscription Flow; `context/project-overview.md`, Deferred). `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` were removed from `.env.example` and `docs/deployment.md` because nothing reads them. You only need a Stripe account to create the invoices or payment links you paste.
+| Variable | Required | Used for | Where to get it | Example |
+| --- | --- | --- | --- | --- |
+| `STRIPE_SECRET_KEY` | Optional | Admin Today "Signals": the "Stripe: connected" line. One `accounts.retrieveCurrent` call, cached for ten minutes. Without it the line reads not configured | Stripe dashboard, Developers, API keys (a restricted key with account read access is enough) | empty |
+
+Payments themselves still do not call the Stripe API: payment gates store a Stripe invoice or payment-link URL and ID that you paste in by hand, and you mark them paid yourself (`context/architecture.md`, Payment And Subscription Flow; `context/project-overview.md`, Deferred). The key above is only a connection check (Unit 17, owner decision 2026-11-20).
 
 ## Test-only variables
 

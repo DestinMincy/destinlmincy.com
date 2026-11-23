@@ -1,16 +1,18 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { PaymentGateForm } from "@/components/admin/PaymentGateForm";
+import { PageHead } from "@/components/admin/contracts/PageHead";
 import { requireAdminForPage } from "@/lib/auth/require-admin";
 import { dateToInputValue } from "@/lib/client-work/format";
 import { getRelationshipIdentity, listProjects } from "@/lib/client-work/queries";
 import { updatePaymentGateAction } from "@/lib/payment-gates/actions";
 import { getPaymentGate } from "@/lib/payment-gates/queries";
 
+import "@/app/styles/admin-c.css";
+
 export const metadata: Metadata = {
-  title: "Edit payment gate",
+  title: "Edit payment",
 };
 
 interface EditPaymentGatePageProps {
@@ -38,23 +40,22 @@ export default async function EditPaymentGatePage({
     .filter((p) => p.status !== "ARCHIVED" || p.id === gate.projectId)
     .map((p) => ({ id: p.id, name: p.name }));
 
+  const base = `/admin/relationships/${id}`;
+
   return (
-    <div className="container section section--tight narrow admin-screen">
-      <nav aria-label="Breadcrumb">
-        <Link
-          className="admin-breadcrumb"
-          href={`/admin/relationships/${id}/payment-gates`}
-        >
-          Payment gates
-        </Link>
-      </nav>
+    <div className="ad-page">
+      <PageHead
+        crumbs={[
+          { label: "Relationships", href: "/admin/relationships" },
+          { label: relationship.name, href: base },
+          { label: "Payments", href: `${base}/payment-gates` },
+          { label: gate.label },
+          { label: "Edit" },
+        ]}
+        title="Edit payment"
+      />
 
-      <header>
-        <p className="eyebrow">{relationship.name}</p>
-        <h1 className="admin-title">{gate.label}</h1>
-      </header>
-
-      <div className="admin-panel">
+      <div className="ac-formcol">
         <PaymentGateForm
           action={updatePaymentGateAction.bind(null, id, gateId)}
           initialValues={{
@@ -70,7 +71,8 @@ export default async function EditPaymentGatePage({
             stripeId: gate.stripeId ?? "",
           }}
           projects={projectOptions}
-          submitLabel="Save payment gate"
+          submitLabel="Save payment"
+          cancelHref={`${base}/payment-gates`}
         />
       </div>
     </div>

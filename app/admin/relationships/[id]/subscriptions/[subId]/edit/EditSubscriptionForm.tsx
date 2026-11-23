@@ -3,12 +3,19 @@
 import Link from "next/link";
 import { useActionState } from "react";
 
+import {
+  SERVICE_TYPE_LABEL,
+  SUBSCRIPTION_STATUS_LABEL,
+} from "@/components/admin/contracts/format";
+import { SubscriptionReferenceStatus } from "@/lib/generated/prisma/enums";
+
 import type { SubscriptionFormState } from "../../actions";
 import { updateSubscriptionAction } from "../../actions";
 
 interface EditSubscriptionFormProps {
   clientRelationshipId: string;
   subscriptionId: string;
+  serviceType: string;
   defaultValues: {
     status: string;
     clerkSubscriptionId: string;
@@ -18,10 +25,17 @@ interface EditSubscriptionFormProps {
 }
 
 const EMPTY_STATE: SubscriptionFormState = { status: "idle", errors: {} };
+const STATUSES = Object.values(SubscriptionReferenceStatus);
 
+/**
+ * A23 edit form. "Cancel subscription" submits a separate form through the
+ * same update action with status CANCELED and the saved values, so unsaved
+ * edits in the main form are not sent with it.
+ */
 export function EditSubscriptionForm({
   clientRelationshipId,
   subscriptionId,
+  serviceType,
   defaultValues,
 }: EditSubscriptionFormProps) {
   const boundAction = updateSubscriptionAction.bind(
@@ -33,74 +47,97 @@ export function EditSubscriptionForm({
     SubscriptionFormState,
     FormData
   >(boundAction, EMPTY_STATE);
+  const [cancelState, cancelAction, isCanceling] = useActionState<
+    SubscriptionFormState,
+    FormData
+  >(boundAction, EMPTY_STATE);
+
+  const formError = state.formError ?? cancelState.formError;
+  const cancelFormId = `cancel-subscription-${subscriptionId}`;
 
   return (
-    <div className="admin-panel">
-      <form className="admin-form" action={formAction} noValidate>
-        {state.formError ? (
-          <p className="admin-form__error">{state.formError}</p>
+    <>
+      <form className="panel ac-formpanel" action={formAction} noValidate>
+        {formError ? (
+          <p className="notice notice--bad" role="alert">
+            {formError}
+          </p>
         ) : null}
 
-        <div className="admin-form__row">
+        <div className="ad-form__row">
+          <div className="field">
+            <label htmlFor="serviceType">Service type</label>
+            <select
+              id="serviceType"
+              className="select"
+              disabled
+              defaultValue={serviceType}
+            >
+              <option value={serviceType}>
+                {SERVICE_TYPE_LABEL[serviceType] ?? serviceType}
+              </option>
+            </select>
+          </div>
+
           <div className="field">
             <label htmlFor="status">Status</label>
             <select
               id="status"
               name="status"
+              className="select"
               defaultValue={defaultValues.status}
+              aria-invalid={state.errors.status ? true : undefined}
               aria-describedby={state.errors.status ? "status-error" : undefined}
             >
-              <option value="ACTIVE">Active</option>
-              <option value="PAST_DUE">Past due</option>
-              <option value="CANCELED">Canceled</option>
-              <option value="PAUSED">Paused</option>
-              <option value="OVERRIDDEN">Admin override</option>
+              {STATUSES.map((status) => (
+                <option key={status} value={status}>
+                  {SUBSCRIPTION_STATUS_LABEL[status]}
+                </option>
+              ))}
             </select>
             {state.errors.status ? (
-              <span id="status-error" className="admin-form__error">
+              <p id="status-error" className="field-error" role="alert">
                 {state.errors.status}
-              </span>
+              </p>
             ) : null}
           </div>
         </div>
 
-        <div className="admin-form__row">
-          <div className="field">
-            <label htmlFor="clerkSubscriptionId">
-              Clerk subscription ID (optional)
-            </label>
-            <input
-              id="clerkSubscriptionId"
-              name="clerkSubscriptionId"
-              type="text"
-              defaultValue={defaultValues.clerkSubscriptionId}
-              placeholder="sub_xxxxxxxxxxxx"
-            />
-          </div>
-
-          <div className="field">
-            <label htmlFor="entitlementKey">
-              Entitlement key (optional)
-            </label>
-            <input
-              id="entitlementKey"
-              name="entitlementKey"
-              type="text"
-              defaultValue={defaultValues.entitlementKey}
-              placeholder="e.g. hosting-basic"
-            />
-          </div>
+        <div className="field">
+          <label htmlFor="clerkSubscriptionId">
+            Clerk subscription ID (optional)
+          </label>
+          <input
+            id="clerkSubscriptionId"
+            name="clerkSubscriptionId"
+            className="input"
+            type="text"
+            defaultValue={defaultValues.clerkSubscriptionId}
+            placeholder="sub_xxxxxxxxxxxx"
+          />
         </div>
 
         <div className="field">
-          <label htmlFor="currentPeriodEndsAt">
-            Current period end date (optional)
-          </label>
+          <label htmlFor="entitlementKey">Entitlement key (optional)</label>
+          <input
+            id="entitlementKey"
+            name="entitlementKey"
+            className="input"
+            type="text"
+            defaultValue={defaultValues.entitlementKey}
+            placeholder="e.g. hosting-basic"
+          />
+        </div>
+
+        <div className="field">
+          <label htmlFor="currentPeriodEndsAt">Current period ends</label>
           <input
             id="currentPeriodEndsAt"
             name="currentPeriodEndsAt"
+            className="input"
             type="date"
             defaultValue={defaultValues.currentPeriodEndsAt}
+            aria-invalid={state.errors.currentPeriodEndsAt ? true : undefined}
             aria-describedby={
               state.errors.currentPeriodEndsAt
                 ? "currentPeriodEndsAt-error"
@@ -108,32 +145,62 @@ export function EditSubscriptionForm({
             }
           />
           {state.errors.currentPeriodEndsAt ? (
-            <span id="currentPeriodEndsAt-error" className="admin-form__error">
+            <p id="currentPeriodEndsAt-error" className="field-error" role="alert">
               {state.errors.currentPeriodEndsAt}
-            </span>
+            </p>
           ) : null}
-          <p className="field-hint">
-            When canceled, access continues until this date. Set to override
-            default billing behavior.
-          </p>
         </div>
 
-        <div className="button-row">
+        <div className="ac-actions">
           <button
-            className="button button--primary"
+            className="btn btn--sm btn--primary"
             type="submit"
-            disabled={isPending}
+            disabled={isPending || isCanceling}
           >
-            {isPending ? "Saving…" : "Save changes"}
+            {isPending ? "Saving" : "Save subscription"}
           </button>
           <Link
-            className="button button--secondary"
+            className="btn btn--sm btn--secondary"
             href={`/admin/relationships/${clientRelationshipId}/subscriptions`}
           >
             Cancel
           </Link>
+          {defaultValues.status !== "CANCELED" ? (
+            <>
+              <span className="ac-actions__spacer" />
+              <button
+                className="btn btn--sm btn--danger"
+                type="submit"
+                form={cancelFormId}
+                disabled={isPending || isCanceling}
+              >
+                {isCanceling ? "Canceling" : "Cancel subscription"}
+              </button>
+            </>
+          ) : null}
         </div>
       </form>
-    </div>
+
+      {defaultValues.status !== "CANCELED" ? (
+        <form id={cancelFormId} action={cancelAction} hidden>
+          <input type="hidden" name="status" value="CANCELED" />
+          <input
+            type="hidden"
+            name="clerkSubscriptionId"
+            value={defaultValues.clerkSubscriptionId}
+          />
+          <input
+            type="hidden"
+            name="entitlementKey"
+            value={defaultValues.entitlementKey}
+          />
+          <input
+            type="hidden"
+            name="currentPeriodEndsAt"
+            value={defaultValues.currentPeriodEndsAt}
+          />
+        </form>
+      ) : null}
+    </>
   );
 }

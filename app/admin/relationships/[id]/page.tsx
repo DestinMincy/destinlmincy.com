@@ -9,477 +9,300 @@ import {
 } from "@/app/admin/relationships/actions";
 import { AttachClientUserForm } from "@/components/admin/AttachClientUserForm";
 import { LifecycleControl } from "@/components/admin/LifecycleControl";
+import { RelationshipHeader } from "@/components/admin/RelationshipHeader";
 import { RemoveMembershipButton } from "@/components/admin/RemoveMembershipButton";
-import { StatusBadge } from "@/components/admin/StatusBadge";
+import { firstName, shortDate, shortDay } from "@/lib/admin/format";
+import { getRelationshipOverview } from "@/lib/admin/relationship";
+import { deriveSteps, stepHref, stepTitle } from "@/lib/admin/steps";
+import type { Step } from "@/lib/admin/steps";
 import { requireAdminForPage } from "@/lib/auth/require-admin";
-import { clientWorkDateFormatter } from "@/lib/client-work/format";
-import { getRelationshipHubData } from "@/lib/client-work/hub-queries";
-import { getClientRelationshipWithUsers } from "@/lib/relationships/queries";
-import { relationshipDateFormatter } from "@/lib/relationships/format";
-import {
-  MILESTONE_STATUS_LABELS,
-  MILESTONE_STATUS_TONE,
-} from "@/lib/milestones/types";
+import { PROJECT_STATUS_LABELS, PROJECT_STATUS_TONE } from "@/lib/client-work/types";
+
+import "@/app/styles/admin-a.css";
 
 export const metadata: Metadata = {
-  title: "Client relationship",
+  title: "Relationship",
 };
+
+const PROJECT_PILL = { neutral: "neutral", signal: "blue", success: "ok", muted: "outline" } as const;
 
 interface RelationshipDetailPageProps {
   params: Promise<{ id: string }>;
 }
 
-export default async function RelationshipDetailPage({
-  params,
-}: RelationshipDetailPageProps) {
+function stepRow(step: Step, waitingOn: string) {
+  const href = stepHref(step);
+  switch (step.kind) {
+    case "send-proposal":
+      return { title: stepTitle(step), detail: null, pill: ["Proposal", "blue"], action: null };
+    case "generate-contract":
+      return { title: stepTitle(step), detail: null, pill: ["Contracted", "blue"], action: ["Generate", href] };
+    case "changes-requested":
+      return {
+        title: stepTitle(step),
+        detail: step.note ? `“${step.note}”` : null,
+        pill: ["Changes", "bad"],
+        action: ["Reply", href],
+      };
+    case "milestone-review":
+      return {
+        title: `Milestone review: ${step.title}`,
+        detail: `Waiting on ${waitingOn} since ${shortDate(step.since)}`,
+        pill: ["Client", "gold"],
+        action: null,
+      };
+    case "contract-signing":
+      return {
+        title: stepTitle(step),
+        detail: `Waiting on ${waitingOn} since ${shortDate(step.since)}`,
+        pill: ["Client", "gold"],
+        action: null,
+      };
+    case "gate-unpaid":
+      return {
+        title: step.label,
+        detail: [step.amount, step.dueDate ? `due ${shortDay(step.dueDate)}` : null].filter(Boolean).join(", ") || null,
+        pill: ["Invoice sent", "gold"],
+        action: ["Open", href],
+      };
+  }
+}
+
+function stepKey(step: Step): string {
+  switch (step.kind) {
+    case "changes-requested":
+    case "milestone-review":
+      return `${step.kind}-${step.milestoneId}`;
+    case "contract-signing":
+      return `${step.kind}-${step.contractId}`;
+    case "gate-unpaid":
+      return `${step.kind}-${step.gateId}`;
+    default:
+      return step.kind;
+  }
+}
+
+export default async function RelationshipDetailPage({ params }: RelationshipDetailPageProps) {
   await requireAdminForPage();
 
   const { id } = await params;
-  const [relationship, hubData] = await Promise.all([
-    getClientRelationshipWithUsers(id),
-    getRelationshipHubData(id),
-  ]);
+  const overview = await getRelationshipOverview(id);
 
-  if (!relationship || !hubData) {
+  if (!overview) {
     notFound();
   }
 
-  const activeUsers = relationship.users.filter(
-    (user) => user.status === "ACTIVE",
-  );
-  const removedUsers = relationship.users.filter(
-    (user) => user.status === "REMOVED",
-  );
-
-  const {
-    pendingPaymentGates,
-    overdueMilestones,
-    projectStatusCounts,
-  } = hubData;
-
-  const hasActionItems =
-    pendingPaymentGates.length > 0 || overdueMilestones.length > 0;
-
-  const projectDetailMap = projectStatusCounts.reduce<Record<string, number>>(
-    (acc, row) => {
-      acc[row.status] = row._count._all;
-      return acc;
-    },
-    {},
-  );
-
-  const projectSummaryParts = Object.entries(projectDetailMap)
-    .map(([status, count]) => `${count} ${status.toLowerCase().replace("_", " ")}`)
-    .join(", ");
+  const { relationship, activity } = overview;
+  const base = `/admin/relationships/${relationship.id}`;
+  const steps = deriveSteps(relationship);
+  const waitingOn = firstName(relationship.primaryContactName) ?? "the client";
 
   return (
-    <div className="container section section--tight admin-screen">
-      <nav aria-label="Breadcrumb">
-        <Link className="admin-breadcrumb" href="/admin/relationships">
-          Client relationships
-        </Link>
-      </nav>
+    <div className="ad-page">
+      <RelationshipHeader relationship={relationship} tab="overview" />
 
-      <header className="admin-head">
-        <div>
-          <p className="eyebrow">Relationship</p>
-          <h1 className="admin-title">{relationship.name}</h1>
-          {relationship.legalName ? (
-            <p className="admin-head__meta">{relationship.legalName}</p>
-          ) : null}
-        </div>
-        <Link
-          className="button button--secondary button--compact"
-          href={`/admin/relationships/${relationship.id}/edit`}
-        >
-          Edit details
-        </Link>
-      </header>
+      <div className="ar-overview">
+        <div className="ar-col">
+          <section className="panel panel--clip" aria-labelledby="ar-steps">
+            <div className="panel__head">
+              <h2 className="panel__title" id="ar-steps">
+                Next steps
+              </h2>
+            </div>
+            {steps.length === 0 ? (
+              <p className="ad-empty">Nothing is waiting.</p>
+            ) : (
+              <ul className="at-rows">
+                {steps.map((step) => {
+                  const row = stepRow(step, waitingOn);
+                  return (
+                    <li key={stepKey(step)} className="at-row">
+                      <div className="at-row__text">
+                        <p className="at-row__title">{row.title}</p>
+                        {row.detail ? <p className="lbl">{row.detail}</p> : null}
+                      </div>
+                      <span className={`pill pill--${row.pill[1]}`}>{row.pill[0]}</span>
+                      {row.action ? (
+                        <Link className="btn btn--sm btn--secondary" href={row.action[1]}>
+                          {row.action[0]}
+                        </Link>
+                      ) : (
+                        <span />
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
 
-      {/* Section navigation */}
-      <nav aria-label="Sections" className="admin-section-nav">
-        {[
-          { href: "#overview", label: "Overview" },
-          { href: "#applications", label: "Applications" },
-          { href: "#projects", label: "Projects" },
-          { href: "#contracts", label: "Contracts" },
-          { href: "#payment-gates", label: "Payment gates" },
-          { href: "#milestones", label: "Milestones" },
-          { href: "#subscriptions", label: "Subscriptions" },
-          { href: "#deliverables", label: "Deliverables" },
-          { href: "#users", label: "Users" },
-        ].map(({ href, label }) => (
-          <a key={href} href={href} className="admin-section-nav__link">
-            {label}
-          </a>
-        ))}
-      </nav>
+          <section className="panel panel--clip" aria-labelledby="ar-projects">
+            <div className="panel__head">
+              <h2 className="panel__title" id="ar-projects">
+                Projects
+              </h2>
+              <Link className="btn btn--sm btn--secondary" href={`${base}/projects/new`}>
+                New project
+              </Link>
+            </div>
+            {relationship.projects.length === 0 ? (
+              <p className="ad-empty">No projects yet.</p>
+            ) : (
+              <table className="tbl">
+                <thead>
+                  <tr>
+                    <th scope="col">Project</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Milestones</th>
+                    <th scope="col">Target</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {relationship.projects.map((p) => {
+                    const done = p.milestones.filter((m) => m.status === "APPROVED" || m.status === "COMPLETE").length;
+                    return (
+                      <tr key={p.id}>
+                        <td data-label="Project">
+                          <Link className="ar-name" href={`${base}/projects/${p.id}`}>
+                            {p.name}
+                          </Link>
+                        </td>
+                        <td data-label="Status">
+                          <span className={`pill pill--${PROJECT_PILL[PROJECT_STATUS_TONE[p.status]]}`}>
+                            {PROJECT_STATUS_LABELS[p.status]}
+                          </span>
+                        </td>
+                        <td data-label="Milestones">
+                          {done} of {p.milestones.length}
+                        </td>
+                        <td data-label="Target">
+                          <span className="tab">{p.targetDate ? shortDay(p.targetDate) : "None"}</span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
+          </section>
 
-      {/* Action items */}
-      {hasActionItems ? (
-        <section
-          className="admin-panel admin-panel--signal"
-          id="action-items"
-          aria-labelledby="action-items-heading"
-        >
-          <h2 className="admin-panel__title" id="action-items-heading">
-            Action items
-          </h2>
-
-          {pendingPaymentGates.length > 0 ? (
-            <div>
-              <h3 className="admin-panel__subtitle">
-                Pending payment gates ({pendingPaymentGates.length})
-              </h3>
-              <ul className="admin-action-list">
-                {pendingPaymentGates.map((gate) => (
-                  <li key={gate.id}>
-                    <Link
-                      href={`/admin/relationships/${id}/payment-gates`}
-                    >
-                      {gate.label}
-                    </Link>
+          <section className="panel panel--clip" aria-labelledby="ar-activity">
+            <div className="panel__head">
+              <h2 className="panel__title" id="ar-activity">
+                Activity
+              </h2>
+            </div>
+            <div className="panel__body">
+              <ol className="ar-activity">
+                {activity.map((item) => (
+                  <li key={item.key}>
+                    <p className="lbl tab">{shortDate(item.at)}</p>
+                    <p>{item.text}</p>
                   </li>
                 ))}
-              </ul>
+              </ol>
             </div>
-          ) : null}
-
-          {overdueMilestones.length > 0 ? (
-            <div>
-              <h3 className="admin-panel__subtitle">
-                Overdue milestones ({overdueMilestones.length})
-              </h3>
-              <ul className="admin-action-list">
-                {overdueMilestones.map((milestone) => (
-                  <li key={milestone.id}>
-                    <Link
-                      href={`/admin/relationships/${id}/projects/${milestone.projectId}/milestones/${milestone.id}`}
-                    >
-                      {milestone.title}
-                    </Link>
-                    {milestone.targetDate ? (
-                      <span className="admin-table__sub">
-                        Target: {clientWorkDateFormatter.format(milestone.targetDate)}
-                      </span>
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-        </section>
-      ) : null}
-
-      {/* Overview */}
-      <div className="admin-grid" id="overview">
-        <div className="admin-panel">
-          <h2 className="admin-panel__title">Status</h2>
-          <LifecycleControl
-            action={updateLifecycleAction.bind(null, relationship.id)}
-            current={relationship.lifecycle}
-          />
-          {relationship.summary ? (
-            <div className="admin-summary">
-              <h3 className="admin-panel__subtitle">Notes</h3>
-              <p>{relationship.summary}</p>
-            </div>
-          ) : null}
+          </section>
         </div>
 
-        <div className="admin-panel">
-          <h2 className="admin-panel__title">Contact</h2>
-          <dl className="admin-dl">
-            <div>
-              <dt>Name</dt>
-              <dd>
-                {relationship.primaryContactName || (
-                  <span className="admin-table__none">None</span>
-                )}
-              </dd>
+        <div className="ar-col">
+          <section className="panel panel--clip" aria-labelledby="ar-lifecycle">
+            <div className="panel__head">
+              <h2 className="panel__title" id="ar-lifecycle">
+                Lifecycle
+              </h2>
             </div>
-            <div>
-              <dt>Email</dt>
-              <dd>
-                {relationship.primaryContactEmail ? (
-                  <a href={`mailto:${relationship.primaryContactEmail}`}>
-                    {relationship.primaryContactEmail}
-                  </a>
-                ) : (
-                  <span className="admin-table__none">None</span>
-                )}
-              </dd>
+            <div className="panel__body">
+              <LifecycleControl
+                action={updateLifecycleAction.bind(null, relationship.id)}
+                current={relationship.lifecycle}
+              />
             </div>
-            <div>
-              <dt>Phone</dt>
-              <dd>
-                {relationship.primaryContactPhone || (
-                  <span className="admin-table__none">None</span>
-                )}
-              </dd>
+          </section>
+
+          <section className="panel panel--clip" aria-labelledby="ar-contact">
+            <div className="panel__head">
+              <h2 className="panel__title" id="ar-contact">
+                Contact
+              </h2>
             </div>
-            <div>
-              <dt>Created</dt>
-              <dd>{relationshipDateFormatter.format(relationship.createdAt)}</dd>
+            <div className="panel__body">
+              <dl className="ad-dl">
+                <dt>Name</dt>
+                <dd>{relationship.primaryContactName || "None"}</dd>
+                <dt>Email</dt>
+                <dd>
+                  {relationship.primaryContactEmail ? (
+                    <a href={`mailto:${relationship.primaryContactEmail}`}>{relationship.primaryContactEmail}</a>
+                  ) : (
+                    "None"
+                  )}
+                </dd>
+                <dt>Phone</dt>
+                <dd className="tab">{relationship.primaryContactPhone || "None"}</dd>
+                <dt>Legal name</dt>
+                <dd>{relationship.legalName || "None"}</dd>
+              </dl>
             </div>
-            <div>
-              <dt>Updated</dt>
-              <dd>{relationshipDateFormatter.format(relationship.updatedAt)}</dd>
+          </section>
+
+          <section className="panel panel--clip" aria-labelledby="ar-portal">
+            <div className="panel__head">
+              <h2 className="panel__title" id="ar-portal">
+                Portal access
+              </h2>
             </div>
-          </dl>
+            {relationship.users.length > 0 ? (
+              <table className="tbl ar-users">
+                <thead>
+                  <tr>
+                    <th scope="col">User</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">
+                      <span className="sr-only">Actions</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {relationship.users.map((user) => (
+                    <tr key={user.id}>
+                      <td data-label="User">{user.email}</td>
+                      <td data-label="Status">
+                        {user.status === "INVITED" ? (
+                          <span className="pill pill--neutral">Invited</span>
+                        ) : (
+                          <span className="pill pill--ok">Active</span>
+                        )}
+                      </td>
+                      <td data-label="">
+                        <RemoveMembershipButton
+                          action={removeClientUserAction.bind(null, relationship.id, user.id)}
+                          label={user.name ? `${user.name} (${user.email})` : user.email}
+                        />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : null}
+            <AttachClientUserForm action={attachClientUserAction.bind(null, relationship.id)} />
+          </section>
+
+          <section className="panel panel--clip" aria-labelledby="ar-notes">
+            <div className="panel__head">
+              <h2 className="panel__title" id="ar-notes">
+                Notes
+              </h2>
+              <Link className="btn btn--sm btn--quiet" href={`${base}/edit`}>
+                Edit
+              </Link>
+            </div>
+            <div className="panel__body">
+              <p className="ar-summary">{relationship.summary || "None"}</p>
+            </div>
+          </section>
         </div>
       </div>
-
-      {/* Section summaries */}
-      <section className="admin-panel" id="applications" aria-labelledby="applications-heading">
-        <div className="admin-panel__head">
-          <h2 className="admin-panel__title" id="applications-heading">
-            Applications and sites
-          </h2>
-        </div>
-        <div className="admin-work-links">
-          <Link href={`/admin/relationships/${id}/applications`}>
-            <span>Active applications and sites</span>
-            <strong>{hubData.relationship._count.applications}</strong>
-          </Link>
-          <Link href={`/admin/relationships/${id}/applications/new`}>
-            <span>Add new application or site</span>
-            <strong>+</strong>
-          </Link>
-        </div>
-      </section>
-
-      <section className="admin-panel" id="projects" aria-labelledby="projects-heading">
-        <div className="admin-panel__head">
-          <h2 className="admin-panel__title" id="projects-heading">
-            Projects
-          </h2>
-          {projectSummaryParts ? (
-            <p className="admin-head__meta">{projectSummaryParts}</p>
-          ) : null}
-        </div>
-        <div className="admin-work-links">
-          <Link href={`/admin/relationships/${id}/projects`}>
-            <span>Active projects</span>
-            <strong>{hubData.relationship._count.projects}</strong>
-          </Link>
-          <Link href={`/admin/relationships/${id}/projects/new`}>
-            <span>Add new project</span>
-            <strong>+</strong>
-          </Link>
-        </div>
-      </section>
-
-      <section className="admin-panel" id="contracts" aria-labelledby="contracts-heading">
-        <div className="admin-panel__head">
-          <h2 className="admin-panel__title" id="contracts-heading">
-            Contracts
-          </h2>
-        </div>
-        <div className="admin-work-links">
-          <Link href={`/admin/relationships/${id}/contracts`}>
-            <span>Contract templates</span>
-            <strong>{hubData.relationship._count.contractTemplates}</strong>
-          </Link>
-          <Link href={`/admin/relationships/${id}/contracts/templates/new`}>
-            <span>New template</span>
-            <strong>+</strong>
-          </Link>
-        </div>
-      </section>
-
-      <section className="admin-panel" id="payment-gates" aria-labelledby="payment-gates-heading">
-        <div className="admin-panel__head">
-          <h2 className="admin-panel__title" id="payment-gates-heading">
-            Payment gates
-          </h2>
-          {pendingPaymentGates.length > 0 ? (
-            <p className="admin-head__meta">
-              {pendingPaymentGates.length} pending
-            </p>
-          ) : null}
-        </div>
-        <div className="admin-work-links">
-          <Link href={`/admin/relationships/${id}/payment-gates`}>
-            <span>All payment gates</span>
-            <strong>{hubData.relationship._count.paymentGates}</strong>
-          </Link>
-          <Link href={`/admin/relationships/${id}/payment-gates/new`}>
-            <span>Add payment gate</span>
-            <strong>+</strong>
-          </Link>
-        </div>
-      </section>
-
-      {/* Milestones */}
-      <section className="admin-panel" id="milestones" aria-labelledby="milestones-heading">
-        <div className="admin-panel__head">
-          <h2 className="admin-panel__title" id="milestones-heading">
-            Milestones
-          </h2>
-          {overdueMilestones.length > 0 ? (
-            <p className="admin-head__meta">
-              {overdueMilestones.length} overdue
-            </p>
-          ) : null}
-        </div>
-        {overdueMilestones.length > 0 ? (
-          <div className="admin-table-wrap">
-            <table className="admin-table">
-              <thead>
-                <tr>
-                  <th scope="col">Title</th>
-                  <th scope="col">Status</th>
-                  <th scope="col">Target date</th>
-                </tr>
-              </thead>
-              <tbody>
-                {overdueMilestones.map((milestone) => (
-                  <tr key={milestone.id}>
-                    <td>
-                      <Link
-                        href={`/admin/relationships/${id}/projects/${milestone.projectId}/milestones/${milestone.id}`}
-                      >
-                        {milestone.title}
-                      </Link>
-                    </td>
-                    <td>
-                      <StatusBadge
-                        status={milestone.status}
-                        label={MILESTONE_STATUS_LABELS[milestone.status]}
-                        tone={MILESTONE_STATUS_TONE[milestone.status]}
-                      />
-                    </td>
-                    <td>
-                      {milestone.targetDate
-                        ? clientWorkDateFormatter.format(milestone.targetDate)
-                        : null}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <div className="admin-work-links">
-            <Link href={`/admin/relationships/${id}/projects`}>
-              <span>Milestones are managed per project</span>
-              <strong>{hubData.relationship._count.milestones}</strong>
-            </Link>
-          </div>
-        )}
-      </section>
-
-      {/* Subscriptions */}
-      <section className="admin-panel" id="subscriptions" aria-labelledby="subscriptions-heading">
-        <div className="admin-panel__head">
-          <h2 className="admin-panel__title" id="subscriptions-heading">
-            Subscriptions
-          </h2>
-        </div>
-        <div className="admin-work-links">
-          <Link href={`/admin/relationships/${id}/subscriptions`}>
-            <span>Active subscriptions</span>
-            <strong>{hubData.relationship._count.subscriptions}</strong>
-          </Link>
-          <Link href={`/admin/relationships/${id}/subscriptions/new`}>
-            <span>Add subscription</span>
-            <strong>+</strong>
-          </Link>
-        </div>
-      </section>
-
-      {/* Deliverables */}
-      <section className="admin-panel" id="deliverables" aria-labelledby="deliverables-heading">
-        <div className="admin-panel__head">
-          <h2 className="admin-panel__title" id="deliverables-heading">
-            Deliverables
-          </h2>
-        </div>
-        <div className="admin-work-links">
-          <Link href={`/admin/relationships/${id}/projects`}>
-            <span>All deliverables</span>
-            <strong>{hubData.relationship._count.deliverables}</strong>
-          </Link>
-        </div>
-      </section>
-
-      {/* Client users */}
-      <section
-        className="admin-panel"
-        id="users"
-        aria-labelledby="client-users-heading"
-      >
-        <div className="admin-panel__head">
-          <h2 className="admin-panel__title" id="client-users-heading">
-            Client users
-          </h2>
-          <p className="admin-head__meta">
-            People with portal access to this relationship.
-          </p>
-        </div>
-
-        {activeUsers.length === 0 ? (
-          <p className="admin-empty__note">
-            No client users attached yet. Attach an account below to grant
-            portal access.
-          </p>
-        ) : (
-          <div className="admin-table-wrap">
-            <table className="admin-table">
-              <thead>
-                <tr>
-                  <th scope="col">Email</th>
-                  <th scope="col">Name</th>
-                  <th scope="col">Added</th>
-                  <th scope="col">
-                    <span className="visually-hidden">Actions</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {activeUsers.map((user) => (
-                  <tr key={user.id}>
-                    <td>{user.email}</td>
-                    <td>
-                      {user.name || (
-                        <span className="admin-table__none">None</span>
-                      )}
-                    </td>
-                    <td>{relationshipDateFormatter.format(user.createdAt)}</td>
-                    <td className="admin-table__actions">
-                      <RemoveMembershipButton
-                        action={removeClientUserAction.bind(
-                          null,
-                          relationship.id,
-                          user.id,
-                        )}
-                        label={
-                          user.name
-                            ? `${user.name} (${user.email})`
-                            : user.email
-                        }
-                      />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-
-        {removedUsers.length > 0 ? (
-          <p className="admin-empty__note">
-            Removed:{" "}
-            {removedUsers.map((user) => user.email).join(", ")}. Re-attach an
-            email to restore access.
-          </p>
-        ) : null}
-
-        <AttachClientUserForm
-          action={attachClientUserAction.bind(null, relationship.id)}
-        />
-      </section>
     </div>
   );
 }

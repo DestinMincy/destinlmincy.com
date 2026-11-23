@@ -1,7 +1,8 @@
 "use client";
 
-import { useActionState, useState, useCallback } from "react";
+import { useActionState, useState, useCallback, type KeyboardEvent } from "react";
 
+import { PageHead, type Crumb } from "@/components/admin/contracts/PageHead";
 import type {
   BlockType,
   SaveDraftState,
@@ -11,7 +12,6 @@ import type {
   TemplateVariable,
 } from "@/lib/contracts/types";
 import {
-  BLOCK_TYPE_LABELS,
   BLOCK_TYPE_VALUES,
   emptyBlockData,
   isStructuredBlockType,
@@ -29,10 +29,48 @@ interface ContractTemplateEditorProps {
   /** The template's `updatedAt` when the page loaded (ISO string). */
   concurrencyToken: string;
   action: SaveDraftAction;
+  /** Page head (A18): breadcrumb, title and sub-line. Save draft sits on its right. */
+  head: { crumbs: Crumb[]; title: string; sub?: string };
 }
+
+/** Block names as the A18 board writes them. Type values are unchanged. */
+const BLOCK_LABELS: Record<BlockType, string> = {
+  heading: "Heading",
+  paragraph: "Paragraph",
+  clause: "Clause",
+  variable: "Variable",
+  table: "Table",
+  feeSchedule: "Fee schedule",
+  milestoneList: "Milestone list",
+  signature: "Signature",
+};
 
 function generateId(): string {
   return Math.random().toString(36).slice(2, 10);
+}
+
+/** Every {{key}} occurrence in a block, text and structured cells alike. */
+function blockText(block: TemplateBlock): string {
+  const parts = [block.content];
+  if (block.data?.kind === "table") {
+    parts.push(...block.data.columns, ...block.data.rows.flat());
+  } else if (block.data?.kind === "feeSchedule") {
+    for (const item of block.data.items) parts.push(item.label, item.amount, item.dueOn);
+  } else if (block.data?.kind === "milestoneList") {
+    for (const item of block.data.items) parts.push(item.title, item.detail, item.targetDate);
+  }
+  return parts.join("\n");
+}
+
+function usageCount(blocks: TemplateBlock[], key: string): number {
+  let count = 0;
+  for (const block of blocks) {
+    if (block.type === "variable" && block.content.trim() === key) count += 1;
+    for (const match of blockText(block).matchAll(/\{\{(\w+)\}\}/g)) {
+      if (match[1] === key) count += 1;
+    }
+  }
+  return count;
 }
 
 /** Block-based contract template editor. The snapshot (blocks + variables) is
@@ -43,6 +81,7 @@ export function ContractTemplateEditor({
   initialSnapshot,
   concurrencyToken,
   action,
+  head,
 }: ContractTemplateEditorProps) {
   const [blocks, setBlocks] = useState<TemplateBlock[]>(
     initialSnapshot.blocks,
@@ -51,6 +90,9 @@ export function ContractTemplateEditor({
     initialSnapshot.variables,
   );
   const [addBlockType, setAddBlockType] = useState<BlockType>("paragraph");
+  const [newKey, setNewKey] = useState("");
+  const [newLabel, setNewLabel] = useState("");
+  const [variableError, setVariableError] = useState<string | null>(null);
 
   const [saveState, formAction, isPending] = useActionState(action, {
     status: "idle",
@@ -110,11 +152,31 @@ export function ContractTemplateEditor({
   // --- Variable mutations ---
 
   const addVariable = useCallback(() => {
+    const key = newKey.trim();
+    if (!key) {
+      setVariableError("Enter a variable key.");
+      return;
+    }
+    if (variables.some((v) => v.key === key)) {
+      setVariableError(`The variable key "${key}" is used more than once.`);
+      return;
+    }
     setVariables((prev) => [
       ...prev,
-      { key: generateId(), label: "", required: false },
+      { key, label: newLabel.trim(), required: false },
     ]);
-  }, []);
+    setNewKey("");
+    setNewLabel("");
+    setVariableError(null);
+  }, [newKey, newLabel, variables]);
+
+  // Enter in the add-variable inputs adds the variable instead of saving.
+  const onAddKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      addVariable();
+    }
+  };
 
   const removeVariable = useCallback((key: string) => {
     setVariables((prev) => prev.filter((v) => v.key !== key));
@@ -134,12 +196,10 @@ export function ContractTemplateEditor({
     variables,
   };
 
+  const saved = !isPending && !saveState.error && saveState.concurrencyToken;
+
   return (
-    <form
-      className="admin-form"
-      action={formAction}
-      noValidate
-    >
+    <form className="ac-editor" action={formAction} noValidate>
       <input
         type="hidden"
         name="snapshot"
@@ -151,55 +211,163 @@ export function ContractTemplateEditor({
         value={saveState.concurrencyToken ?? concurrencyToken}
       />
 
+      <PageHead
+        crumbs={head.crumbs}
+        title={head.title}
+        sub={head.sub}
+        actions={
+          <div className="ac-save">
+            <p className="lbl" role="status">
+              {isPending ? "Saving" : saved ? "Draft saved." : ""}
+            </p>
+            <button
+              className="btn btn--sm btn--primary"
+              type="submit"
+              disabled={isPending}
+            >
+              {isPending ? "Saving" : "Save draft"}
+            </button>
+          </div>
+        }
+      />
+
       {saveState.error ? (
-        <p className="form-error" role="alert">
+        <p className="notice notice--bad" role="alert">
           {saveState.error}
         </p>
       ) : null}
 
-      {saveState.status === "idle" && !saveState.error ? (
-        <p
-          style={{
-            color: "var(--success)",
-            fontSize: "0.93rem",
-            fontWeight: 650,
-          }}
-          role="status"
-        >
-          {isPending ? "Saving..." : "Draft saved."}
-        </p>
-      ) : null}
+      <div className="ac-editor-grid">
+        <div className="ac-col">
+          <h2 className="sr-only">Content blocks</h2>
+          {blocks.length === 0 ? (
+            <div className="panel ac-empty-blocks">
+              No blocks yet. Choose a block type below and add it.
+            </div>
+          ) : (
+            <ol className="ac-blocks">
+              {blocks.map((block, index) => {
+                const label = BLOCK_LABELS[block.type];
+                return (
+                  <li key={block.id} className="panel panel--clip">
+                    <div className="ac-block__head">
+                      <p className="ac-block__type">{label}</p>
+                      <button
+                        type="button"
+                        className="btn btn--sm btn--quiet"
+                        onClick={() => moveBlock(index, "up")}
+                        disabled={index === 0}
+                        aria-label="Move block up"
+                      >
+                        Up
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn--sm btn--quiet"
+                        onClick={() => moveBlock(index, "down")}
+                        disabled={index === blocks.length - 1}
+                        aria-label="Move block down"
+                      >
+                        Down
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn--sm btn--quiet ac-remove"
+                        onClick={() => removeBlock(block.id)}
+                        aria-label={`Remove ${label} block`}
+                      >
+                        Remove
+                      </button>
+                    </div>
+                    <div className="ac-block__body">
+                      {isStructuredBlockType(block.type) && block.data ? (
+                        <>
+                          <div className="field">
+                            <label htmlFor={`block-caption-${block.id}`}>
+                              Caption
+                            </label>
+                            <input
+                              id={`block-caption-${block.id}`}
+                              className="input"
+                              type="text"
+                              value={block.content}
+                              onChange={(e) =>
+                                updateBlockContent(block.id, e.target.value)
+                              }
+                              placeholder={`${label} heading shown above the rows`}
+                            />
+                          </div>
+                          <StructuredBlockFields
+                            blockId={block.id}
+                            data={block.data}
+                            onChange={(data) => updateBlockData(block.id, data)}
+                          />
+                        </>
+                      ) : block.type === "heading" || block.type === "variable" ? (
+                        <input
+                          className={
+                            block.type === "heading"
+                              ? "input ac-input--heading"
+                              : "input"
+                          }
+                          type="text"
+                          aria-label={`${label} content`}
+                          value={block.content}
+                          onChange={(e) =>
+                            updateBlockContent(block.id, e.target.value)
+                          }
+                          placeholder={
+                            block.type === "variable"
+                              ? "Variable key (e.g. {{clientName}})"
+                              : `${label} content`
+                          }
+                        />
+                      ) : (
+                        <>
+                          <textarea
+                            className="textarea"
+                            aria-label={`${label} content`}
+                            rows={block.type === "signature" ? 2 : 3}
+                            value={block.content}
+                            onChange={(e) =>
+                              updateBlockContent(block.id, e.target.value)
+                            }
+                            placeholder={`${label} content`}
+                          />
+                          {block.type === "signature" ? (
+                            <p className="help">
+                              Client and Destin L Mincy sign lines. DocuSign
+                              anchors are placed here automatically.
+                            </p>
+                          ) : null}
+                        </>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
 
-      {/* Block list */}
-      <section className="admin-panel" aria-labelledby="blocks-heading">
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            flexWrap: "wrap",
-            gap: "12px",
-          }}
-        >
-          <h2 className="admin-panel__title" id="blocks-heading">
-            Content blocks
-          </h2>
-          <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
-            <select
-              aria-label="Block type to add"
-              value={addBlockType}
-              onChange={(e) => setAddBlockType(e.target.value as BlockType)}
-              style={{ width: "auto" }}
-            >
-              {BLOCK_TYPE_VALUES.map((type) => (
-                <option key={type} value={type}>
-                  {BLOCK_TYPE_LABELS[type]}
-                </option>
-              ))}
-            </select>
+          <div className="panel ac-addblock">
+            <div className="field">
+              <label htmlFor="add-block-type">Block type to add</label>
+              <select
+                id="add-block-type"
+                className="select"
+                value={addBlockType}
+                onChange={(e) => setAddBlockType(e.target.value as BlockType)}
+              >
+                {BLOCK_TYPE_VALUES.map((type) => (
+                  <option key={type} value={type}>
+                    {BLOCK_LABELS[type]}
+                  </option>
+                ))}
+              </select>
+            </div>
             <button
               type="button"
-              className="button button--secondary button--compact"
+              className="btn btn--sm btn--primary"
               onClick={addBlock}
             >
               Add block
@@ -207,242 +375,125 @@ export function ContractTemplateEditor({
           </div>
         </div>
 
-        {blocks.length === 0 ? (
-          <p className="admin-empty__note">
-            No blocks yet. Select a type above and click "Add block".
-          </p>
-        ) : (
-          <ol
-            style={{
-              display: "grid",
-              gap: "12px",
-              margin: 0,
-              padding: 0,
-              listStyle: "none",
-            }}
+        <div className="ac-col ac-col--side">
+          <section
+            className="panel panel--clip ac-vars"
+            aria-labelledby="variables-heading"
           >
-            {blocks.map((block, index) => (
-              <li
-                key={block.id}
-                style={{
-                  display: "grid",
-                  gap: "8px",
-                  border: "1px solid var(--border)",
-                  padding: "16px",
-                  background: "var(--surface)",
-                }}
-              >
-                <div
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    gap: "10px",
-                  }}
-                >
-                  <span
-                    style={{
-                      color: "var(--text-muted)",
-                      fontSize: "0.8rem",
-                      fontWeight: 800,
-                      letterSpacing: "0.12em",
-                      textTransform: "uppercase",
-                    }}
-                  >
-                    {BLOCK_TYPE_LABELS[block.type]}
-                  </span>
-                  <div style={{ display: "flex", gap: "6px" }}>
-                    <button
-                      type="button"
-                      className="button button--secondary button--compact"
-                      onClick={() => moveBlock(index, "up")}
-                      disabled={index === 0}
-                      aria-label="Move block up"
-                    >
-                      Up
-                    </button>
-                    <button
-                      type="button"
-                      className="button button--secondary button--compact"
-                      onClick={() => moveBlock(index, "down")}
-                      disabled={index === blocks.length - 1}
-                      aria-label="Move block down"
-                    >
-                      Down
-                    </button>
-                    <button
-                      type="button"
-                      className="link-button--danger"
-                      onClick={() => removeBlock(block.id)}
-                      aria-label={`Remove ${BLOCK_TYPE_LABELS[block.type]} block`}
-                    >
-                      Remove
-                    </button>
-                  </div>
-                </div>
-                {isStructuredBlockType(block.type) && block.data ? (
-                  <>
-                    <div className="field">
-                      <label htmlFor={`block-caption-${block.id}`}>
-                        Caption
-                      </label>
-                      <input
-                        id={`block-caption-${block.id}`}
-                        type="text"
-                        value={block.content}
-                        onChange={(e) =>
-                          updateBlockContent(block.id, e.target.value)
-                        }
-                        placeholder={`${BLOCK_TYPE_LABELS[block.type]} heading shown above the rows`}
-                      />
-                    </div>
-                    <StructuredBlockFields
-                      blockId={block.id}
-                      data={block.data}
-                      onChange={(data) => updateBlockData(block.id, data)}
-                    />
-                  </>
-                ) : (
-                  <textarea
-                    aria-label={`${BLOCK_TYPE_LABELS[block.type]} content`}
-                    rows={block.type === "heading" ? 1 : 4}
-                    value={block.content}
-                    onChange={(e) =>
-                      updateBlockContent(block.id, e.target.value)
-                    }
-                    placeholder={
-                      block.type === "variable"
-                        ? "Variable key (e.g. {{clientName}})"
-                        : `${BLOCK_TYPE_LABELS[block.type]} content`
-                    }
-                  />
-                )}
-              </li>
-            ))}
-          </ol>
-        )}
-      </section>
+            <div className="panel__head">
+              <h2 className="panel__title" id="variables-heading">
+                Template variables
+              </h2>
+            </div>
 
-      {/* Variables */}
-      <section className="admin-panel" aria-labelledby="variables-heading">
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            flexWrap: "wrap",
-            gap: "12px",
-          }}
-        >
-          <h2 className="admin-panel__title" id="variables-heading">
-            Template variables
-          </h2>
-          <button
-            type="button"
-            className="button button--secondary button--compact"
-            onClick={addVariable}
-          >
-            Add variable
-          </button>
+            {variables.length === 0 ? (
+              <p className="ad-empty">
+                No custom variables. Add variables that contract generators
+                will fill in per contract.
+              </p>
+            ) : (
+              <table className="tbl">
+                <thead>
+                  <tr>
+                    <th scope="col">Variable</th>
+                    <th scope="col">Label</th>
+                    <th scope="col">Used</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {variables.map((variable) => {
+                    const used = usageCount(blocks, variable.key);
+                    return (
+                      <tr key={variable.key}>
+                        <td data-label="Variable">
+                          <div className="ac-var-key">
+                            <code className="ac-code">{variable.key}</code>
+                            <label className="check">
+                              <input
+                                type="checkbox"
+                                checked={variable.required}
+                                onChange={(e) =>
+                                  updateVariable(variable.key, {
+                                    required: e.target.checked,
+                                  })
+                                }
+                              />
+                              Required
+                            </label>
+                          </div>
+                        </td>
+                        <td data-label="Label" className="ac-var-label">
+                          <input
+                            className="input"
+                            type="text"
+                            aria-label={`Label for ${variable.key}`}
+                            value={variable.label}
+                            onChange={(e) =>
+                              updateVariable(variable.key, {
+                                label: e.target.value,
+                              })
+                            }
+                            placeholder="Human-readable label"
+                          />
+                        </td>
+                        <td data-label="Used">
+                          <div className="ac-var-used">
+                            {used > 0 ? (
+                              <span className="tab">{used}</span>
+                            ) : (
+                              <span className="pill pill--bad">Unused</span>
+                            )}
+                            <button
+                              type="button"
+                              className="btn btn--quiet ac-remove"
+                              onClick={() => removeVariable(variable.key)}
+                              aria-label={`Remove variable ${variable.label || variable.key}`}
+                            >
+                              Remove
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
+
+            <div className="ac-varadd">
+              <input
+                className="input"
+                type="text"
+                aria-label="Variable key"
+                placeholder="variableKey"
+                value={newKey}
+                onChange={(e) => setNewKey(e.target.value)}
+                onKeyDown={onAddKeyDown}
+              />
+              <input
+                className="input"
+                type="text"
+                aria-label="Label"
+                placeholder="Human-readable label"
+                value={newLabel}
+                onChange={(e) => setNewLabel(e.target.value)}
+                onKeyDown={onAddKeyDown}
+              />
+              <button
+                type="button"
+                className="btn btn--sm btn--secondary"
+                onClick={addVariable}
+              >
+                Add
+              </button>
+            </div>
+            {variableError ? (
+              <p className="field-error ac-varadd-error" role="alert">
+                {variableError}
+              </p>
+            ) : null}
+          </section>
         </div>
-
-        {variables.length === 0 ? (
-          <p className="admin-empty__note">
-            No custom variables. Add variables that contract generators will
-            fill in per contract.
-          </p>
-        ) : (
-          <div
-            style={{ display: "grid", gap: "10px" }}
-            role="list"
-            aria-label="Template variables"
-          >
-            {variables.map((variable) => (
-              <div
-                key={variable.key}
-                role="listitem"
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "1fr 1fr auto auto",
-                  gap: "10px",
-                  alignItems: "center",
-                  border: "1px solid var(--border)",
-                  padding: "12px 14px",
-                  background: "var(--surface)",
-                }}
-              >
-                <div className="field">
-                  <label
-                    htmlFor={`var-key-${variable.key}`}
-                    style={{ fontSize: "0.83rem" }}
-                  >
-                    Key
-                  </label>
-                  <input
-                    id={`var-key-${variable.key}`}
-                    type="text"
-                    value={variable.key}
-                    onChange={(e) =>
-                      updateVariable(variable.key, { key: e.target.value })
-                    }
-                    placeholder="variableKey"
-                  />
-                </div>
-                <div className="field">
-                  <label
-                    htmlFor={`var-label-${variable.key}`}
-                    style={{ fontSize: "0.83rem" }}
-                  >
-                    Label
-                  </label>
-                  <input
-                    id={`var-label-${variable.key}`}
-                    type="text"
-                    value={variable.label}
-                    onChange={(e) =>
-                      updateVariable(variable.key, { label: e.target.value })
-                    }
-                    placeholder="Human-readable label"
-                  />
-                </div>
-                <label
-                  className="checkbox-field"
-                  style={{ marginTop: "20px" }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={variable.required}
-                    onChange={(e) =>
-                      updateVariable(variable.key, {
-                        required: e.target.checked,
-                      })
-                    }
-                  />
-                  Required
-                </label>
-                <button
-                  type="button"
-                  className="link-button--danger"
-                  style={{ marginTop: "20px" }}
-                  onClick={() => removeVariable(variable.key)}
-                  aria-label={`Remove variable ${variable.label || variable.key}`}
-                >
-                  Remove
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
-
-      <div className="button-row">
-        <button
-          className="button button--primary"
-          type="submit"
-          disabled={isPending}
-        >
-          {isPending ? "Saving" : "Save draft"}
-        </button>
       </div>
     </form>
   );

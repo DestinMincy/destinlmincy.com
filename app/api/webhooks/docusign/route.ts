@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { prisma } from "@/lib/db/client";
 import { completeSignedContract } from "@/lib/docusign/completion";
+import { recordIntegrationEvent } from "@/lib/integrations/events";
 import type { ContractStatus } from "@/lib/generated/prisma/enums";
 
 // DocuSign sends Connect notifications as XML (multipart/form-data or application/xml).
@@ -101,6 +102,8 @@ export async function POST(req: NextRequest) {
   if (!hmacValid) {
     return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
   }
+  // Admin Today "Signals": last verified delivery.
+  await recordIntegrationEvent({ source: "DOCUSIGN_WEBHOOK", ok: true });
 
   if (contentType.includes("application/json")) {
     try {

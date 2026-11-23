@@ -26,26 +26,23 @@ export function SendToDocuSignButton({
   );
 
   if (state.status === "success") {
-    return <span className="status-mark status-mark--success">Sent</span>;
+    return <span className="pill pill--blue">Sent</span>;
   }
 
   return (
     <form action={formAction}>
       <div aria-live="polite">
         {state.status === "error" ? (
-          <p className="admin-form__error" style={{ marginBottom: 4 }}>
-            {state.error}
-          </p>
+          <p className="ac-msg ac-msg--bad">{state.error}</p>
         ) : null}
       </div>
       <button
-        className="button button--secondary"
+        className="btn btn--sm btn--primary"
         type="submit"
         disabled={isPending}
         aria-disabled={isPending}
-        style={{ fontSize: "0.8rem", padding: "4px 10px" }}
       >
-        {isPending ? "Sending…" : "Send for signing"}
+        {isPending ? "Sending" : "Send to DocuSign"}
       </button>
     </form>
   );

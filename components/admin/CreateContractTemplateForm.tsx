@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState } from "react";
 
 import { FormField } from "@/components/admin/FormField";
@@ -16,6 +17,7 @@ interface CreateContractTemplateFormProps {
   cancelHref: string;
 }
 
+/** A16: name the template; the action creates an empty draft v1. */
 export function CreateContractTemplateForm({
   action,
   cancelHref,
@@ -30,9 +32,9 @@ export function CreateContractTemplateForm({
     state.status === "idle" ? EMPTY_CREATE_TEMPLATE_VALUES : state.values;
 
   return (
-    <form className="admin-form" action={formAction} noValidate>
+    <form className="panel ac-formpanel" action={formAction} noValidate>
       {state.formError ? (
-        <p className="form-error" role="alert">
+        <p className="notice notice--bad" role="alert">
           {state.formError}
         </p>
       ) : null}
@@ -41,26 +43,28 @@ export function CreateContractTemplateForm({
         {(control) => (
           <input
             {...control}
+            className="input"
             type="text"
             required
             maxLength={200}
             autoFocus
             defaultValue={values.name}
+            placeholder="e.g. Web app build"
           />
         )}
       </FormField>
 
-      <div className="button-row">
+      <div className="ac-actions">
         <button
-          className="button button--primary"
+          className="btn btn--sm btn--primary"
           type="submit"
           disabled={isPending}
         >
           {isPending ? "Creating" : "Create template"}
         </button>
-        <a className="button button--secondary" href={cancelHref}>
+        <Link className="btn btn--sm btn--secondary" href={cancelHref}>
           Cancel
-        </a>
+        </Link>
       </div>
     </form>
   );

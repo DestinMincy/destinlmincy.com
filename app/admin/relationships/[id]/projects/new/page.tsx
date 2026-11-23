@@ -1,15 +1,17 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { createProjectAction } from "@/app/admin/relationships/work-actions";
 import { ProjectForm } from "@/components/admin/ProjectForm";
+import { WorkPageHead } from "@/components/admin/work/Crumbs";
 import { requireAdminForPage } from "@/lib/auth/require-admin";
 import {
   getRelationshipIdentity,
   listApplicationSiteOptions,
 } from "@/lib/client-work/queries";
 import { EMPTY_PROJECT_FORM_VALUES } from "@/lib/client-work/types";
+
+import "@/app/styles/admin-b.css";
 
 export const metadata: Metadata = {
   title: "New project",
@@ -31,28 +33,27 @@ export default async function NewProjectPage({ params }: NewProjectPageProps) {
     notFound();
   }
 
+  const base = `/admin/relationships/${id}`;
+
   return (
-    <div className="container section section--tight narrow admin-screen">
-      <nav aria-label="Breadcrumb">
-        <Link
-          className="admin-breadcrumb"
-          href={`/admin/relationships/${id}/projects`}
-        >
-          Projects
-        </Link>
-      </nav>
+    <div className="ad-page">
+      <WorkPageHead
+        crumbs={[
+          { label: "Relationships", href: "/admin/relationships" },
+          { label: relationship.name, href: base },
+          { label: "Projects", href: `${base}/projects` },
+          { label: "New project" },
+        ]}
+        title="New project"
+      />
 
-      <header>
-        <p className="eyebrow">{relationship.name}</p>
-        <h1 className="admin-title">New project</h1>
-      </header>
-
-      <div className="admin-panel">
+      <div className="aw-form-wrap">
         <ProjectForm
           action={createProjectAction.bind(null, id)}
           applicationSites={applicationSites}
           initialValues={EMPTY_PROJECT_FORM_VALUES}
-          submitLabel="Create project"
+          submitLabel="Save project"
+          cancelHref={`${base}/projects`}
         />
       </div>
     </div>

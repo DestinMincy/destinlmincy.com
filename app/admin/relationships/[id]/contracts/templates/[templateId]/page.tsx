@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import type { ReactNode } from "react";
 
 import { ArchiveButton } from "@/components/admin/ArchiveButton";
-import { StatusBadge } from "@/components/admin/StatusBadge";
+import { PageHead } from "@/components/admin/contracts/PageHead";
+import { TemplatePreview } from "@/components/admin/contracts/TemplatePreview";
+import { shortDate } from "@/components/admin/contracts/format";
 import { requireAdminForPage } from "@/lib/auth/require-admin";
-import { clientWorkDateFormatter } from "@/lib/client-work/format";
 import { getRelationshipIdentity } from "@/lib/client-work/queries";
 import {
   archiveContractTemplateAction,
@@ -13,10 +15,10 @@ import {
   startNewDraftVersionAction,
 } from "@/lib/contracts/actions";
 import { getContractTemplate } from "@/lib/contracts/queries";
-import {
-  CONTRACT_TEMPLATE_STATUS_LABELS,
-  CONTRACT_TEMPLATE_STATUS_TONE,
-} from "@/lib/contracts/types";
+import { parseTemplateSnapshot } from "@/lib/contracts/template-validation";
+import { prisma } from "@/lib/db/client";
+
+import "@/app/styles/admin-c.css";
 
 export const metadata: Metadata = {
   title: "Contract template",
@@ -24,6 +26,10 @@ export const metadata: Metadata = {
 
 interface ContractTemplatePageProps {
   params: Promise<{ id: string; templateId: string }>;
+}
+
+function plural(count: number, one: string, many: string): string {
+  return `${count} ${count === 1 ? one : many}`;
 }
 
 export default async function ContractTemplatePage({
@@ -41,207 +47,153 @@ export default async function ContractTemplatePage({
     notFound();
   }
 
+  const versionIds = template.versions.map((v) => v.id);
+  const [versionUsage, clientRows] = await Promise.all([
+    prisma.contractTemplateVersion.findMany({
+      where: { id: { in: versionIds } },
+      select: { id: true, _count: { select: { generatedContracts: true } } },
+    }),
+    prisma.contract.findMany({
+      where: { contractTemplateVersionId: { in: versionIds } },
+      select: { clientRelationshipId: true },
+      distinct: ["clientRelationshipId"],
+    }),
+  ]);
+  const usage = new Map(versionUsage.map((v) => [v.id, v._count.generatedContracts]));
+
   const publishedVersions = template.versions.filter((v) => v.publishedAt);
-  const hasDraft = template.versions.some((v) => !v.publishedAt);
+  const draftVersion = template.versions.find((v) => !v.publishedAt);
+  const hasDraft = draftVersion != null;
+  const latest = publishedVersions[0];
+  const parsed = latest ? parseTemplateSnapshot(latest.snapshot) : null;
+
+  const base = `/admin/relationships/${id}`;
+  const templateBase = `${base}/contracts/templates/${templateId}`;
+
+  let actions: ReactNode = null;
+  if (template.status === "DRAFT") {
+    actions = (
+      <>
+        <Link className="btn btn--sm btn--secondary" href={`${templateBase}/edit`}>
+          Edit draft
+        </Link>
+        {hasDraft ? (
+          <form action={publishContractTemplateVersionFormAction.bind(null, id, templateId)}>
+            <button className="btn btn--sm btn--primary" type="submit">
+              Publish v{draftVersion.versionNumber}
+            </button>
+          </form>
+        ) : null}
+      </>
+    );
+  } else if (template.status === "PUBLISHED") {
+    actions = (
+      <>
+        {!hasDraft ? (
+          <form action={startNewDraftVersionAction.bind(null, id, templateId)}>
+            <button className="btn btn--sm btn--secondary" type="submit">
+              Start new draft version
+            </button>
+          </form>
+        ) : null}
+        <Link className="btn btn--sm btn--primary" href={`${templateBase}/generate`}>
+          Generate contract
+        </Link>
+      </>
+    );
+  }
 
   return (
-    <div className="container section section--tight admin-screen">
-      <nav aria-label="Breadcrumb">
-        <Link
-          className="admin-breadcrumb"
-          href={`/admin/relationships/${id}/contracts`}
-        >
-          Contracts
-        </Link>
-      </nav>
+    <div className="ad-page">
+      <PageHead
+        crumbs={[
+          { label: "Relationships", href: "/admin/relationships" },
+          { label: relationship.name, href: base },
+          { label: "Contracts", href: `${base}/contracts` },
+          { label: template.name },
+        ]}
+        title={template.name}
+        sub={`Template, ${plural(template.versions.length, "version", "versions")}, used by ${plural(clientRows.length, "client", "clients")}`}
+        actions={actions}
+      />
 
-      <header className="admin-head">
-        <div>
-          <p className="eyebrow">Contract template</p>
-          <h1 className="admin-title">{template.name}</h1>
-        </div>
-        <div className="button-row">
-          {template.status === "DRAFT" ? (
-            <>
-              <Link
-                className="button button--primary"
-                href={`/admin/relationships/${id}/contracts/templates/${templateId}/edit`}
-              >
-                Edit content
-              </Link>
-              {hasDraft ? (
-                <form
-                  action={publishContractTemplateVersionFormAction.bind(
-                    null,
-                    id,
-                    templateId,
-                  )}
-                >
-                  <button className="button button--secondary" type="submit">
-                    Publish version
-                  </button>
-                </form>
-              ) : null}
-            </>
-          ) : template.status === "PUBLISHED" ? (
-            <>
-              <Link
-                className="button button--primary"
-                href={`/admin/relationships/${id}/contracts/templates/${templateId}/generate`}
-              >
-                Generate contract
-              </Link>
-              {!hasDraft ? (
-                <form
-                  action={startNewDraftVersionAction.bind(
-                    null,
-                    id,
-                    templateId,
-                  )}
-                >
-                  <button className="button button--secondary" type="submit">
-                    Start new draft version
-                  </button>
-                </form>
-              ) : null}
-            </>
-          ) : null}
-        </div>
-      </header>
+      {template.status === "ARCHIVED" ? (
+        <p className="notice notice--bad" role="status">
+          This template is archived and cannot be used to generate new
+          contracts.
+        </p>
+      ) : null}
 
-      <div className="admin-grid">
-        <div className="admin-panel">
-          <h2 className="admin-panel__title">Template info</h2>
-          <dl className="admin-dl">
-            <div>
-              <dt>Status</dt>
-              <dd>
-                <StatusBadge
-                  status={template.status}
-                  label={CONTRACT_TEMPLATE_STATUS_LABELS[template.status]}
-                  tone={CONTRACT_TEMPLATE_STATUS_TONE[template.status]}
-                />
-              </dd>
-            </div>
-            <div>
-              <dt>Versions</dt>
-              <dd>{publishedVersions.length} published</dd>
-            </div>
-            <div>
-              <dt>Created</dt>
-              <dd>{clientWorkDateFormatter.format(template.createdAt)}</dd>
-            </div>
-            <div>
-              <dt>Updated</dt>
-              <dd>{clientWorkDateFormatter.format(template.updatedAt)}</dd>
-            </div>
-          </dl>
-
-          {template.status === "ARCHIVED" ? (
-            <p className="form-error" role="status">
-              This template is archived and cannot be used to generate new
-              contracts.
-            </p>
-          ) : null}
-        </div>
-
-        {template.status !== "ARCHIVED" ? (
-          <div className="admin-panel">
-            <h2 className="admin-panel__title">Actions</h2>
-            <ul className="admin-nav-list">
-              {template.status === "DRAFT" ? (
-                <li>
-                  <Link
-                    href={`/admin/relationships/${id}/contracts/templates/${templateId}/edit`}
-                  >
-                    Edit draft content
-                  </Link>
-                  <span className="admin-head__meta">
-                    Open the block editor to modify this template.
-                  </span>
-                </li>
-              ) : null}
-              {template.status === "PUBLISHED" ? (
-                <>
-                  <li>
-                    <Link
-                      href={`/admin/relationships/${id}/contracts/templates/${templateId}/generate`}
-                    >
-                      Generate a contract
-                    </Link>
-                    <span className="admin-head__meta">
-                      Fill in the contract fields and create a contract from the
-                      latest published version.
-                    </span>
-                  </li>
-                  {!hasDraft ? (
-                    <li>
-                      <form
-                        action={startNewDraftVersionAction.bind(
-                          null,
-                          id,
-                          templateId,
-                        )}
-                      >
-                        <button
-                          className="button button--secondary button--compact"
-                          type="submit"
-                        >
-                          Start new draft version
-                        </button>
-                      </form>
-                      <span className="admin-head__meta">
-                        Begin iterating on the template content without losing the
-                        published version.
-                      </span>
-                    </li>
-                  ) : null}
-                </>
-              ) : null}
-            </ul>
-
-            <div style={{ borderTop: "1px solid var(--border)", paddingTop: "16px" }}>
-              <ArchiveButton
-                action={archiveContractTemplateAction.bind(
-                  null,
-                  id,
-                  templateId,
-                )}
-                label={template.name}
-              />
-            </div>
+      <div className="ac-detail-grid">
+        <section className="panel panel--clip" aria-labelledby="versions-heading">
+          <div className="panel__head">
+            <h2 className="panel__title" id="versions-heading">
+              Versions
+            </h2>
           </div>
-        ) : null}
-      </div>
-
-      {publishedVersions.length > 0 ? (
-        <section className="admin-panel" aria-labelledby="versions-heading">
-          <h2 className="admin-panel__title" id="versions-heading">
-            Published versions
-          </h2>
-          <div className="admin-table-wrap">
-            <table className="admin-table">
-              <thead>
-                <tr>
-                  <th scope="col">Version</th>
-                  <th scope="col">Published</th>
-                </tr>
-              </thead>
-              <tbody>
-                {publishedVersions.map((version) => (
+          <table className="tbl">
+            <thead>
+              <tr>
+                <th scope="col">Version</th>
+                <th scope="col">Status</th>
+                <th scope="col">Published</th>
+                <th scope="col">Used by</th>
+              </tr>
+            </thead>
+            <tbody>
+              {template.versions.map((version) => {
+                const status = !version.publishedAt
+                  ? { label: "Draft", pill: "pill--neutral" }
+                  : version.archivedAt
+                    ? { label: "Archived", pill: "pill--outline" }
+                    : { label: "Published", pill: "pill--ok" };
+                const used = usage.get(version.id) ?? 0;
+                return (
                   <tr key={version.id}>
-                    <td>v{version.versionNumber}</td>
-                    <td>
-                      {version.publishedAt
-                        ? clientWorkDateFormatter.format(version.publishedAt)
-                        : null}
+                    <td data-label="Version">v{version.versionNumber}</td>
+                    <td data-label="Status">
+                      <span className={`pill ${status.pill}`}>{status.label}</span>
                     </td>
+                    <td data-label="Published">
+                      {version.publishedAt ? (
+                        <span className="tab">{shortDate.format(version.publishedAt)}</span>
+                      ) : (
+                        <span className="ac-none">None</span>
+                      )}
+                    </td>
+                    <td data-label="Used by">{plural(used, "contract", "contracts")}</td>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                );
+              })}
+            </tbody>
+          </table>
+        </section>
+
+        <section className="panel panel--clip" aria-labelledby="preview-heading">
+          <div className="panel__head">
+            <h2 className="panel__title" id="preview-heading">
+              {latest ? `Preview, v${latest.versionNumber}` : "Preview"}
+            </h2>
+          </div>
+          <div className="panel__body">
+            {!latest ? (
+              <p className="muted">No published version yet.</p>
+            ) : parsed?.ok ? (
+              <TemplatePreview blocks={parsed.snapshot.blocks} />
+            ) : (
+              <p className="muted">{parsed?.error}</p>
+            )}
           </div>
         </section>
+      </div>
+
+      {template.status !== "ARCHIVED" ? (
+        <div className="ac-foot">
+          <ArchiveButton
+            action={archiveContractTemplateAction.bind(null, id, templateId)}
+            label={template.name}
+          />
+        </div>
       ) : null}
     </div>
   );

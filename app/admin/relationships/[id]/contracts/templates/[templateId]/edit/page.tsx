@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import Link from "next/link";
 
 import { ContractTemplateEditor } from "@/components/admin/ContractTemplateEditor";
 import { requireAdminForPage } from "@/lib/auth/require-admin";
@@ -8,6 +7,8 @@ import { getRelationshipIdentity } from "@/lib/client-work/queries";
 import { saveContractTemplateDraftAction } from "@/lib/contracts/actions";
 import { getContractTemplateDraftSnapshot } from "@/lib/contracts/queries";
 import type { TemplateSnapshot } from "@/lib/contracts/types";
+
+import "@/app/styles/admin-c.css";
 
 export const metadata: Metadata = {
   title: "Edit contract template",
@@ -39,28 +40,29 @@ export default async function EditContractTemplatePage({
       ? (draft.draftVersion.snapshot as unknown as TemplateSnapshot)
       : { blocks: [], variables: [] };
 
+  const base = `/admin/relationships/${id}`;
+  const version = draft.draftVersion?.versionNumber;
+
   return (
-    <div className="container section section--tight admin-screen">
-      <nav aria-label="Breadcrumb">
-        <Link
-          className="admin-breadcrumb"
-          href={`/admin/relationships/${id}/contracts/templates/${templateId}`}
-        >
-          {draft.template.name}
-        </Link>
-      </nav>
-
-      <header className="admin-head">
-        <div>
-          <p className="eyebrow">Edit template</p>
-          <h1 className="admin-title">{draft.template.name}</h1>
-        </div>
-      </header>
-
+    <div className="ad-page">
       <ContractTemplateEditor
         initialSnapshot={snapshot}
         concurrencyToken={draft.template.updatedAt.toISOString()}
         action={saveContractTemplateDraftAction.bind(null, id, templateId)}
+        head={{
+          crumbs: [
+            { label: "Relationships", href: "/admin/relationships" },
+            { label: relationship.name, href: base },
+            { label: "Contracts", href: `${base}/contracts` },
+            {
+              label: draft.template.name,
+              href: `${base}/contracts/templates/${templateId}`,
+            },
+            { label: "Edit" },
+          ],
+          title: `Edit ${draft.template.name}`,
+          sub: `${version ? `Draft v${version}. ` : ""}Signed contracts keep the version they were made from.`,
+        }}
       />
     </div>
   );
