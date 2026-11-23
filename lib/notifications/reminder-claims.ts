@@ -102,6 +102,47 @@ export async function remindPaymentGate(
   };
 }
 
+/**
+ * The milestone claim and its rollback are raw SQL on purpose. A Prisma write
+ * bumps `updatedAt` (`@updatedAt`), and `Milestone.updatedAt` is the
+ * optimistic-concurrency token of the milestone edit form
+ * (`updateMilestone`): a nudge must not make an open edit form report that
+ * the milestone changed. Each is one conditional UPDATE, so the claim stays
+ * atomic, and neither touches `updatedAt`. Payment gates and contracts have
+ * no such token, so their claims stay on Prisma.
+ *
+ * Both return the number of rows written (0 or 1).
+ */
+function claimMilestoneReminder(
+  milestoneId: string,
+  clientRelationshipId: string,
+  now: Date,
+): Promise<number> {
+  return prisma.$executeRaw`
+    UPDATE "milestones"
+    SET "lastReminderAt" = ${now}::timestamp,
+        "reminderCount" = "reminderCount" + 1
+    WHERE "id" = ${milestoneId}
+      AND "clientRelationshipId" = ${clientRelationshipId}
+      AND "status" = 'READY_FOR_REVIEW'
+      AND "approvalRequired" = true
+      AND ("lastReminderAt" IS NULL OR "lastReminderAt" <= ${reminderCutoff(now)}::timestamp)`;
+}
+
+/** Undoes only the claim made at `claimedAt` (matched on its own timestamp). */
+function releaseMilestoneReminder(
+  milestoneId: string,
+  claimedAt: Date,
+  previousReminderAt: Date | null,
+): Promise<number> {
+  return prisma.$executeRaw`
+    UPDATE "milestones"
+    SET "lastReminderAt" = ${previousReminderAt}::timestamp,
+        "reminderCount" = "reminderCount" - 1
+    WHERE "id" = ${milestoneId}
+      AND "lastReminderAt" = ${claimedAt}::timestamp`;
+}
+
 export async function nudgeMilestone(
   clientRelationshipId: string,
   milestoneId: string,
@@ -126,31 +167,16 @@ export async function nudgeMilestone(
   }
   if (reminderCoolingDown(milestone.lastReminderAt, now)) return { status: "cooling-down" };
 
-  const claimed = await prisma.milestone.updateMany({
-    where: {
-      id: milestone.id,
-      clientRelationshipId,
-      status: "READY_FOR_REVIEW",
-      approvalRequired: true,
-      OR: [{ lastReminderAt: null }, { lastReminderAt: { lte: reminderCutoff(now) } }],
-    },
-    data: { lastReminderAt: now, reminderCount: { increment: 1 } },
-  });
-  if (claimed.count === 0) return { status: "cooling-down" };
+  const claimed = await claimMilestoneReminder(milestone.id, clientRelationshipId, now);
+  if (claimed === 0) return { status: "cooling-down" };
 
   const result = await sendOrFail(() =>
     sendMilestoneReviewEmails(clientRelationshipId, milestone, "reminder"),
   );
   if (result.status !== "sent") {
-    await prisma.milestone
-      .updateMany({
-        where: { id: milestone.id, lastReminderAt: now },
-        data: {
-          lastReminderAt: milestone.lastReminderAt,
-          reminderCount: { decrement: 1 },
-        },
-      })
-      .catch(logRollbackFailure);
+    await releaseMilestoneReminder(milestone.id, now, milestone.lastReminderAt).catch(
+      logRollbackFailure,
+    );
     return { status: "not-sent", reason: result.status };
   }
 
