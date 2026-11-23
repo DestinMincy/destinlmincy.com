@@ -64,9 +64,9 @@ Primary relational model:
 - **Stripe**: invoice/payment-link/payment state for contract-specific project payments.
 - **DocuSign**: envelope workflow, signer routing, signature status, and signature completion events.
 - **PostgreSQL**: app-owned domain data, relationships, contract metadata, template versions, payment gate records, milestones, deliverables, audit-friendly records.
-- **S3 private bucket**: generated contract PDFs and final signed PDFs.
+- **S3 private bucket**: generated contract PDFs and final signed PDFs under `contracts/`; Notes images under `notes/`, streamed by the app at `/media/notes/<name>` (the bucket itself stays private).
 - **Amazon SES**: outbound notification email from the verified `destinlmincy.com` identity (`NOTIFY_FROM_EMAIL`).
-- **Repo files**: public marketing copy. Blog posts moved to PostgreSQL in Unit 17 (`notes` table); post images are absolute URLs until an upload location is decided.
+- **Repo files**: public marketing copy. Blog posts moved to PostgreSQL in Unit 17 (`notes` table); post images are uploaded from the Notes editor to the private S3 bucket under `notes/` and served by the app at `/media/notes/<name>` (absolute image URLs still render).
 
 ## ORM And Migration Model
 

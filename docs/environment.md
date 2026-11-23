@@ -61,8 +61,8 @@ The email must be the primary email of a Clerk user and verified in Clerk. Anyon
 
 | Variable | Required | Feature | Where to get it | Local default |
 | --- | --- | --- | --- | --- |
-| `AWS_REGION` | Required for contracts | Contract generation, DocuSign send (reads the PDF back), DocuSign completion (stores the signed PDF) | The region of your bucket | `us-east-1` |
-| `S3_PRIVATE_BUCKET` | Required for contracts | Same | The bucket name you create | empty |
+| `AWS_REGION` | Required for contracts and Notes images | Contract generation, DocuSign send (reads the PDF back), DocuSign completion (stores the signed PDF), Notes image upload and serving | The region of your bucket | `us-east-1` |
+| `S3_PRIVATE_BUCKET` | Required for contracts and Notes images | Same | The bucket name you create | empty |
 | `AWS_ACCESS_KEY_ID` | Optional | Credentials for the bucket, read by the AWS SDK default credential chain | IAM user access key. Leave empty on EC2 with an instance role, or when an AWS profile provides credentials | empty |
 | `AWS_SECRET_ACCESS_KEY` | Optional | Same | Same | empty |
 
@@ -71,6 +71,37 @@ The bucket must block all public access. The app writes with `ServerSideEncrypti
 When either `AWS_REGION` or `S3_PRIVATE_BUCKET` is empty, contract generation shows an error and creates nothing, and the DocuSign webhook answers 503 for a completed envelope so DocuSign retries it later.
 
 There is no admin or portal PDF download yet (`getPrivateDownloadUrl` is unused). Check stored PDFs in the S3 console.
+
+### Notes images
+
+Images uploaded in the Notes editor (`/admin/notes`, the Image button) go to the same private bucket under `notes/`, as `notes/<32 hex characters>.<png|jpg|webp|avif>`, encrypted with SSE-S3 like the contract PDFs. No new bucket, CDN or other AWS resource is involved, and the bucket stays private: the app streams each image at `/media/notes/<name>`.
+
+- **Upload** (`POST /admin/notes/images`): admin only, checked on the server (`lib/notes/image-upload.ts`), same-origin requests only. PNG, JPEG, WebP and AVIF are accepted; the type is read from the file's leading bytes, never from its name or declared type. SVG is rejected because it can carry script. The limit is 5 MB. Alt text is required (300 characters at most).
+- **Serving** (`GET /media/notes/<name>`): public, because published notes are public. The name must be exactly a generated name, so the route can only read keys under `notes/` and can never reach `contracts/`. Responses carry `Cache-Control: public, max-age=31536000, immutable` (names are random and never reused), the image content type and `X-Content-Type-Options: nosniff`. An image in a draft or scheduled note is reachable by anyone who has its URL; the URL is a random 128-bit name and is not listed anywhere public before the note is.
+- **Not configured**: with `AWS_REGION` or `S3_PRIVATE_BUCKET` empty (local development), uploading shows "Image storage is not configured. Set AWS_REGION and S3_PRIVATE_BUCKET, then upload again." and `/media/notes/<name>` answers 404. Nothing else in the editor is affected.
+- **No image records**: there is no database table for images, and the app never deletes one. Removing an image from a note leaves the object in the bucket; delete it in the S3 console under `notes/` if it matters.
+
+The app's credentials need two actions on the `notes/` prefix. A bucket-wide grant of `s3:PutObject` and `s3:GetObject` (the contracts policy above) already covers them; if you scope the policy by prefix, add this statement (replace the bucket name):
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "NotesImages",
+      "Effect": "Allow",
+      "Action": ["s3:PutObject", "s3:GetObject"],
+      "Resource": "arn:aws:s3:::YOUR_PRIVATE_BUCKET/notes/*"
+    }
+  ]
+}
+```
+
+`s3:DeleteObject` and `s3:ListBucket` are not needed for Notes images. Without `s3:ListBucket`, S3 answers AccessDenied for a missing key; the app treats that as a 404.
+
+Cost: storage only. S3 Standard is about $0.023 per GB a month, so a few hundred images is cents a month. Requests come from the app, not from visitors' browsers directly, and are a fraction of a cent.
+
+Nginx: the default request body limit is 1 MB, which would reject most photos before they reach the app. `deploy/nginx/destinlmincy.com.conf` sets `client_max_body_size 6m` for `/admin/notes/images` only; copy it to the server and reload Nginx when deploying this change.
 
 ## DocuSign
 
@@ -182,7 +213,7 @@ Feature checks:
 8. **Subscriptions.** In Clerk Billing, create a feature and a plan that includes it, and subscribe the client user. At `/admin/relationships/[id]/subscriptions/new`, create a subscription with the feature's key as the entitlement key, then edit it at `/admin/relationships/[id]/subscriptions/[subId]/edit` (status Canceled with a past and then a future period end). Expected at `/portal/subscriptions`: the service with its status; a Canceled record with a past period end shows "Access has ended". The Clerk entitlement does not change the display (display only, see above): a second client user in the same relationship must see the same cards. Credentials: Clerk keys with Billing enabled.
 9. **Milestones and deliverables.** At `/admin/relationships/[id]/projects/[projectId]/milestones/new`, create a milestone with "Require client approval before proceeding" checked and a payment dependency. Choosing a gate that belongs to a different project shows a field error under Payment dependency. Open `/admin/relationships/[id]/projects/[projectId]/milestones/[milestoneId]` and edit at `/admin/relationships/[id]/projects/[projectId]/milestones/[milestoneId]/edit`; saving from a second, older tab shows "This milestone changed after you opened it". Add a link at `/admin/relationships/[id]/projects/[projectId]/deliverables/new`. Expected: both listed at `/admin/relationships/[id]/projects/[projectId]/milestones` and `/admin/relationships/[id]/projects/[projectId]`. Credentials: none beyond admin.
 10. **Client portal.** As the client, walk `/portal`, `/portal/contracts`, `/portal/payments`, `/portal/subscriptions`, `/portal/projects`, and `/portal/projects/[projectId]`. Expected: only the attached relationship's data; the milestone from step 9 shows "Your approval is required to proceed" and approving or requesting changes records the action. Remove the client from the relationship (step 2's Users section): `/portal` falls back to the no-relationship message. Credentials: the client's Clerk login.
-11. **Blog (Notes).** Posts live in the database (`npm run db:deploy` imports `agents-as-a-service-explained` and `introducing-elatum`). At `/admin/notes`, both show as Published. Click New note, fill Title, Summary and a Markdown body, open the Preview tab (it renders with the same pipeline as the public page), then Publish with When set to Publish now. Expected: the note opens at `/admin/notes/[id]/edit` with status Published and the URL slug read-only; it is listed on `/blog`, renders at `/blog/<slug>`, and appears in `/blog/feed.xml` and `/sitemap.xml`. Create a second note with When set to Schedule and a time a few minutes ahead: it shows as Scheduled under the Scheduled filter and is absent from `/blog`, the feed and the sitemap until that time, then appears on the next request with no deploy. Unpublish the first note: `/blog/<slug>` returns 404. Delete draft removes a draft; a published note must be unpublished first. Credentials: admin login.
+11. **Blog (Notes).** Posts live in the database (`npm run db:deploy` imports `agents-as-a-service-explained` and `introducing-elatum`). At `/admin/notes`, both show as Published. Click New note, fill Title, Summary and a Markdown body, open the Preview tab (it renders with the same pipeline as the public page), then Publish with When set to Publish now. Expected: the note opens at `/admin/notes/[id]/edit` with status Published and the URL slug read-only; it is listed on `/blog`, renders at `/blog/<slug>`, and appears in `/blog/feed.xml` and `/sitemap.xml`. Create a second note with When set to Schedule and a time a few minutes ahead: it shows as Scheduled under the Scheduled filter and is absent from `/blog`, the feed and the sitemap until that time, then appears on the next request with no deploy. Unpublish the first note: `/blog/<slug>` returns 404. Delete draft removes a draft; a published note must be unpublished first. Images: in the editor click Image, choose a PNG, JPEG, WebP or AVIF up to 5 MB, enter alt text and click Insert image. With `S3_PRIVATE_BUCKET` empty the row shows "Image storage is not configured" and the body is unchanged. With S3 configured, `![alt](/media/notes/<name>)` appears at the cursor, the Preview tab shows the image, and `notes/<name>` exists in the S3 console, encrypted. An SVG, or a file over 5 MB, is refused with a message. Credentials: admin login; S3 for images.
 
 ## Contract PDF downloads
 
