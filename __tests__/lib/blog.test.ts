@@ -115,3 +115,38 @@ test("renderMarkdown is the remark pipeline and strips raw HTML", async () => {
   assert.match(out, /<strong>bold<\/strong>/);
   assert.doesNotMatch(out, /<script>/);
 });
+
+test("renderMarkdown keeps an uploaded image with its app URL and alt text", async () => {
+  const out = await renderMarkdown(
+    "![A kitchen calendar](/media/notes/0123456789abcdef0123456789abcdef.png)",
+  );
+  assert.match(
+    out,
+    /<img src="\/media\/notes\/0123456789abcdef0123456789abcdef\.png" alt="A kitchen calendar">/,
+  );
+});
+
+test("renderMarkdown image sources: relative, http and https only", async () => {
+  // Unit 17 allows absolute image URLs, so http(s) stays.
+  assert.match(
+    await renderMarkdown("![x](https://example.com/a.png)"),
+    /<img src="https:\/\/example\.com\/a\.png" alt="x">/,
+  );
+  for (const src of [
+    "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=",
+    "javascript:alert(1)",
+    "vbscript:x",
+    "file:///etc/passwd",
+  ]) {
+    const out = await renderMarkdown(`![x](${src})`);
+    assert.doesNotMatch(out, /src=/, src);
+  }
+});
+
+test("renderMarkdown drops raw HTML images and event handlers", async () => {
+  const out = await renderMarkdown(
+    '<img src="/media/notes/x.png" onerror="alert(1)">\n\ntext <img src=x onerror=alert(1)> more',
+  );
+  assert.doesNotMatch(out, /<img/);
+  assert.doesNotMatch(out, /onerror/);
+});
