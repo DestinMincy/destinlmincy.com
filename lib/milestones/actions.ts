@@ -11,7 +11,10 @@ import {
   type MilestoneWriteResult,
 } from "@/lib/milestones/queries";
 import { queueNotification } from "@/lib/notifications/dispatch";
-import { notifyMilestoneReadyForReview } from "@/lib/notifications/events";
+import {
+  notifyMilestoneApprovalSwitchedOn,
+  notifyMilestoneReadyForReview,
+} from "@/lib/notifications/events";
 import type {
   DeliverableFormState,
   MilestoneFormState,
@@ -212,7 +215,15 @@ export async function updateMilestoneAction(
       { projectId, expectedUpdatedAt },
     );
     if (result.status !== "saved") return writeFailure(result, values);
-    notifyIfEnteredReview(clientRelationshipId, milestoneId, values, writeStartedAt);
+    if (result.approvalSwitchedOnInReview) {
+      // Already in review: this save is what asks the client to approve.
+      const { readyForReviewAt } = result.approvalSwitchedOnInReview;
+      queueNotification("milestone ready for review", () =>
+        notifyMilestoneApprovalSwitchedOn(clientRelationshipId, milestoneId, readyForReviewAt),
+      );
+    } else {
+      notifyIfEnteredReview(clientRelationshipId, milestoneId, values, writeStartedAt);
+    }
   } catch (error: unknown) {
     console.error("Failed to update milestone", error);
     return { status: "error", values, errors: {}, formError: SAVE_ERROR };

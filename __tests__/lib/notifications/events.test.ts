@@ -246,21 +246,111 @@ test("payment requested: only an ATTACHED gate with a Stripe link, linking to th
   assert.match(input.Content.Simple.Body.Text.Data, /https:\/\/app\.example\.com\/portal\/payments/);
 });
 
-test("contract sent: points to the portal Contracts page", async () => {
+test("approval switched on in review: the same email, tied to that review cycle", async () => {
+  const cycle = new Date("2026-11-20T09:00:00.000Z");
+  milestone.findFirst.mock.mockImplementation(async () => ({
+    id: "ms-1",
+    title: "Order dashboard",
+    projectId: "proj-1",
+    project: { name: "Order system" },
+  }));
+
+  const result = await events.notifyMilestoneApprovalSwitchedOn("rel-1", "ms-1", cycle);
+
+  assert.deepEqual(result, { status: "sent", sent: 1 });
+  // Still in review and needing approval, in the cycle the write saw, and
+  // not nudged since (a nudge already emailed the client).
+  assert.deepEqual(argsOf(milestone.findFirst).where, {
+    id: "ms-1",
+    clientRelationshipId: "rel-1",
+    status: "READY_FOR_REVIEW",
+    approvalRequired: true,
+    readyForReviewAt: cycle,
+    reminderCount: 0,
+  });
+  const input = sent();
+  assert.equal(input.Content.Simple.Subject.Data, "Ready for your review: Order dashboard");
+  assert.match(input.Content.Simple.Body.Text.Data, /is ready for your review/);
+});
+
+test("approval switched on in review: a milestone that moved on gets nothing", async () => {
+  // Left review, started a new cycle, switched back off, or was nudged.
+  milestone.findFirst.mock.mockImplementation(async () => null);
+
+  const result = await events.notifyMilestoneApprovalSwitchedOn("rel-1", "ms-1", null);
+
+  assert.deepEqual(result, { status: "not-applicable" });
+  assert.equal(argsOf(milestone.findFirst).where.readyForReviewAt, null);
+  assert.equal(clientUser.findMany.mock.callCount(), 0);
+  assert.equal(sesSend.mock.callCount(), 0);
+});
+
+test("contract sent: only the signer is emailed, and pointed to the portal Contracts page", async () => {
+  clientUser.findMany.mock.mockImplementation(async () => [
+    { email: "jo@laurel.example", name: "Jo Park" },
+    { email: "sam@laurel.example", name: "Sam Ridley" },
+    { email: "lee@laurel.example", name: null },
+  ]);
   contract.findFirst.mock.mockImplementation(async () => ({
+    // Stored as typed by the admin; the portal compares it ignoring case.
+    signerEmail: " Sam@Laurel.example ",
     templateVersion: { contractTemplate: { name: "Service agreement" } },
   }));
 
-  await events.notifyContractSent("rel-1", "c-1");
+  const result = await events.notifyContractSent("rel-1", "c-1");
 
+  assert.deepEqual(result, { status: "sent", sent: 1 });
   assert.deepEqual(argsOf(contract.findFirst).where, {
     id: "c-1",
     clientRelationshipId: "rel-1",
     status: "SENT_FOR_SIGNING",
   });
+  assert.equal(argsOf(contract.findFirst).select.signerEmail, true);
+  assert.equal(sesSend.mock.callCount(), 1);
   const input = sent();
+  assert.deepEqual(input.Destination.ToAddresses, ["Sam@Laurel.example"]);
   assert.equal(input.Content.Simple.Subject.Data, "Ready to sign: Service agreement");
+  assert.match(input.Content.Simple.Body.Text.Data, /^Hi Sam,/);
   assert.match(input.Content.Simple.Body.Text.Data, /\/portal\/contracts/);
+});
+
+test("contract sent: no signer email sends nothing and logs one line", async () => {
+  for (const signerEmail of [null, "   "]) {
+    contract.findFirst.mock.mockImplementation(async () => ({
+      signerEmail,
+      templateVersion: { contractTemplate: { name: "Service agreement" } },
+    }));
+    const info = mock.method(console, "info", () => undefined);
+    try {
+      const result = await events.notifyContractSent("rel-1", "c-1");
+      assert.deepEqual(result, { status: "no-recipients" });
+      assert.equal(info.mock.callCount(), 1);
+      assert.deepEqual(info.mock.calls[0]?.arguments, [
+        "The contract has no signer email, skipped: contract sent for signature",
+      ]);
+    } finally {
+      info.mock.restore();
+    }
+  }
+  assert.equal(clientUser.findMany.mock.callCount(), 0);
+  assert.equal(sesSend.mock.callCount(), 0);
+});
+
+test("contract sent: a signer who is not an active client user gets nothing", async () => {
+  // The portal lets only an ACTIVE member with the signer email sign, and
+  // INVITED users get no email. The other active user must not get it either.
+  clientUser.findMany.mock.mockImplementation(async () => [
+    { email: "jo@laurel.example", name: "Jo Park" },
+  ]);
+  contract.findFirst.mock.mockImplementation(async () => ({
+    signerEmail: "sam@laurel.example",
+    templateVersion: { contractTemplate: { name: "Service agreement" } },
+  }));
+
+  const result = await quietly(() => events.notifyContractSent("rel-1", "c-1"));
+
+  assert.deepEqual(result, { status: "no-recipients" });
+  assert.equal(sesSend.mock.callCount(), 0);
 });
 
 test("client events are skipped before any query when SES is not configured", async () => {
@@ -271,6 +361,7 @@ test("client events are skipped before any query when SES is not configured", as
       events.notifyMilestoneReadyForReview("rel-1", "ms-1", new Date()),
       events.notifyPaymentRequested("rel-1", "gate-1"),
       events.notifyContractSent("rel-1", "c-1"),
+      events.notifyMilestoneApprovalSwitchedOn("rel-1", "ms-1", new Date()),
     ]),
   );
 
@@ -343,7 +434,10 @@ test("email copy has no em or en dashes", async () => {
     currency: "USD",
     dueDate: null,
   }));
-  contract.findFirst.mock.mockImplementation(async () => ({ templateVersion: null }));
+  contract.findFirst.mock.mockImplementation(async () => ({
+    signerEmail: "sam@laurel.example",
+    templateVersion: null,
+  }));
 
   await events.notifyMilestoneReadyForReview("rel-1", "ms-1", new Date(0));
   await events.notifyPaymentRequested("rel-1", "gate-1");

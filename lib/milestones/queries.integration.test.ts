@@ -214,6 +214,75 @@ test("entering READY_FOR_REVIEW stamps readyForReviewAt and starts a fresh remin
   assert.ok(born.readyForReviewAt);
 });
 
+test("switching approval on in review is reported for that cycle, not after a reminder", async () => {
+  const mine = await fixture("approval-on");
+  const created = await createMilestone({
+    clientRelationshipId: mine.relationship.id,
+    projectId: mine.projectA.id,
+    title: "Order dashboard",
+    status: "IN_PROGRESS",
+  });
+  assert.equal(created.status, "saved");
+  if (created.status !== "saved") return;
+
+  // Entering review without approval: nothing to report (and no email).
+  const entered = await updateMilestone(created.id, mine.relationship.id, {
+    status: "READY_FOR_REVIEW",
+  });
+  assert.deepEqual(entered, { status: "saved", id: created.id });
+  const inReview = await prisma.milestone.findUniqueOrThrow({ where: { id: created.id } });
+  assert.ok(inReview.readyForReviewAt);
+
+  // Switching approval on while it stays in review is reported, with the
+  // cycle it belongs to, and does not start a new cycle.
+  const switchedOn = await updateMilestone(
+    created.id,
+    mine.relationship.id,
+    { status: "READY_FOR_REVIEW", approvalRequired: true },
+    { projectId: mine.projectA.id, expectedUpdatedAt: inReview.updatedAt },
+  );
+  assert.equal(switchedOn.status, "saved");
+  if (switchedOn.status !== "saved") return;
+  assert.equal(
+    switchedOn.approvalSwitchedOnInReview?.readyForReviewAt?.getTime(),
+    inReview.readyForReviewAt.getTime(),
+  );
+  const asked = await prisma.milestone.findUniqueOrThrow({ where: { id: created.id } });
+  assert.equal(asked.approvalRequired, true);
+  assert.equal(asked.readyForReviewAt?.getTime(), inReview.readyForReviewAt.getTime());
+
+  // Saving again with approval still on reports nothing.
+  const again = await updateMilestone(created.id, mine.relationship.id, {
+    status: "READY_FOR_REVIEW",
+    approvalRequired: true,
+  });
+  assert.deepEqual(again, { status: "saved", id: created.id });
+
+  // After a reminder in this cycle, off and on again reports nothing: the
+  // client has already been emailed about this review.
+  await prisma.milestone.update({
+    where: { id: created.id },
+    data: { lastReminderAt: new Date(), reminderCount: 1 },
+  });
+  await updateMilestone(created.id, mine.relationship.id, { approvalRequired: false });
+  const backOn = await updateMilestone(created.id, mine.relationship.id, {
+    approvalRequired: true,
+  });
+  assert.deepEqual(backOn, { status: "saved", id: created.id });
+
+  // Entering review with approval switched on in the same save is the
+  // ordinary "entered review" case, not this one.
+  await updateMilestone(created.id, mine.relationship.id, {
+    status: "IN_PROGRESS",
+    approvalRequired: false,
+  });
+  const reentered = await updateMilestone(created.id, mine.relationship.id, {
+    status: "READY_FOR_REVIEW",
+    approvalRequired: true,
+  });
+  assert.deepEqual(reentered, { status: "saved", id: created.id });
+});
+
 
 // ── Approval eligibility and transitions (Unit 11) ───────────────────────────
 

@@ -12,8 +12,9 @@ import { logNotificationSkipped, notificationConfig, sendEmail } from "./send";
  * no tracked links: every link is a plain URL on `NEXT_PUBLIC_APP_URL`.
  *
  * Client events go to the relationship's ACTIVE client users (INVITED and
- * REMOVED users get nothing). Admin events go to `NOTIFY_ADMIN_EMAIL` and are
- * skipped while it is unset.
+ * REMOVED users get nothing); the contract email goes only to the one of them
+ * who is the contract's signer. Admin events go to `NOTIFY_ADMIN_EMAIL` and
+ * are skipped while it is unset.
  *
  * Every event re-reads the row and checks the state it announces, so a late
  * or repeated call cannot send an email about something that is no longer
@@ -244,6 +245,36 @@ export async function notifyMilestoneReadyForReview(
   return sendMilestoneReviewEmails(clientRelationshipId, milestone, "ready");
 }
 
+/**
+ * "Approval required" was switched ON for a milestone already in review, so
+ * this save is what asks the client. Same email as entering review.
+ * `reviewCycle` is the cycle's `readyForReviewAt` as the write read it: a
+ * milestone that has since left review, started a new cycle (which sends its
+ * own email) or been nudged gets nothing.
+ */
+export async function notifyMilestoneApprovalSwitchedOn(
+  clientRelationshipId: string,
+  milestoneId: string,
+  reviewCycle: Date | null,
+): Promise<DeliveryResult> {
+  const off = skippedUnlessConfigured("milestone ready for review");
+  if (off) return off;
+
+  const milestone = await prisma.milestone.findFirst({
+    where: {
+      id: milestoneId,
+      clientRelationshipId,
+      status: "READY_FOR_REVIEW",
+      approvalRequired: true,
+      readyForReviewAt: reviewCycle,
+      reminderCount: 0,
+    },
+    select: MILESTONE_EMAIL_SELECT,
+  });
+  if (!milestone) return { status: "not-applicable" };
+  return sendMilestoneReviewEmails(clientRelationshipId, milestone, "ready");
+}
+
 // ── Client: payment requested ───────────────────────────────────────────────
 
 export interface GateEmailFields {
@@ -324,6 +355,11 @@ export async function notifyPaymentRequested(
 /**
  * A contract went out for signature (first successful DocuSign send).
  * DocuSign emails the signer itself; this one points to the portal.
+ *
+ * Only the contract's signer gets it, by the same rule the portal uses to
+ * decide who may sign (`lib/contracts/signing.ts`): an ACTIVE client user of
+ * the relationship whose email is the contract's `signerEmail`. Other client
+ * users cannot sign, so they are not told to.
  */
 export async function notifyContractSent(
   clientRelationshipId: string,
@@ -335,13 +371,30 @@ export async function notifyContractSent(
   const contract = await prisma.contract.findFirst({
     where: { id: contractId, clientRelationshipId, status: "SENT_FOR_SIGNING" },
     select: {
+      signerEmail: true,
       templateVersion: { select: { contractTemplate: { select: { name: true } } } },
     },
   });
   if (!contract) return { status: "not-applicable" };
   const name = contract.templateVersion?.contractTemplate?.name ?? "Contract";
 
-  return deliverToClients(clientRelationshipId, (recipient) => ({
+  const signerEmail = contract.signerEmail?.trim();
+  if (!signerEmail) {
+    console.info("The contract has no signer email, skipped: contract sent for signature");
+    return { status: "no-recipients" };
+  }
+  const signerKey = signerEmail.toLowerCase();
+  const signer = (await clientRecipients(clientRelationshipId)).find(
+    (recipient) => recipient.email.toLowerCase() === signerKey,
+  );
+  if (!signer) {
+    console.info(
+      "The contract's signer is not an active client user, skipped: contract sent for signature",
+    );
+    return { status: "no-recipients" };
+  }
+
+  return deliver([{ email: signerEmail, name: signer.name }], (recipient) => ({
     subject: `Ready to sign: ${name}`,
     ...composeEmail({
       greeting: greet(recipient),

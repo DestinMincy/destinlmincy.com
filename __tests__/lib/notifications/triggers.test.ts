@@ -15,11 +15,13 @@ import { EMPTY_PAYMENT_GATE_FORM_VALUES } from "@/lib/payment-gates/types";
  * request scope, so `after()` is not available).
  */
 const notifyMilestoneReadyForReview = mock.fn<(...args: unknown[]) => Promise<unknown>>();
+const notifyMilestoneApprovalSwitchedOn = mock.fn<(...args: unknown[]) => Promise<unknown>>();
 const notifyPaymentRequested = mock.fn<(...args: unknown[]) => Promise<unknown>>();
 const notifyContractSent = mock.fn<(...args: unknown[]) => Promise<unknown>>();
 const notifyAdminOfMilestoneDecision = mock.fn<(...args: unknown[]) => Promise<unknown>>();
 const allEvents = [
   notifyMilestoneReadyForReview,
+  notifyMilestoneApprovalSwitchedOn,
   notifyPaymentRequested,
   notifyContractSent,
   notifyAdminOfMilestoneDecision,
@@ -49,6 +51,7 @@ mock.module("@/lib/milestones/queries", {
 mock.module("@/lib/notifications/events", {
   namedExports: {
     notifyMilestoneReadyForReview,
+    notifyMilestoneApprovalSwitchedOn,
     notifyPaymentRequested,
     notifyContractSent,
     notifyAdminOfMilestoneDecision,
@@ -169,6 +172,30 @@ test("updating into review hands the event the write's start time, so a re-save 
   assert.equal(notifyMilestoneReadyForReview.mock.callCount(), 1);
   const since = notifyMilestoneReadyForReview.mock.calls[0]!.arguments[2] as Date;
   assert.ok(since.getTime() >= before);
+});
+
+test("switching approval on for a milestone already in review announces it once, for that cycle", async () => {
+  const cycle = new Date("2026-11-20T09:00:00.000Z");
+  updateMilestone.mock.mockImplementation(async () => ({
+    status: "saved",
+    id: "ms-1",
+    approvalSwitchedOnInReview: { readyForReviewAt: cycle },
+  }));
+
+  await redirected(() =>
+    milestones.updateMilestoneAction(
+      "ms-1",
+      REL_ID,
+      "proj-1",
+      MILESTONE_IDLE,
+      form({ ...IN_REVIEW, concurrencyToken: TOKEN }),
+    ),
+  );
+
+  assert.equal(notifyMilestoneApprovalSwitchedOn.mock.callCount(), 1);
+  assert.deepEqual(notifyMilestoneApprovalSwitchedOn.mock.calls[0]?.arguments, [REL_ID, "ms-1", cycle]);
+  // One email, not two: the entered-review event is not queued as well.
+  assert.equal(notifyMilestoneReadyForReview.mock.callCount(), 0);
 });
 
 test("a milestone write that did not save announces nothing", async () => {

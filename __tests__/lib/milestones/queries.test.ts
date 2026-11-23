@@ -24,6 +24,7 @@ mock.module("@/lib/db/client", {
 type Queries = typeof import("@/lib/milestones/queries");
 
 let createMilestone: Queries["createMilestone"];
+let updateMilestone: Queries["updateMilestone"];
 let listMilestones: Queries["listMilestones"];
 let addMilestoneApproval: Queries["addMilestoneApproval"];
 let listDeliverables: Queries["listDeliverables"];
@@ -32,6 +33,7 @@ let createDeliverable: Queries["createDeliverable"];
 before(async () => {
   ({
     createMilestone,
+    updateMilestone,
     listMilestones,
     addMilestoneApproval,
     listDeliverables,
@@ -149,6 +151,74 @@ test("createMilestone accepts a relationship-level gate with no project", async 
   });
 
   assert.deepEqual(result, { status: "saved", id: "ms-new" });
+});
+
+// ── Approval switched on while in review (Unit 17 R9) ───────────────────────
+
+const REVIEW_CYCLE = new Date("2026-11-20T09:00:00.000Z");
+
+/** The milestone as `updateMilestone` reads it before writing. */
+function storedMilestone(overrides: Record<string, unknown> = {}) {
+  milestone.findFirst.mock.mockImplementation(async () => ({
+    projectId: "proj-1",
+    updatedAt: new Date("2026-11-21T00:00:00.000Z"),
+    status: "READY_FOR_REVIEW",
+    approvalRequired: false,
+    readyForReviewAt: REVIEW_CYCLE,
+    reminderCount: 0,
+    ...overrides,
+  }));
+  milestone.updateMany.mock.mockImplementation(async () => ({ count: 1 }));
+}
+
+test("updateMilestone reports approval switched on for a milestone that stays in review", async () => {
+  storedMilestone();
+
+  // The edit form always sends the status; a partial update may leave it out.
+  for (const data of [
+    { status: "READY_FOR_REVIEW" as const, approvalRequired: true },
+    { approvalRequired: true },
+  ]) {
+    const result = await updateMilestone("ms-1", "rel-1", data);
+    assert.deepEqual(result, {
+      status: "saved",
+      id: "ms-1",
+      approvalSwitchedOnInReview: { readyForReviewAt: REVIEW_CYCLE },
+    });
+  }
+  // Staying in review is not a new cycle: the wait and reminders are untouched.
+  assert.equal("readyForReviewAt" in argsOf(milestone.updateMany).data, false);
+});
+
+test("updateMilestone reports nothing when approval was already on, or is not being switched on", async () => {
+  const cases: [Record<string, unknown>, Parameters<Queries["updateMilestone"]>[2]][] = [
+    // Already required: the email went out when it entered review.
+    [{ approvalRequired: true }, { status: "READY_FOR_REVIEW", approvalRequired: true }],
+    // Switched off, or an edit that leaves approval alone.
+    [{ approvalRequired: true }, { approvalRequired: false }],
+    [{}, { title: "Renamed" }],
+    // A reminder in this cycle means the client was already emailed about it.
+    [{ reminderCount: 1 }, { status: "READY_FOR_REVIEW", approvalRequired: true }],
+    // Not in review before, or leaving it now: entering review has its own email.
+    [{ status: "IN_PROGRESS" }, { status: "READY_FOR_REVIEW", approvalRequired: true }],
+    [{ status: "IN_PROGRESS" }, { approvalRequired: true }],
+    [{}, { status: "IN_PROGRESS", approvalRequired: true }],
+  ];
+
+  for (const [stored, data] of cases) {
+    storedMilestone(stored);
+    const result = await updateMilestone("ms-1", "rel-1", data);
+    assert.deepEqual(result, { status: "saved", id: "ms-1" }, JSON.stringify({ stored, data }));
+  }
+});
+
+test("updateMilestone reports nothing when the write lost to a newer edit", async () => {
+  storedMilestone();
+  milestone.updateMany.mock.mockImplementation(async () => ({ count: 0 }));
+
+  const result = await updateMilestone("ms-1", "rel-1", { approvalRequired: true });
+
+  assert.deepEqual(result, { status: "stale" });
 });
 
 // ── Milestone approvals ──────────────────────────────────────────────────────

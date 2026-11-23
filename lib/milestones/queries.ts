@@ -52,7 +52,17 @@ export interface CreateMilestoneInput {
 }
 
 export type MilestoneWriteResult =
-  | { status: "saved"; id: string }
+  | {
+      status: "saved";
+      id: string;
+      /**
+       * Set when this write switched "approval required" on for a milestone
+       * that was already in review and stays there, and no reminder has gone
+       * out in this review cycle. Carries the cycle's `readyForReviewAt`, so
+       * the review email can be tied to that cycle.
+       */
+      approvalSwitchedOnInReview?: { readyForReviewAt: Date | null };
+    }
   | { status: "project-missing" }
   | { status: "milestone-missing" }
   /** `paymentDependencyId` is outside the relationship or the milestone's project. */
@@ -161,7 +171,14 @@ export async function updateMilestone(
         clientRelationshipId: relationshipId,
         ...(options.projectId ? { projectId: options.projectId } : {}),
       },
-      select: { projectId: true, updatedAt: true, status: true },
+      select: {
+        projectId: true,
+        updatedAt: true,
+        status: true,
+        approvalRequired: true,
+        readyForReviewAt: true,
+        reminderCount: true,
+      },
     });
     if (!current) return { status: "milestone-missing" };
 
@@ -202,7 +219,24 @@ export async function updateMilestone(
     });
     if (updated.count === 0) return { status: "stale" };
 
-    return { status: "saved", id };
+    // The client starts waiting on a review that was already open. A reminder
+    // in this cycle means the client has been emailed about it already.
+    const staysInReview =
+      current.status === "READY_FOR_REVIEW" &&
+      (data.status === undefined || data.status === "READY_FOR_REVIEW");
+    const approvalSwitchedOn =
+      staysInReview &&
+      !current.approvalRequired &&
+      data.approvalRequired === true &&
+      current.reminderCount === 0;
+
+    return {
+      status: "saved",
+      id,
+      ...(approvalSwitchedOn
+        ? { approvalSwitchedOnInReview: { readyForReviewAt: current.readyForReviewAt } }
+        : {}),
+    };
   }, SERIALIZABLE);
 }
 
