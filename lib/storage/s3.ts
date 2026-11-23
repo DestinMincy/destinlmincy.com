@@ -94,3 +94,40 @@ export async function downloadFromPrivateS3(key: string): Promise<Buffer> {
   }
   return Buffer.concat(chunks);
 }
+
+export interface PrivateS3ObjectStream {
+  body: ReadableStream<Uint8Array>;
+  contentType?: string;
+  contentLength?: number;
+  etag?: string;
+}
+
+/**
+ * Opens an object in the private bucket for streaming, without buffering it.
+ * Returns null when the object does not exist. With `s3:GetObject` but no
+ * `s3:ListBucket`, S3 answers AccessDenied for a missing key, so that reads
+ * as missing too.
+ */
+export async function openPrivateS3Object(
+  key: string,
+): Promise<PrivateS3ObjectStream | null> {
+  const client = getS3Client();
+  const bucket = getPrivateBucket();
+
+  try {
+    const response = await client.send(
+      new GetObjectCommand({ Bucket: bucket, Key: key }),
+    );
+    if (!response.Body) return null;
+    return {
+      body: response.Body.transformToWebStream() as ReadableStream<Uint8Array>,
+      contentType: response.ContentType,
+      contentLength: response.ContentLength,
+      etag: response.ETag,
+    };
+  } catch (error: unknown) {
+    const name = (error as { name?: unknown })?.name;
+    if (name === "NoSuchKey" || name === "AccessDenied") return null;
+    throw error;
+  }
+}
