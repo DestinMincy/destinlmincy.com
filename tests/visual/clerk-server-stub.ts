@@ -19,16 +19,18 @@ type Identity = {
   lastName: string;
 };
 
+// The end-to-end run (tests/e2e) points these at real inboxes so the signer
+// check and the notification emails line up with an address that exists.
 const IDENTITIES: Record<string, Identity> = {
   admin: {
     id: "user_visual_admin",
-    email: "admin@visual.test",
+    email: process.env.VISUAL_ADMIN_EMAIL || "admin@visual.test",
     firstName: "Destin",
     lastName: "Mincy",
   },
   client: {
     id: "user_visual_client",
-    email: "sam@laurelbakery.test",
+    email: process.env.VISUAL_CLIENT_EMAIL || "sam@laurelbakery.test",
     firstName: "Sam",
     lastName: "Ridley",
   },
