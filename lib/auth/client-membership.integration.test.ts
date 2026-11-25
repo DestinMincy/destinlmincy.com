@@ -197,6 +197,23 @@ test("a first sign-in claims the invitation", async () => {
   assert.deepEqual(await rows(), [{ id: inviteId, status: "ACTIVE", clerkUserId }]);
 });
 
+test("the portal layout and page looking up at once both see a just-claimed invitation", async () => {
+  // Next renders the portal layout and page concurrently; on the first visit
+  // after an invitation one call claims it and the other must still find the
+  // membership, or the page renders empty. A single process rarely produces
+  // the losing interleaving, so this is a smoke test; tests/e2e/full-flow
+  // ("admin invites the client...") reproduced the bug against next dev.
+  const inviteId = await invite(new Date());
+
+  const [layout, page] = await Promise.all([
+    membership.findClientMembershipByClerkUserId(clerkUserId),
+    membership.findClientMembershipByClerkUserId(clerkUserId),
+  ]);
+
+  assert.equal(layout?.clientUserId, inviteId);
+  assert.equal(page?.clientUserId, inviteId);
+});
+
 test("an admin attach that commits during the claim does not fail the request", async () => {
   const inviteId = await invite(new Date());
 

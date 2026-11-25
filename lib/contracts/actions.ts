@@ -41,7 +41,7 @@ import {
   recoverInterruptedSend,
   reconcileContractStatus,
 } from "@/lib/docusign/recovery";
-import { downloadSignedPdf } from "@/lib/docusign/client";
+import { describeDocuSignError, downloadSignedPdf } from "@/lib/docusign/client";
 import { sendContractToDocuSign } from "@/lib/docusign/workflow";
 import { resendContract } from "@/lib/docusign/resend";
 
@@ -674,11 +674,9 @@ export async function sendContractToDocuSignAction(
         break;
     }
   } catch (error: unknown) {
-    // Message only: docusign-esign errors can carry the Authorization header.
-    console.error(
-      "Failed to send contract to DocuSign",
-      error instanceof Error ? error.message : String(error),
-    );
+    // Message and DocuSign's error code only: docusign-esign errors can carry
+    // the Authorization header.
+    console.error("Failed to send contract to DocuSign", describeDocuSignError(error));
     // The contracts table shows the unresolved state too.
     revalidatePath(contractsPath(clientRelationshipId));
     return {

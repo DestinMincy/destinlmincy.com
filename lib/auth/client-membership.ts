@@ -27,9 +27,13 @@ export async function findClientMembershipByClerkUserId(
   const found = await findActiveMembership(clerkUserId);
   if (found) return found;
   // First sign-in after an invitation: link the invited row, then re-read.
-  return (await claimInvitedMemberships(clerkUserId))
-    ? findActiveMembership(clerkUserId)
-    : null;
+  // Re-read even when this call claimed nothing: the portal layout and page
+  // render concurrently, so the other one may have just claimed the row, and
+  // this call must still see the membership (otherwise the first portal visit
+  // after an invitation renders an empty page). The claim itself is one count
+  // query when nothing is pending.
+  await claimInvitedMemberships(clerkUserId);
+  return findActiveMembership(clerkUserId);
 }
 
 /**

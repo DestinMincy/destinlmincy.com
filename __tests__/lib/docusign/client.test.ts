@@ -31,6 +31,16 @@ test("the envelope asks Connect to HMAC-sign every notification", () => {
   assert.equal(notification.url, OPTIONS.webhookUrl);
 });
 
+test("a local http app URL sends without a Connect notification DocuSign would reject", () => {
+  const envelope = buildEnvelopeDefinition({
+    ...OPTIONS,
+    webhookUrl: "http://localhost:3000/api/webhooks/docusign",
+  });
+
+  assert.equal(envelope.eventNotification, undefined);
+  assert.equal(envelope.status, "sent");
+});
+
 test("the envelope subject stays within DocuSign's 100-character limit", () => {
   const subject = buildEnvelopeDefinition({
     ...OPTIONS,

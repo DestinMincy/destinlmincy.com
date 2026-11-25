@@ -41,6 +41,39 @@ export function firstSentAt(
     : ({ sentAt: now } satisfies Prisma.ContractUncheckedUpdateManyInput);
 }
 
+/**
+ * The name DocuSign shows the signer and pre-fills on their signature: the
+ * active client user with the signer's email, else the relationship's primary
+ * contact when the emails match, else the email itself. The embedded signing
+ * view reads the name back from DocuSign, so it always matches.
+ */
+async function resolveSignerName(
+  clientRelationshipId: string,
+  signerEmail: string | null,
+): Promise<string> {
+  const email = signerEmail?.trim() ?? "";
+  if (!email) return "";
+  const relationship = await prisma.clientRelationship.findUnique({
+    where: { id: clientRelationshipId },
+    select: {
+      primaryContactName: true,
+      primaryContactEmail: true,
+      users: {
+        where: { status: "ACTIVE", email: { equals: email, mode: "insensitive" } },
+        select: { name: true },
+        take: 1,
+      },
+    },
+  });
+  const userName = relationship?.users?.[0]?.name?.trim();
+  if (userName) return userName;
+  const contactName = relationship?.primaryContactName?.trim();
+  if (contactName && relationship?.primaryContactEmail?.trim().toLowerCase() === email.toLowerCase()) {
+    return contactName;
+  }
+  return email;
+}
+
 export function isPendingEnvelopeId(envelopeId: string | null): boolean {
   return envelopeId?.startsWith(PENDING_ENVELOPE_PREFIX) ?? false;
 }
@@ -92,7 +125,7 @@ export async function sendContractToDocuSign(
       pdfBuffer,
       documentName: contract.title,
       signerEmail: contract.signerEmail ?? "",
-      signerName: contract.signerEmail ?? "",
+      signerName: await resolveSignerName(clientRelationshipId, contract.signerEmail),
       adminEmail: dependencies.admin.email,
       adminName: dependencies.admin.name,
       webhookUrl: dependencies.webhookUrl,

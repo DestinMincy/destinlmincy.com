@@ -257,26 +257,42 @@ export function buildEnvelopeDefinition(
         },
       ] as docusign.TextCustomField[],
     },
-    eventNotification: {
-      url: options.webhookUrl,
-      loggingEnabled: "true",
-      requireAcknowledgment: "true",
-      includeHMAC: "true",
-      envelopeEvents: [
-        { envelopeEventStatusCode: "sent" },
-        { envelopeEventStatusCode: "delivered" },
-        { envelopeEventStatusCode: "completed" },
-        { envelopeEventStatusCode: "declined" },
-        { envelopeEventStatusCode: "voided" },
-      ] as docusign.EnvelopeEvent[],
-      recipientEvents: [
-        { recipientEventStatusCode: "Sent" },
-        { recipientEventStatusCode: "Delivered" },
-        { recipientEventStatusCode: "Completed" },
-        { recipientEventStatusCode: "Declined" },
-      ] as docusign.RecipientEvent[],
-    },
+    // DocuSign only calls https listeners and rejects the whole envelope
+    // (HTTPS_REQUIRED_FOR_CONNECT_LISTENER) for anything else, so a local
+    // http app URL sends without a per-envelope webhook; Sync status and
+    // Check status read the envelope instead.
+    ...(isHttpsUrl(options.webhookUrl)
+      ? {
+          eventNotification: {
+            url: options.webhookUrl,
+            loggingEnabled: "true",
+            requireAcknowledgment: "true",
+            includeHMAC: "true",
+            envelopeEvents: [
+              { envelopeEventStatusCode: "sent" },
+              { envelopeEventStatusCode: "delivered" },
+              { envelopeEventStatusCode: "completed" },
+              { envelopeEventStatusCode: "declined" },
+              { envelopeEventStatusCode: "voided" },
+            ] as docusign.EnvelopeEvent[],
+            recipientEvents: [
+              { recipientEventStatusCode: "Sent" },
+              { recipientEventStatusCode: "Delivered" },
+              { recipientEventStatusCode: "Completed" },
+              { recipientEventStatusCode: "Declined" },
+            ] as docusign.RecipientEvent[],
+          },
+        }
+      : {}),
   };
+}
+
+function isHttpsUrl(value: string): boolean {
+  try {
+    return new URL(value).protocol === "https:";
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -451,4 +467,29 @@ export async function resendEnvelope(envelopeId: string): Promise<void> {
     resendEnvelope: "true",
     envelope: {},
   });
+}
+
+/**
+ * A log-safe description of a DocuSign SDK error: the message plus DocuSign's
+ * own `errorCode` and `message` from the response body. Never the request or
+ * its headers, which carry the access token.
+ */
+export function describeDocuSignError(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  // The SDK surfaces axios errors (`response.data`) and older superagent ones
+  // (`response.body`).
+  const response = (error as { response?: { body?: unknown; data?: unknown } } | null)?.response;
+  const body = response?.data ?? response?.body;
+  let detail: { errorCode?: unknown; message?: unknown } | null = null;
+  if (body && typeof body === "object") {
+    detail = body as { errorCode?: unknown; message?: unknown };
+  } else if (typeof body === "string") {
+    try {
+      detail = JSON.parse(body) as { errorCode?: unknown; message?: unknown };
+    } catch {
+      detail = null;
+    }
+  }
+  if (!detail || (detail.errorCode === undefined && detail.message === undefined)) return message;
+  return `${message} (${String(detail.errorCode ?? "no code")}: ${String(detail.message ?? "")})`;
 }
