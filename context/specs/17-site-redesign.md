@@ -106,7 +106,7 @@ The light hero video is a daytime scene and glares on dark, so dark gets its own
 | M09 Notes article | `/blog/[slug]` | |
 | M10 Terms | `/terms` | New route. Placeholder legal text: mark it clearly as draft pending attorney review. |
 | M11 Privacy | `/privacy` | New route. Same caveat. |
-| M12 / M13 | `/sign-in`, `/sign-up` | Clerk components styled to match. |
+| M12 / M13 | `/sign-in`, `/sign-up` | Clerk components styled to match. Owner decision 2026-11-25: sign-up is email only (no provider buttons); sign-in offers Apple, Facebook, Google and email, and a provider sign-in never creates an account (`transferable={false}`). |
 | M14 404 | `app/not-found.tsx` | |
 
 Footer on every marketing page links Terms and Privacy.

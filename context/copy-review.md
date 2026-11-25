@@ -635,7 +635,7 @@ Not covered by this check: note bodies and contract template text stored in the 
 
 Copy the owner sees that is not in this repository:
 
-- /sign-in and /sign-up: the form is Clerk's. The Clerk instance has Apple, Facebook and Google sign-in enabled, so three provider buttons show where boards M12 and M13 show only "Continue with Google". Clerk's sign-up button reads "Continue"; the board reads "Create account". Both are changed in the Clerk dashboard or through Clerk localization.
+- /sign-in and /sign-up: the form is Clerk's. Owner decision 2026-11-25: sign-in shows Apple, Facebook and Google (Clerk labels them by provider name when there are several) plus email; sign-up shows only an Email address field and "Create account". Sign-in keeps Clerk's "Continue".
 - The DocuSign signing email: only its subject is ours (in Emails). The body is DocuSign's.
 - Notes (blog) posts live in the database. The tracker records one difference from the boards: the description of "agents-as-a-service-explained" ends "how DLM Agency builds them" where board M08 reads "how they get built".
 - The Olympia slide art shows "Book Now" buttons although the salon takes no online bookings. It is stand-in art, already listed for replacement.

@@ -41,6 +41,8 @@ Owner asked for the open items to be finished. Owner decisions: collapse project
 
 Shipped on `unit-17-redesign`:
 
+- Sign-in and sign-up (owner decision 2026-11-25): sign-up is email only (one Email address field with a code, no provider buttons, `clerkSignUpAppearance`); sign-in offers Apple, Facebook, Google and email. `<SignIn transferable={false}>` stops a provider sign-in with an unknown email from creating an account. Checked against the real development instance.
+
 - Notifications: approval switched on during review emails the client once per round; the contract email goes only to the signer, and only when the signer is an active client user; nudges and reminder claims no longer bump `Milestone.updatedAt` (raw conditional updates).
 - Prisma: the client is built with `.$extends({})`, so unknown nested `where`/`data` fields fail `tsc`; variable-built query parts carry `satisfies` (rules in `context/code-standards.md`). `effect` is overridden to 3.22.5; `npm audit` reports 0.
 - Projects: `ProjectStatus` is PLANNED, IN_PROGRESS, PAUSED, COMPLETED, ARCHIVED (migration maps ACTIVE, ON_HOLD, COMPLETE); `startDate` and `clientFacingDescription` are the only fields (migration keeps the newer non-empty value); stored per-project `Milestone.number`; Delete milestone (refused when approval history exists); deliverable type and visibility on create, http(s) URLs only; archived projects 404 in the portal and their milestones cannot be reviewed. Milestone create retries a serialization or numbering conflict.
@@ -62,7 +64,6 @@ Owner actions:
 
 - Copy: fill in the Decision column of `context/copy-review.md`.
 - Attorney review of Terms and Privacy; the case-study `[RESULT]` metrics.
-- Clerk sign-up fields: board M13 shows a single "Email address" field, while the development instance also asks for username, phone number and password (Clerk dashboard, User & authentication). Apple and Facebook were switched to account linking only on 2026-11-23 (development instance), so M12/M13 show only "Continue with Google"; `/sign-up` reads "Create account" and `/sign-in` "Continue", checked against the real instance. Repeat both settings on the production instance.
 - Board A18 still draws `{{depositAmount}}` in the fee amount column, which typed amounts no longer allow: redraw or annotate.
 - At deploy:
   - Grant the app's AWS credentials `ses:SendEmail` and `s3:PutObject`/`s3:GetObject` on `notes/*` (policies in `docs/environment.md`).
@@ -70,6 +71,8 @@ Owner actions:
   - Copy `deploy/nginx/destinlmincy.com.conf` (6 MB body limit for note images) and reload Nginx.
   - After `npm run db:deploy`, check renamed templates (`SELECT id, name FROM contract_templates WHERE name LIKE '% (%)';`) and draft fee schedules left as text (query in the comment of migration `20261124120300`). Migration `20261124100100` keeps the newer of two differing project values; audit production rows first if both columns were edited.
 - SES production access: requested 2026-11-23, review pending. Until AWS approves, email reaches verified addresses only.
+
+- Clerk production instance (when created): repeat the development settings from 2026-11-25. SSO: Apple, Facebook and Google enabled for sign-up and sign-in. User & authentication: email sign-up with a verification code; phone sign-up and sign-in off; username sign-up and sign-in off; password sign-up off ("Add password to account" stays on).
 
 Defaults taken in the follow-up pass (confirm or change):
 

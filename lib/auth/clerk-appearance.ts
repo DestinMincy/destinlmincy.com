@@ -166,3 +166,22 @@ export const clerkAuthPageAppearance = {
     },
   },
 } as const;
+
+/**
+ * M13 Sign up is email only (owner decision 2026-11-25): the provider buttons
+ * and the "or" divider are hidden here, while sign-in keeps Apple, Facebook and
+ * Google. The sign-in page also passes `transferable={false}`, so a provider
+ * sign-in with an unknown email cannot open an account through the back door.
+ */
+export const clerkSignUpAppearance = {
+  ...clerkAuthPageAppearance,
+  elements: {
+    ...clerkAuthPageAppearance.elements,
+    socialButtonsRoot: {
+      display: "none",
+    },
+    dividerRow: {
+      display: "none",
+    },
+  },
+} as const;
