@@ -62,7 +62,7 @@ Owner actions:
 
 - Copy: fill in the Decision column of `context/copy-review.md`.
 - Attorney review of Terms and Privacy; the case-study `[RESULT]` metrics.
-- Clerk dashboard: turn off Apple and Facebook sign-in so M12/M13 show only Google (not done: Claude in Chrome was not connected and the built-in browser was not signed in to Clerk). Check `/sign-up` ("Create account") and `/sign-in` ("Continue") against the real instance.
+- Clerk sign-up fields: board M13 shows a single "Email address" field, while the development instance also asks for username, phone number and password (Clerk dashboard, User & authentication). Apple and Facebook were switched to account linking only on 2026-11-23 (development instance), so M12/M13 show only "Continue with Google"; `/sign-up` reads "Create account" and `/sign-in` "Continue", checked against the real instance. Repeat both settings on the production instance.
 - Board A18 still draws `{{depositAmount}}` in the fee amount column, which typed amounts no longer allow: redraw or annotate.
 - At deploy:
   - Grant the app's AWS credentials `ses:SendEmail` and `s3:PutObject`/`s3:GetObject` on `notes/*` (policies in `docs/environment.md`).
@@ -97,7 +97,6 @@ Technical:
 - The DocuSign Connect `CLIENT_SIGNED` parsing (XML and JSON) has not been checked against a live account.
 - Some timestamps (approved, created) still format in the server's time zone; date-only values and signed and paid dates use New York days.
 - The Notes image editor and the A16/A18/A19 screens are covered by tests and the screenshot pass, not by a live S3 or DocuSign run.
-- Clerk sign-in shows three providers until the dashboard change above.
 - `content/blog` is gone; the M08 board's "how they get built" versus the imported note's "how DLM Agency builds them" is unchanged.
 
 ## Current Goal
