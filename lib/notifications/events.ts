@@ -526,3 +526,59 @@ export async function notifySubscriptionReady(
     replyTo: adminEmail(),
   }));
 }
+
+// ── Admin: a client canceled a subscription billed by hand ──────────────────
+
+/**
+ * A client canceled a legacy subscription (billed by hand, no Stripe side).
+ * The admin is told so they stop billing it; it runs to the end of the paid
+ * period. Stripe-billed cancellations stop charging on their own.
+ */
+export async function notifyAdminSubscriptionCanceled(
+  clientRelationshipId: string,
+  subscriptionId: string,
+): Promise<DeliveryResult> {
+  const off = skippedUnlessConfigured("subscription canceled by the client");
+  if (off) return off;
+  const to = adminEmail();
+  if (!to) {
+    console.info("NOTIFY_ADMIN_EMAIL is unset, skipped the admin email.");
+    return { status: "skipped" };
+  }
+
+  const subscription = await prisma.subscriptionReference.findFirst({
+    where: { id: subscriptionId, clientRelationshipId, cancelAtPeriodEnd: true },
+    select: {
+      serviceType: true,
+      currentPeriodEndsAt: true,
+      clientRelationship: { select: { name: true } },
+      applicationSite: { select: { name: true } },
+      project: { select: { name: true } },
+    },
+  });
+  if (!subscription) return { status: "not-applicable" };
+
+  const service = SUBSCRIPTION_SERVICE_NAMES[subscription.serviceType] ?? "service";
+  const covers = subscription.applicationSite?.name ?? subscription.project?.name ?? null;
+  const what = covers ? `${service} for ${covers}` : service;
+  const client = subscription.clientRelationship.name;
+  const until = subscription.currentPeriodEndsAt
+    ? `It runs until ${formatCalendarDate(subscription.currentPeriodEndsAt)}, the end of the paid period.`
+    : "No paid-period end is recorded, so check when it should stop.";
+
+  return deliver([{ email: to, name: null }], () => ({
+    subject: `Canceled: ${what} (${client})`,
+    ...composeEmail({
+      greeting: null,
+      paragraphs: [
+        `${client} canceled ${what} from the portal. It is billed by hand, so stop invoicing it.`,
+        until,
+      ],
+      link: {
+        label: "Open their subscriptions",
+        url: appUrl(`/admin/relationships/${clientRelationshipId}/subscriptions`),
+      },
+      signOff: null,
+    }),
+  }));
+}

@@ -253,8 +253,8 @@ export async function setCancelAtPeriodEndAction(
   _prevState: SubscriptionRowState,
 ): Promise<SubscriptionRowState> {
   if (!(await getAdminUser())) return { status: "error", message: NOT_AUTHORIZED };
+  // Legacy records need no Stripe; a Stripe-billed one fails below without it.
   const stripe = getStripe();
-  if (!stripe) return { status: "error", message: STRIPE_NOT_SET_UP };
 
   try {
     const result = await setCancelAtPeriodEnd(stripe, clientRelationshipId, subscriptionId, cancel);

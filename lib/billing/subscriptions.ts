@@ -427,17 +427,26 @@ export async function syncRelationshipSubscriptions(
 
 /** Cancel at period end, or undo it ("Keep subscription"). */
 export async function setCancelAtPeriodEnd(
-  stripe: Stripe,
+  stripe: Stripe | null,
   clientRelationshipId: string,
   recordId: string,
   cancel: boolean,
 ): Promise<SyncResult | { status: "not-linked" }> {
   const record = await prisma.subscriptionReference.findFirst({
     where: { id: recordId, clientRelationshipId },
-    select: { stripeSubscriptionId: true },
+    select: { stripeSubscriptionId: true, amountCents: true },
   });
   if (!record) return { status: "no-record" };
-  if (!record.stripeSubscriptionId) return { status: "not-linked" };
+  if (!record.stripeSubscriptionId) {
+    if (record.amountCents != null) return { status: "not-linked" };
+    // Legacy (billed by hand): the app's own flag is the cancellation.
+    await prisma.subscriptionReference.update({
+      where: { id: recordId },
+      data: { cancelAtPeriodEnd: cancel },
+    });
+    return { status: "synced", recordId };
+  }
+  if (!stripe) throw new Error("STRIPE_SECRET_KEY is not set.");
   const subscription = await stripe.subscriptions.update(record.stripeSubscriptionId, {
     cancel_at_period_end: cancel,
   });
@@ -525,4 +534,28 @@ export async function handleStripeEvent(
     console.error("Failed to sync Stripe subscription", subscriptionId, message(error));
     throw error;
   }
+}
+
+/**
+ * A client cancels a legacy record (billed by hand, no Stripe side). It is
+ * marked to end with the paid period; the admin is told and stops billing.
+ * True when this call made the change (false when it was already canceling,
+ * canceled, Stripe-billed, or not this relationship's).
+ */
+export async function cancelLegacySubscription(
+  clientRelationshipId: string,
+  recordId: string,
+): Promise<boolean> {
+  const changed = await prisma.subscriptionReference.updateMany({
+    where: {
+      id: recordId,
+      clientRelationshipId,
+      amountCents: null,
+      stripeSubscriptionId: null,
+      cancelAtPeriodEnd: false,
+      status: { in: ["ACTIVE", "PAST_DUE", "PAUSED", "OVERRIDDEN"] },
+    },
+    data: { cancelAtPeriodEnd: true },
+  });
+  return changed.count === 1;
 }

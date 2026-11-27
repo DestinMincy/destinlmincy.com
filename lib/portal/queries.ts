@@ -122,6 +122,8 @@ export interface PortalSubscription {
   currency: string;
   billingInterval: SubscriptionInterval | null;
   cancelAtPeriodEnd: boolean;
+  /** Server-side only: decides whether cancelling goes through Stripe. */
+  stripeSubscriptionId: string | null;
 }
 
 const PORTAL_SUBSCRIPTION_SELECT = {
@@ -134,6 +136,7 @@ const PORTAL_SUBSCRIPTION_SELECT = {
   currency: true,
   billingInterval: true,
   cancelAtPeriodEnd: true,
+  stripeSubscriptionId: true,
 } as const;
 
 export async function listPortalSubscriptions(

@@ -1,10 +1,20 @@
 "use server";
 
 import { auth, currentUser } from "@clerk/nextjs/server";
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { findClientMembershipByClerkUserId } from "@/lib/auth/client-membership";
-import { getStripe, openBillingPortal, startSubscriptionCheckout } from "@/lib/billing/subscriptions";
+import { clientCancelRoute } from "@/lib/billing/subscription-state";
+import {
+  cancelLegacySubscription,
+  getStripe,
+  openBillingPortal,
+  startSubscriptionCheckout,
+} from "@/lib/billing/subscriptions";
+import { prisma } from "@/lib/db/client";
+import { queueNotification } from "@/lib/notifications/dispatch";
+import { notifyAdminSubscriptionCanceled } from "@/lib/notifications/events";
 import { site } from "@/lib/site";
 
 /**
@@ -87,7 +97,43 @@ export async function openBillingPortalAction(): Promise<void> {
   await openPortal();
 }
 
-/** "Cancel subscription": ends at the close of the paid period (Stripe portal). */
+/**
+ * "Cancel subscription" (owner rule: a client can always cancel; it ends
+ * with the paid period). A Stripe-billed subscription opens Stripe's cancel
+ * step; a legacy one billed by hand is marked here, and the admin is emailed
+ * to stop billing it.
+ */
 export async function cancelSubscriptionAction(subscriptionId: string): Promise<void> {
-  await openPortal(subscriptionId);
+  const membership = await clientMembership();
+  const record = await prisma.subscriptionReference.findFirst({
+    where: { id: subscriptionId, clientRelationshipId: membership.clientRelationshipId },
+    select: {
+      status: true,
+      amountCents: true,
+      stripeSubscriptionId: true,
+      cancelAtPeriodEnd: true,
+    },
+  });
+  const route = record ? clientCancelRoute(record) : null;
+
+  if (route === "stripe") {
+    await openPortal(subscriptionId);
+    return;
+  }
+
+  let outcome = "cancel-error";
+  if (route === "direct") {
+    try {
+      if (await cancelLegacySubscription(membership.clientRelationshipId, subscriptionId)) {
+        queueNotification("subscription canceled by the client", () =>
+          notifyAdminSubscriptionCanceled(membership.clientRelationshipId, subscriptionId),
+        );
+      }
+      outcome = "canceled";
+    } catch (error: unknown) {
+      console.error("Failed to cancel the subscription", message(error));
+    }
+  }
+  revalidatePath(PAGE);
+  redirect(`${PAGE}?billing=${outcome}`);
 }

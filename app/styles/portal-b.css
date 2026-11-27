@@ -160,6 +160,19 @@
   gap: 8px;
 }
 
+/* The inline confirm before a direct cancel. */
+.psub-confirm {
+  flex-basis: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.psub-confirm__text {
+  margin: 0;
+  font-size: 15px;
+}
+
 .psub-alert {
   padding: 12px 14px;
   border-radius: 8px;

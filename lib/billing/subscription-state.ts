@@ -130,8 +130,15 @@ export function resolveSubscriptionDisplay(
       return { active: false, reason: "AWAITING_PAYMENT" };
     case "OVERRIDDEN":
       return { active: true, reason: "ADMIN_OVERRIDE" };
-    case "ACTIVE":
-      return { active: true, reason: record.cancelAtPeriodEnd ? "ENDING" : "ACTIVE" };
+    case "ACTIVE": {
+      if (!record.cancelAtPeriodEnd) return { active: true, reason: "ACTIVE" };
+      // A legacy record canceled by the client stays ACTIVE (no Stripe moves
+      // it to CANCELED), so its period end decides when it has ended.
+      const endsAt = record.currentPeriodEndsAt;
+      return endsAt && now.getTime() >= endsAt.getTime()
+        ? { active: false, reason: "PAID_PERIOD_ENDED" }
+        : { active: true, reason: "ENDING" };
+    }
     case "CANCELED": {
       const endsAt = record.currentPeriodEndsAt;
       return endsAt && now.getTime() < endsAt.getTime()
@@ -150,4 +157,25 @@ export function parseSubscriptionAmount(input: string): number | null {
   const [whole, fraction = ""] = text.split(".");
   const cents = Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
   return cents > 0 ? cents : null;
+}
+
+/**
+ * How a client cancels a record (owner rule: a client can always cancel; it
+ * ends with the paid period). Null when there is nothing to cancel: already
+ * canceled or canceling, or not set up yet (Awaiting payment: no service
+ * runs and nothing is charged until the client sets up payment).
+ * - "stripe": Stripe's billing portal, on that subscription's cancel step.
+ * - "direct": a legacy record billed by hand; the app records it and tells
+ *   the admin, who stops billing.
+ */
+export function clientCancelRoute(record: {
+  status: string;
+  amountCents: number | null;
+  stripeSubscriptionId?: string | null;
+  cancelAtPeriodEnd: boolean;
+}): "stripe" | "direct" | null {
+  if (record.cancelAtPeriodEnd) return null;
+  if (record.status === "CANCELED" || record.status === "AWAITING_PAYMENT") return null;
+  if (record.stripeSubscriptionId) return "stripe";
+  return record.amountCents == null ? "direct" : null;
 }

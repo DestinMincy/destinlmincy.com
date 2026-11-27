@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  clientCancelRoute,
   formatSubscriptionPrice,
   parseSubscriptionAmount,
   periodEndFromStripe,
@@ -93,4 +94,33 @@ test("price reads as amount a month or a year, and is empty for a legacy record"
   assert.equal(formatSubscriptionPrice({ amountCents: 4500, currency: "USD", billingInterval: "MONTH" }), "$45.00 a month");
   assert.equal(formatSubscriptionPrice({ amountCents: 120000, currency: "USD", billingInterval: "YEAR" }), "$1,200.00 a year");
   assert.equal(formatSubscriptionPrice({ amountCents: null, currency: "USD", billingInterval: null }), null);
+});
+
+test("a client can cancel anything running; Stripe ones through Stripe, hand-billed ones directly", () => {
+  const legacy = { amountCents: null, stripeSubscriptionId: null, cancelAtPeriodEnd: false };
+  const stripe = { amountCents: 4500, stripeSubscriptionId: "sub_1", cancelAtPeriodEnd: false };
+  for (const status of ["ACTIVE", "PAST_DUE", "PAUSED", "OVERRIDDEN"]) {
+    assert.equal(clientCancelRoute({ ...legacy, status }), "direct", status);
+  }
+  for (const status of ["ACTIVE", "PAST_DUE", "PAUSED"]) {
+    assert.equal(clientCancelRoute({ ...stripe, status }), "stripe", status);
+  }
+  // Nothing to cancel: already ending, already canceled, or not set up yet.
+  assert.equal(clientCancelRoute({ ...stripe, status: "ACTIVE", cancelAtPeriodEnd: true }), null);
+  assert.equal(clientCancelRoute({ ...legacy, status: "CANCELED" }), null);
+  assert.equal(
+    clientCancelRoute({ amountCents: 4500, stripeSubscriptionId: null, cancelAtPeriodEnd: false, status: "AWAITING_PAYMENT" }),
+    null,
+  );
+});
+
+test("a hand-billed subscription canceled by the client ends when its paid period does", () => {
+  const ending = { status: "ACTIVE", cancelAtPeriodEnd: true };
+  assert.equal(resolveSubscriptionDisplay({ ...ending, currentPeriodEndsAt: FUTURE }, NOW).reason, "ENDING");
+  assert.deepEqual(resolveSubscriptionDisplay({ ...ending, currentPeriodEndsAt: PAST }, NOW), {
+    active: false,
+    reason: "PAID_PERIOD_ENDED",
+  });
+  // No period recorded: it keeps reading as ending until the admin closes it.
+  assert.equal(resolveSubscriptionDisplay({ ...ending, currentPeriodEndsAt: null }, NOW).reason, "ENDING");
 });

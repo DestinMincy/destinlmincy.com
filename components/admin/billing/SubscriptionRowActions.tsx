@@ -66,7 +66,7 @@ export function SubscriptionRowActions({
         </form>
       )}
 
-      {kind === "stripe" && !canceled ? (
+      {kind !== "awaiting" && !canceled ? (
         <form action={toggleCancel}>
           <button
             className={`btn btn--sm ${cancelAtPeriodEnd ? "btn--secondary" : "btn--quiet"}`}

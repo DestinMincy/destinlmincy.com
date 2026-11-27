@@ -10,10 +10,12 @@ import { prisma } from "@/lib/db/client";
 import type { StripeSubscriptionLike } from "./subscription-state";
 import {
   applyStripeSubscription,
+  cancelLegacySubscription,
   deleteAwaitingSubscription,
   handleStripeEvent,
   startSubscriptionCheckout,
   openBillingPortal,
+  setCancelAtPeriodEnd,
   syncCheckoutReturn,
 } from "./subscriptions";
 
@@ -391,4 +393,34 @@ test("Cancel subscription opens Stripe's cancel step for this client's subscript
       proration_behavior: "none",
     });
   }
+});
+
+test("a client cancels a hand-billed subscription once, and only their own", async () => {
+  const legacy = await prisma.subscriptionReference.create({
+    data: {
+      clientRelationshipId: relationshipId,
+      serviceType: "MAINTENANCE",
+      status: "ACTIVE",
+      currentPeriodEndsAt: new Date("2026-12-31T00:00:00Z"),
+    },
+    select: { id: true },
+  });
+
+  assert.equal(await cancelLegacySubscription("another-relationship", legacy.id), false);
+  // A Stripe-billed record is never cancelled this way (Stripe does it).
+  assert.equal(await cancelLegacySubscription(relationshipId, recordId), false);
+
+  assert.equal(await cancelLegacySubscription(relationshipId, legacy.id), true);
+  assert.equal(await cancelLegacySubscription(relationshipId, legacy.id), false, "already canceling");
+  const saved = await prisma.subscriptionReference.findUniqueOrThrow({ where: { id: legacy.id } });
+  assert.equal(saved.cancelAtPeriodEnd, true);
+  assert.equal(saved.status, "ACTIVE", "it runs to the end of the paid period");
+
+  // The admin can keep it, with no Stripe involved.
+  const kept = await setCancelAtPeriodEnd(null, relationshipId, legacy.id, false);
+  assert.equal(kept.status, "synced");
+  assert.equal(
+    (await prisma.subscriptionReference.findUniqueOrThrow({ where: { id: legacy.id } })).cancelAtPeriodEnd,
+    false,
+  );
 });

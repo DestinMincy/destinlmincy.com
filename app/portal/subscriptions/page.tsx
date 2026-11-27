@@ -3,7 +3,9 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
 import { findClientMembershipByClerkUserId } from "@/lib/auth/client-membership";
+import { CancelSubscriptionButton } from "@/components/portal/billing/CancelSubscriptionButton";
 import {
+  clientCancelRoute,
   formatSubscriptionPrice,
   isStripeBilled,
   resolveSubscriptionDisplay,
@@ -80,6 +82,11 @@ const BILLING_NOTICES: Record<string, { tone: "info" | "bad"; text: string }> = 
   busy: { tone: "info", text: "Another setup just started. Try again in a moment." },
   unavailable: { tone: "bad", text: "Online payment isn’t available right now. Ask Destin." },
   error: { tone: "bad", text: "Stripe didn’t respond. Try again in a moment." },
+  canceled: {
+    tone: "info",
+    text: "Canceled. Destin has been told, and the service runs until the end of the paid period.",
+  },
+  "cancel-error": { tone: "bad", text: "That subscription couldn’t be canceled. Ask Destin." },
 };
 
 const periodDateFormatter = new Intl.DateTimeFormat("en-US", {
@@ -173,6 +180,13 @@ export default async function PortalSubscriptionsPage({
             const periodEnd = sub.currentPeriodEndsAt
               ? periodDateFormatter.format(sub.currentPeriodEndsAt)
               : null;
+            const cancelRoute = clientCancelRoute(sub);
+            // Named in the cancel confirm only while it is still ahead; an old,
+            // hand-entered period end would read as a date already gone.
+            const periodAhead =
+              sub.currentPeriodEndsAt && sub.currentPeriodEndsAt.getTime() > Date.now()
+                ? periodEnd
+                : null;
 
             return (
               <section
@@ -211,16 +225,27 @@ export default async function PortalSubscriptionsPage({
                 ) : sub.status === "PAST_DUE" ? (
                   <>
                     <p className="psub-alert">
-                      Your card was declined. Update it to keep{" "}
-                      {serviceLabel.toLowerCase()} running.
+                      {stripeBilled
+                        ? `Your card was declined. Update it to keep ${serviceLabel.toLowerCase()} running.`
+                        : `This payment is past due. Ask Destin to keep ${serviceLabel.toLowerCase()} running.`}
                     </p>
-                    {stripeBilled ? (
-                      <form action={openBillingPortalAction}>
-                        <button className="btn btn--sm btn--primary" type="submit">
-                          Update card
-                        </button>
-                      </form>
-                    ) : null}
+                    <div className="psub-actions">
+                      {stripeBilled ? (
+                        <form action={openBillingPortalAction}>
+                          <button className="btn btn--sm btn--primary" type="submit">
+                            Update card
+                          </button>
+                        </form>
+                      ) : null}
+                      {cancelRoute ? (
+                        <CancelSubscriptionButton
+                          action={cancelSubscriptionAction.bind(null, sub.id)}
+                          serviceLabel={serviceLabel}
+                          until={periodAhead}
+                          confirm={cancelRoute === "direct"}
+                        />
+                      ) : null}
+                    </div>
                   </>
                 ) : (
                   <>
@@ -232,7 +257,9 @@ export default async function PortalSubscriptionsPage({
                               ? "Access until"
                               : display.reason === "ENDING"
                                 ? "Ends"
-                                : "Renews"}
+                                : stripeBilled
+                                  ? "Renews"
+                                  : "Paid through"}
                           </dt>
                           <dd className="tab">{periodEnd}</dd>
                         </>
@@ -247,25 +274,29 @@ export default async function PortalSubscriptionsPage({
                         {NOT_RUNNING_NOTES[display.reason] ?? "This service is not active."}
                       </p>
                     )}
-                    {display.reason === "ENDING" && periodEnd ? (
+                    {display.reason === "ENDING" ? (
                       <p className="notice notice--info">
-                        Canceled. {serviceLabel} continues until {periodEnd}, and you won’t be
-                        charged again.
+                        {periodEnd
+                          ? `Canceled. ${serviceLabel} continues until ${periodEnd}, and you won’t be charged again.`
+                          : `Canceled. ${serviceLabel} stops at the end of the current paid period.`}
                       </p>
                     ) : null}
-                    {stripeBilled && sub.status !== "CANCELED" ? (
+                    {(stripeBilled && sub.status !== "CANCELED") || cancelRoute ? (
                       <div className="psub-actions">
-                        <form action={openBillingPortalAction}>
-                          <button className="btn btn--sm btn--secondary" type="submit">
-                            Manage billing
-                          </button>
-                        </form>
-                        {sub.status === "ACTIVE" && display.reason !== "ENDING" ? (
-                          <form action={cancelSubscriptionAction.bind(null, sub.id)}>
-                            <button className="btn btn--sm btn--quiet" type="submit">
-                              Cancel subscription
+                        {stripeBilled && sub.status !== "CANCELED" ? (
+                          <form action={openBillingPortalAction}>
+                            <button className="btn btn--sm btn--secondary" type="submit">
+                              Manage billing
                             </button>
                           </form>
+                        ) : null}
+                        {cancelRoute ? (
+                          <CancelSubscriptionButton
+                            action={cancelSubscriptionAction.bind(null, sub.id)}
+                            serviceLabel={serviceLabel}
+                            until={periodAhead}
+                            confirm={cancelRoute === "direct"}
+                          />
                         ) : null}
                       </div>
                     ) : null}

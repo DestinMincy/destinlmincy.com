@@ -78,7 +78,15 @@ system (owner decision, 2026-11-26).
   items. `cancelAtPeriodEnd` is true when `cancel_at_period_end` or
   `cancel_at` is set.
 - Records with no amount are **legacy**: hand-entered before this unit. They
-  keep the old status and period edit form, and show no billing buttons.
+  keep the old status and period edit form, and show no Stripe buttons. The
+  client can still cancel one at any time ("Cancel subscription", with an
+  inline confirm): the app sets `cancelAtPeriodEnd`, the card reads Ending
+  until the period end (then Access has ended), and the admin is emailed to
+  stop billing it. The admin can Keep or Cancel at period end on these too.
+- **Cancel is offered for every running subscription** (`clientCancelRoute`):
+  Stripe-billed ones through Stripe's cancel step, including when past due;
+  legacy ones directly. Not for Awaiting payment (nothing runs or is charged
+  until the client sets up payment).
 
 ## Safety Rules
 
