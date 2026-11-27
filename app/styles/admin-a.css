@@ -372,6 +372,11 @@
   border-top: 1px solid var(--rule);
 }
 
+/* The primary contact's invite on create did not go out. */
+.ar-invite-failed {
+  margin: 14px 18px 0;
+}
+
 .ar-remove {
   display: flex;
   flex-direction: column;

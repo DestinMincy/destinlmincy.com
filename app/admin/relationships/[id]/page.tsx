@@ -29,6 +29,7 @@ const PROJECT_PILL = { neutral: "neutral", signal: "blue", success: "ok", muted:
 
 interface RelationshipDetailPageProps {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ invite?: string | string[] }>;
 }
 
 interface StepRow {
@@ -100,10 +101,15 @@ function stepKey(step: Step): string {
   }
 }
 
-export default async function RelationshipDetailPage({ params }: RelationshipDetailPageProps) {
+export default async function RelationshipDetailPage({
+  params,
+  searchParams,
+}: RelationshipDetailPageProps) {
   await requireAdminForPage();
 
   const { id } = await params;
+  // Set by createRelationshipAction when the primary contact's invite failed.
+  const inviteFailed = (await searchParams).invite === "failed";
   const overview = await getRelationshipOverview(id);
 
   if (!overview) {
@@ -311,6 +317,12 @@ export default async function RelationshipDetailPage({ params }: RelationshipDet
                   ))}
                 </tbody>
               </table>
+            ) : null}
+            {inviteFailed && relationship.users.length === 0 ? (
+              <p className="notice notice--bad ar-invite-failed" role="alert">
+                The invitation to {relationship.primaryContactEmail ?? "the primary contact"} didn’t go
+                out. Invite them below.
+              </p>
             ) : null}
             <AttachClientUserForm action={attachClientUserAction.bind(null, relationship.id)} />
           </section>

@@ -38,10 +38,15 @@ const users = {
   }),
 };
 const revokeInvitation = mock.fn(async (_id: string) => ({}));
+let invitationFails = false;
+const createInvitation = mock.fn(async ({ emailAddress }: { emailAddress: string }) => {
+  if (invitationFails) throw new Error("Clerk is down");
+  return { id: `inv_created_${emailAddress}` };
+});
 
 neutraliseServerOnly();
 mockPackage("@clerk/nextjs/server", {
-  clerkClient: async () => ({ users, invitations: { revokeInvitation } }),
+  clerkClient: async () => ({ users, invitations: { revokeInvitation, createInvitation } }),
 });
 mockPackage("@/lib/auth/require-admin", { getAdminUser: async () => ({ id: "admin" }) });
 mockPackage("next/cache", { revalidatePath: () => undefined });
@@ -245,4 +250,57 @@ test("an admin attach that commits during the claim does not fail the request", 
   const result = await rows();
   assert.equal(result.filter((row) => row.status === "ACTIVE").length, 1);
   assert.equal(result.find((row) => row.id === inviteId)?.status, "REMOVED");
+});
+
+function relationshipForm(name: string, contactEmail: string): FormData {
+  const form = new FormData();
+  form.set("name", name);
+  form.set("lifecycle", "PROPOSAL");
+  form.set("primaryContactName", "Pat Lee");
+  form.set("primaryContactEmail", contactEmail);
+  return form;
+}
+
+async function createRelationship(name: string, contactEmail: string): Promise<string> {
+  try {
+    await actions.createRelationshipAction(
+      { status: "idle", values: {} as never, errors: {} },
+      relationshipForm(name, contactEmail),
+    );
+  } catch (error: unknown) {
+    const url = (error as { url?: string }).url;
+    if (url) return url;
+    throw error;
+  }
+  throw new Error("createRelationshipAction did not redirect");
+}
+
+test("creating a relationship invites its primary contact", async () => {
+  const contact = `${prefix}-contact-${sequence}@example.test`;
+  invitationFails = false;
+
+  const url = await createRelationship(`${prefix} create ${sequence}`, ` ${contact.toUpperCase()} `);
+
+  assert.match(url, /^\/admin\/relationships\/[^/?]+$/, "no failure flag on the redirect");
+  const id = url.split("/").pop()!;
+  const invited = await prisma.clientUser.findMany({
+    where: { clientRelationshipId: id },
+    select: { email: true, status: true, clerkInvitationId: true },
+  });
+  assert.deepEqual(invited, [
+    { email: contact, status: "INVITED", clerkInvitationId: `inv_created_${contact}` },
+  ]);
+});
+
+test("a failed invite still creates the relationship and says so on the Overview", async () => {
+  const contact = `${prefix}-down-${sequence}@example.test`;
+  invitationFails = true;
+
+  const url = await createRelationship(`${prefix} down ${sequence}`, contact);
+  invitationFails = false;
+
+  assert.match(url, /\?invite=failed$/);
+  const id = url.split("/").pop()!.split("?")[0]!;
+  assert.ok(await prisma.clientRelationship.findUnique({ where: { id }, select: { id: true } }));
+  assert.equal(await prisma.clientUser.count({ where: { clientRelationshipId: id } }), 0);
 });

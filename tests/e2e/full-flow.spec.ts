@@ -84,16 +84,14 @@ test("admin creates a client relationship", async ({ page, context }) => {
   await page.waitForURL((url) => /^\/admin\/relationships\/(?!new$)[^/]+$/.test(url.pathname));
   state.relationshipPath = new URL(page.url()).pathname;
   await expect(page.getByRole("heading", { level: 1 })).toContainText(state.relationshipName);
+  // Creating it invites the primary contact; no manual invite needed.
+  const access = page.getByRole("region", { name: "Portal access" });
+  await expect(access).toContainText(CLIENT_EMAIL);
+  await expect(access).toContainText(/Invited/i);
+  await expect(page.locator("body")).not.toContainText("didn’t go out");
 });
 
-test("admin invites the client, who is linked on first portal visit", async ({ page, context }) => {
-  await as(context, "admin");
-  await page.goto(state.relationshipPath!);
-  const access = page.getByRole("region", { name: "Portal access" });
-  await access.getByLabel("Account email").fill(CLIENT_EMAIL);
-  await access.getByRole("button", { name: "Invite" }).click();
-  await expect(access).toContainText(/Invited/i);
-
+test("the invited client is linked on first portal visit", async ({ page, context }) => {
   await as(context, "client");
   const portal = await page.goto("/portal");
   expect(portal?.status()).toBe(200);

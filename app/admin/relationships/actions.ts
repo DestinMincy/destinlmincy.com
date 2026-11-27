@@ -180,8 +180,26 @@ export async function createRelationshipAction(
     };
   }
 
+  // Invite the primary contact straight away (owner decision, 2026-11-26).
+  // The relationship is already saved, so a failed invite never fails the
+  // create: the Overview says so and the Portal access form can retry.
+  let inviteFailed = false;
+  const contactEmail = values.primaryContactEmail.trim().toLowerCase();
+  if (contactEmail) {
+    try {
+      const added = await addClientUserByEmail(createdId, contactEmail);
+      inviteFailed = added.status === "error";
+    } catch (error: unknown) {
+      console.error(
+        "Failed to invite the primary contact",
+        error instanceof Error ? error.message : String(error),
+      );
+      inviteFailed = true;
+    }
+  }
+
   revalidatePath(RELATIONSHIPS_PATH);
-  redirect(relationshipPath(createdId));
+  redirect(`${relationshipPath(createdId)}${inviteFailed ? "?invite=failed" : ""}`);
 }
 
 export async function updateRelationshipAction(
@@ -288,6 +306,19 @@ export async function attachClientUserAction(
     return { status: "error", email, errors: {}, formError: NOT_AUTHORIZED };
   }
 
+  return addClientUserByEmail(relationshipId, email);
+}
+
+/**
+ * Gives a person portal access to a relationship: attaches their existing
+ * Clerk account, or invites the email when there is none. Shared by the
+ * Portal access form and relationship creation (the primary contact is
+ * invited on create). Callers check the admin first.
+ */
+async function addClientUserByEmail(
+  relationshipId: string,
+  email: string,
+): Promise<AttachClientUserFormState> {
   if (!email) {
     return {
       status: "error",

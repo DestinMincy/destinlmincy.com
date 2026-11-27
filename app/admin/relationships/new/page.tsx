@@ -43,7 +43,8 @@ export default async function NewRelationshipPage() {
           </div>
           <div className="panel__body">
             <p className="ar-note">
-              After you create it, invite the client from the Overview tab. Nothing is sent until you do.
+              If you add a primary contact email, they’re emailed an invitation to the client portal as
+              soon as you create it. Invite anyone else from the Overview tab.
             </p>
           </div>
         </section>
