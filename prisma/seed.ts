@@ -3,11 +3,18 @@ import "dotenv/config";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { Pool } from "pg";
 
-import { getDatabaseUrl } from "../lib/db/database-url";
 import { PrismaClient } from "../lib/generated/prisma/client";
+import { requireLocalDatabaseUrl } from "./local-database";
+
+// Demo data only: this script deletes and re-creates the "dlm-demo"
+// relationship, so it never runs in production or against a remote database.
+if (process.env.NODE_ENV === "production") {
+  throw new Error("prisma/seed.ts: refusing to run with NODE_ENV=production.");
+}
+const databaseUrl = requireLocalDatabaseUrl(process.env.DATABASE_URL, "prisma/seed.ts");
 
 const pool = new Pool({
-  connectionString: getDatabaseUrl(),
+  connectionString: databaseUrl.toString(),
 });
 pool.on("error", (error) => {
   console.error("Unexpected error on idle Postgres client", error);

@@ -14,12 +14,10 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { Pool } from "pg";
 
 import { PrismaClient } from "../../lib/generated/prisma/client";
+import { requireLocalDatabaseUrl } from "../../prisma/local-database";
 
-const url = new URL(process.env.DATABASE_URL ?? "");
-if (
-  url.pathname !== "/destinlmincy_visual" ||
-  !["127.0.0.1", "localhost"].includes(url.hostname)
-) {
+const url = requireLocalDatabaseUrl(process.env.DATABASE_URL, "tests/visual/seed.ts");
+if (url.pathname !== "/destinlmincy_visual") {
   throw new Error(
     `Refusing to seed ${url.hostname}${url.pathname}: only localhost/destinlmincy_visual is allowed.`,
   );

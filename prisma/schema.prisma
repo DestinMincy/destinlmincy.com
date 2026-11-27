@@ -159,14 +159,14 @@ model ClientRelationship {
   createdAt           DateTime                    @default(now())
   updatedAt           DateTime                    @updatedAt
 
-  users             ClientUser[]
-  applications      ApplicationSite[]
-  projects          Project[]
-  paymentGates      PaymentGate[]
-  subscriptions     SubscriptionReference[]
-  milestones        Milestone[]
-  deliverables      Deliverable[]
-  contracts         Contract[]
+  users         ClientUser[]
+  applications  ApplicationSite[]
+  projects      Project[]
+  paymentGates  PaymentGate[]
+  subscriptions SubscriptionReference[]
+  milestones    Milestone[]
+  deliverables  Deliverable[]
+  contracts     Contract[]
 
   @@map("client_relationships")
 }
@@ -187,6 +187,11 @@ model ClientUser {
 
   clientRelationship ClientRelationship @relation(fields: [clientRelationshipId], references: [id], onDelete: Cascade)
 
+  /// Not modelled here (Prisma has no partial or expression indexes): the
+  /// unique index "client_users_open_invite_key" on
+  /// (clientRelationshipId, lower(email)) WHERE status = 'INVITED' allows one
+  /// open invite per email in a relationship. Migration
+  /// 20261127120000_schema_integrity_review_fixes.
   @@unique([clientRelationshipId, clerkUserId])
   @@index([clerkUserId])
   @@index([email, status])
@@ -248,13 +253,13 @@ model Project {
 }
 
 model ContractTemplate {
-  id                   String                 @id @default(cuid())
-  name                 String
-  status               ContractTemplateStatus @default(DRAFT)
-  createdAt            DateTime               @default(now())
-  updatedAt            DateTime               @updatedAt
+  id        String                 @id @default(cuid())
+  name      String
+  status    ContractTemplateStatus @default(DRAFT)
+  createdAt DateTime               @default(now())
+  updatedAt DateTime               @updatedAt
 
-  versions           ContractTemplateVersion[]
+  versions ContractTemplateVersion[]
 
   @@map("contract_templates")
 }
@@ -302,10 +307,17 @@ model PaymentGate {
   createdAt            DateTime          @default(now())
   updatedAt            DateTime          @updatedAt
 
-  clientRelationship ClientRelationship @relation(fields: [clientRelationshipId], references: [id], onDelete: Cascade)
-  project            Project?           @relation(fields: [projectId, clientRelationshipId], references: [id, clientRelationshipId], onDelete: Restrict)
-  contract           Contract?          @relation(fields: [contractId, clientRelationshipId], references: [id, clientRelationshipId], onDelete: Restrict)
+  clientRelationship  ClientRelationship @relation(fields: [clientRelationshipId], references: [id], onDelete: Cascade)
+  project             Project?           @relation(fields: [projectId, clientRelationshipId], references: [id, clientRelationshipId], onDelete: Restrict)
+  contract            Contract?          @relation(fields: [contractId, clientRelationshipId], references: [id, clientRelationshipId], onDelete: Restrict)
+  /// Milestones that wait on this gate (Milestone.paymentDependencyId).
+  dependentMilestones Milestone[]
 
+  /// CHECK constraints (raw SQL, migration
+  /// 20261127120000_schema_integrity_review_fixes; Prisma cannot model them):
+  /// "payment_gates_amount_non_negative" (amount IS NULL OR amount >= 0) and
+  /// "payment_gates_paid_at_only_when_paid" (paidAt IS NULL OR status = 'PAID').
+  @@unique([id, clientRelationshipId])
   @@index([clientRelationshipId])
   @@index([projectId])
   @@index([contractId])
@@ -313,32 +325,39 @@ model PaymentGate {
 }
 
 model SubscriptionReference {
-  id                   String                      @id @default(cuid())
-  clientRelationshipId String
-  applicationSiteId    String?
-  projectId            String?
-  serviceType          SubscriptionServiceType
-  status               SubscriptionReferenceStatus @default(ACTIVE)
-  currentPeriodEndsAt  DateTime?
+  id                      String                      @id @default(cuid())
+  clientRelationshipId    String
+  applicationSiteId       String?
+  projectId               String?
+  serviceType             SubscriptionServiceType
+  status                  SubscriptionReferenceStatus @default(AWAITING_PAYMENT)
+  currentPeriodEndsAt     DateTime?
   /// Unit 18 Stripe billing. A record with no amount is a legacy,
   /// hand-entered record: it has no Stripe side and no billing buttons.
   description             String?
   amountCents             Int?
-  currency                String                @default("USD")
+  currency                String                      @default("USD")
   billingInterval         SubscriptionInterval?
-  stripeSubscriptionId    String?               @unique
+  stripeSubscriptionId    String?                     @unique
   /// The latest Checkout Session opened to set up payment; at most one is
   /// left open (lib/billing/subscriptions.ts).
   stripeCheckoutSessionId String?
-  cancelAtPeriodEnd       Boolean               @default(false)
+  cancelAtPeriodEnd       Boolean                     @default(false)
   stripeSyncedAt          DateTime?
-  createdAt            DateTime                    @default(now())
-  updatedAt            DateTime                    @updatedAt
+  createdAt               DateTime                    @default(now())
+  updatedAt               DateTime                    @updatedAt
 
   clientRelationship ClientRelationship @relation(fields: [clientRelationshipId], references: [id], onDelete: Cascade)
   applicationSite    ApplicationSite?   @relation(fields: [applicationSiteId, clientRelationshipId], references: [id, clientRelationshipId], onDelete: Restrict)
   project            Project?           @relation(fields: [projectId, clientRelationshipId], references: [id, clientRelationshipId], onDelete: Restrict)
 
+  /// CHECK constraints (raw SQL; Prisma cannot model them):
+  /// "subscription_references_amount_positive" (20261126120000), and from
+  /// 20261127120000_schema_integrity_review_fixes:
+  /// "subscription_references_amount_interval_together"
+  /// ((amountCents IS NULL) = (billingInterval IS NULL)) and
+  /// "subscription_references_stripe_requires_amount"
+  /// (stripeSubscriptionId IS NULL OR amountCents IS NOT NULL).
   @@index([clientRelationshipId])
   @@index([applicationSiteId])
   @@index([projectId])
@@ -359,22 +378,25 @@ model Milestone {
   updatedAt            DateTime        @updatedAt
 
   clientFacingUpdate  String?
+  /// The payment gate this milestone waits on. Relationship-scoped compound
+  /// foreign key, like every other tenant pointer.
   paymentDependencyId String?
-  approvalRequired    Boolean @default(false)
+  approvalRequired    Boolean   @default(false)
   /// When the milestone last entered READY_FOR_REVIEW (a new review cycle).
   readyForReviewAt    DateTime?
   lastReminderAt      DateTime?
-  reminderCount       Int     @default(0)
+  reminderCount       Int       @default(0)
 
   clientRelationship ClientRelationship  @relation(fields: [clientRelationshipId], references: [id], onDelete: Cascade)
   project            Project             @relation(fields: [projectId, clientRelationshipId], references: [id, clientRelationshipId], onDelete: Cascade)
+  paymentDependency  PaymentGate?        @relation(fields: [paymentDependencyId, clientRelationshipId], references: [id, clientRelationshipId], onDelete: Restrict)
   deliverables       Deliverable[]
   approvals          MilestoneApproval[]
 
   @@unique([id, clientRelationshipId])
   @@unique([projectId, number])
   @@index([clientRelationshipId])
-  @@index([projectId])
+  @@index([paymentDependencyId])
   @@map("milestones")
 }
 
@@ -429,7 +451,9 @@ model Contract {
   status                    ContractStatus @default(DRAFT)
   signerClerkUserId         String?
   signerEmail               String?
-  docusignEnvelopeId        String?
+  /// Unique: one contract per envelope (and per 'pending:<uuid>' send claim);
+  /// the index also serves the webhook's lookup by envelope id.
+  docusignEnvelopeId        String?        @unique
   docusignStatus            String?
   /// Private S3 reference to the generated (unsigned) contract PDF.
   s3Key                     String?
@@ -458,7 +482,7 @@ model Contract {
   updatedAt                 DateTime       @updatedAt
 
   clientRelationship ClientRelationship       @relation(fields: [clientRelationshipId], references: [id], onDelete: Cascade)
-  templateVersion    ContractTemplateVersion? @relation(fields: [contractTemplateVersionId], references: [id])
+  templateVersion    ContractTemplateVersion? @relation(fields: [contractTemplateVersionId], references: [id], onDelete: Restrict)
   paymentGates       PaymentGate[]
 
   @@unique([id, clientRelationshipId])
