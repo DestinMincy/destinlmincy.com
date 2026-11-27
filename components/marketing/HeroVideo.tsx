@@ -49,8 +49,9 @@ function heroFiles(theme: Theme, orientation: "landscape" | "portrait") {
  * Decorative hero video (M01). The poster is painted by CSS from the resolved
  * theme (`.mh-hero__media` in marketing-a.css), so the server render and first
  * paint are correct with no hydration mismatch. After hydration, unless the
- * visitor prefers reduced motion, a muted looping video is laid over it; it is
- * remounted (sources reloaded) whenever the theme or orientation changes.
+ * visitor prefers reduced motion, a muted video is laid over it. It plays once
+ * and holds on its final frame (no loop, by design). It is remounted (sources
+ * reloaded, so it plays again) whenever the theme or orientation changes.
  */
 export function HeroVideo() {
   // Server and hydration snapshots: light, landscape, no video.
@@ -72,7 +73,6 @@ export function HeroVideo() {
           className="mh-hero__video"
           autoPlay
           muted
-          loop
           playsInline
           preload="metadata"
           poster={files.poster}
