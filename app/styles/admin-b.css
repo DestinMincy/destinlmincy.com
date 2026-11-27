@@ -11,15 +11,6 @@
 }
 
 /* Tables. */
-.aw-name {
-  font-weight: 600;
-  color: var(--ink);
-}
-
-.aw-name:hover {
-  color: var(--ink);
-}
-
 .aw-url {
   display: inline-block;
   max-width: 220px;
@@ -27,10 +18,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   vertical-align: bottom;
-}
-
-.aw-none {
-  color: var(--muted);
 }
 
 .aw-ms {
@@ -68,13 +55,6 @@
   grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
 }
 
-.aw-col {
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-  min-width: 0;
-}
-
 .aw-head-link {
   font-size: 13px;
   font-weight: 600;
@@ -108,11 +88,6 @@
 .aw-wait__text {
   margin: 0;
   font-weight: 600;
-}
-
-/* Red after 14 days (Unit 17 R6, the Today wait rule). */
-.aw-wait__text--late {
-  color: var(--red-ink);
 }
 
 .aw-wait__body {
@@ -158,38 +133,9 @@
   gap: 12px;
 }
 
-.aw-history p {
-  margin: 0;
-}
-
 /* Forms (A07, A09, A12, A14). */
 .aw-form-wrap {
   max-width: 720px;
-}
-
-.aw-form {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  padding: 28px;
-}
-
-.aw-form__row {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-}
-
-.aw-form__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  align-items: center;
-  padding-top: 20px;
-}
-
-.aw-form__spacer {
-  flex: 1;
 }
 
 .aw-archive {

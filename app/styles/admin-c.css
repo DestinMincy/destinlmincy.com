@@ -48,25 +48,8 @@
   border-top: 1px solid var(--rule);
 }
 
-.ac-actions__spacer {
-  flex: 1;
-}
-
 .ac-section {
   margin-top: 8px;
-}
-
-.ac-strong {
-  font-weight: 600;
-  color: var(--ink);
-}
-
-a.ac-strong:hover {
-  color: var(--ink);
-}
-
-.ac-none {
-  color: var(--muted);
 }
 
 .ac-msg {
@@ -77,10 +60,6 @@ a.ac-strong:hover {
 
 .ac-msg--bad {
   color: var(--red-text);
-}
-
-.ac-msg--ok {
-  color: var(--green-text);
 }
 
 .ac-code {
@@ -159,10 +138,6 @@ a.ac-strong:hover {
   gap: 10px;
   font-size: 14px;
   color: var(--ink-2);
-}
-
-.ac-preview p {
-  margin: 0;
 }
 
 .ac-preview__h {
@@ -286,11 +261,6 @@ a.ac-strong:hover {
 
 .ac-remove:hover {
   color: var(--red-ink);
-}
-
-.btn--quiet.ac-remove:disabled,
-.btn--quiet:disabled {
-  border-color: transparent;
 }
 
 .ac-input--heading {

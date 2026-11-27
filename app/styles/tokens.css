@@ -50,23 +50,23 @@
   --font-body: "Atkinson Hyperlegible Next", system-ui, sans-serif;
 
   /* Fixed brand values (same in both themes). */
-  --brand-blue: #2675e9;
   --gold: #ffd700;
   --on-gold: #16130f;
   --on-primary: #ffffff;
   --primary: #1d5fcc;
   --danger-fill: #b3261e;
+  --on-danger: #ffffff;
 
   /* Sections that are dark in light mode too (footer, carousel). */
   --d-ink: #f4eee4;
   --d-ink-2: #d6ccbd;
   --d-muted: #a99e8d;
   --d-rule: #3b342b;
-  --d-raised: #2a241d;
   --d-blue: #6fa6ff;
 
   --radius-control: 6px;
   --radius-panel: 10px;
+  --hex-clip: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
   --shadow-pop: 0 12px 32px rgba(50, 39, 24, 0.12);
   --shadow-bar: 0 -6px 18px rgba(23, 20, 15, 0.06);
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
@@ -108,7 +108,6 @@
   --red-soft: #f8e1df;
   --red-ink: #8f1f18;
   --red-text: #b3261e;
-  --gold-soft: #fff4b8;
 
   --scrim: rgba(23, 20, 15, 0.5);
   --hero-backdrop: rgba(251, 248, 242, 0.72);
@@ -146,7 +145,6 @@
   --red-soft: #3a1b17;
   --red-ink: #ff9c92;
   --red-text: #ff8a80;
-  --gold-soft: #3d3510;
 
   --scrim: rgba(0, 0, 0, 0.6);
   --hero-backdrop: rgba(22, 19, 15, 0.72);
@@ -182,7 +180,9 @@
     --red-soft: #3a1b17;
     --red-ink: #ff9c92;
     --red-text: #ff8a80;
-    --gold-soft: #3d3510;
+    --scrim: rgba(0, 0, 0, 0.6);
     --hero-backdrop: rgba(22, 19, 15, 0.72);
+    --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.4);
+    --shadow-bar: 0 -6px 18px rgba(0, 0, 0, 0.3);
   }
 }

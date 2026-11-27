@@ -62,7 +62,7 @@ Every color is a semantic role token in `app/styles/tokens.css`. Components refe
 | Selected chip | `--chip-selected-bg` / `-ink` | `#17140F` / white | `#F4EEE4` / `#16130F` |
 | Blue / green / red soft and ink | `--blue-soft` etc. | see tokens.css | see tokens.css |
 
-Brand blue `#2675E9` (`--brand-blue`) is for display and brand use only, never body links. Gold is a fill, never text on paper. Any surface lighter than mid-grey in dark carries `#16130F` text. Both themes were checked against WCAG AA (every text pair in the table is 5.1:1 or better).
+Brand blue `#2675E9` is for display and brand use only (the logo and brand assets), never body links. No component uses it, so it has no token; add one to `tokens.css` when a component needs it. Gold is a fill, never text on paper. Any surface lighter than mid-grey in dark carries `#16130F` text. Both themes were checked against WCAG AA (every text pair in the table is 5.1:1 or better).
 
 ### Theming
 
@@ -72,7 +72,7 @@ Theme setting is System (default), Light or Dark, chosen with the three-option r
 
 | Role | Font | Use |
 | --- | --- | --- |
-| Display | Archivo variable (`wdth` axis), weight 700, `font-stretch: 112%`, `letter-spacing: -0.02em` | Headlines, section heads, display numerals (`.disp`, `.h-sec`) |
+| Display | Archivo variable (`wdth` axis), weight 700, `font-stretch: 112%`, `letter-spacing: -0.02em` | Headlines, section heads, display numerals (`.disp`; `h1` to `h3` get it by default) |
 | Body/UI | Atkinson Hyperlegible Next 400/500/600/700 | Everything else |
 
 Self-hosted from `public/fonts/` (copied from `@fontsource-variable/archivo` and `@fontsource/atkinson-hyperlegible-next`). No external font requests in production. Do not use viewport-scaled font sizes inside dashboard controls.

@@ -64,10 +64,6 @@
   color: var(--muted);
 }
 
-.at-row .at-late {
-  color: var(--red-ink);
-}
-
 .at-resend {
   display: flex;
   flex-direction: column;
@@ -77,10 +73,6 @@
 
 .at-row__text {
   min-width: 0;
-}
-
-.at-row__text p {
-  margin: 0;
 }
 
 .at-row__title {
@@ -100,10 +92,6 @@
 .at-days {
   margin: 0;
   font-weight: 600;
-}
-
-.at-days--late {
-  color: var(--red-ink);
 }
 
 .at-stages {
@@ -243,19 +231,6 @@
   margin-top: 2px;
 }
 
-.ar-filters__spacer {
-  flex: 1;
-}
-
-.ar-name {
-  font-weight: 600;
-  color: var(--ink);
-}
-
-.ar-name:hover {
-  color: var(--ink);
-}
-
 .ar-pager {
   display: flex;
   justify-content: space-between;
@@ -283,27 +258,12 @@
   grid-template-columns: minmax(0, 720px);
 }
 
-.ar-form {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  padding: 28px;
-}
-
 .ar-form .ad-form__row {
   align-items: start;
 }
 
 .ar-form__section {
   margin-top: 8px;
-}
-
-.ar-form__actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  padding-top: 20px;
 }
 
 .ar-note {
@@ -321,13 +281,6 @@
   align-items: start;
 }
 
-.ar-col {
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-  min-width: 0;
-}
-
 .ar-activity {
   display: flex;
   flex-direction: column;
@@ -342,10 +295,6 @@
   display: grid;
   grid-template-columns: 64px minmax(0, 1fr);
   gap: 12px;
-}
-
-.ar-activity p {
-  margin: 0;
 }
 
 .ar-inline {
@@ -421,15 +370,6 @@
   display: flex;
   flex-direction: column;
   gap: 24px;
-}
-
-.as-link {
-  font-weight: 600;
-  color: var(--ink);
-}
-
-.as-link:hover {
-  color: var(--ink);
 }
 
 /* ── Phone layer ──────────────────────────────────────────────────────── */

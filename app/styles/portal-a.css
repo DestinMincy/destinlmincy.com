@@ -286,10 +286,6 @@
   gap: 12px;
 }
 
-.po-activity__item p {
-  margin: 0;
-}
-
 .po-activity__item .lbl {
   line-height: 1.55;
 }
@@ -476,7 +472,6 @@
 }
 
 .pp-toast p {
-  margin: 0;
   font-size: 14px;
 }
 
@@ -534,10 +529,6 @@
 
   .pp-ms__row {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .pp-ms__status {
-    text-align: right;
   }
 
   .pp-ms__status .pill {
