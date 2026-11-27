@@ -43,16 +43,3 @@ export async function getMilestoneProgressByProject(
   }
   return progress;
 }
-
-/** The site or app type for the A10 sub-line ("Web application: ..."). */
-export async function getApplicationSiteType(
-  clientRelationshipId: string,
-  applicationSiteId: string | null,
-) {
-  if (!applicationSiteId) return null;
-  const site = await prisma.applicationSite.findFirst({
-    where: { id: applicationSiteId, clientRelationshipId },
-    select: { type: true },
-  });
-  return site?.type ?? null;
-}

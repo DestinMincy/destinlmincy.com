@@ -7,7 +7,10 @@ import { shortDate } from "@/lib/admin/format";
 import { deriveSteps, openBalance, stepShort } from "@/lib/admin/steps";
 import { requireAdminForPage } from "@/lib/auth/require-admin";
 import type { ClientRelationshipLifecycle } from "@/lib/generated/prisma/enums";
-import { listClientRelationships } from "@/lib/relationships/queries";
+import {
+  countClientRelationships,
+  listClientRelationships,
+} from "@/lib/relationships/queries";
 import { LIFECYCLE_VALUES } from "@/lib/relationships/types";
 
 import "@/app/styles/admin-a.css";
@@ -48,13 +51,12 @@ export default async function RelationshipsPage({
   const needs = one(params.needs) === "1";
 
   const now = new Date();
-  const all = await listClientRelationships();
-  // Archived relationships only show when that lifecycle is picked.
-  const visible = all.filter((r) => r.lifecycle !== "ARCHIVED");
+  const [matching, counts] = await Promise.all([
+    listClientRelationships({ q, lifecycle }),
+    countClientRelationships(),
+  ]);
 
-  const rows = all
-    .filter((r) => (lifecycle ? r.lifecycle === lifecycle : r.lifecycle !== "ARCHIVED"))
-    .filter((r) => !q || r.name.toLowerCase().includes(q.toLowerCase()))
+  const rows = matching
     .map((r) => {
       const next = deriveSteps(r, now)[0] ?? null;
       return { r, next, balance: openBalance(r) };
@@ -73,7 +75,9 @@ export default async function RelationshipsPage({
         <div>
           <h1 className="disp ad-page-title">Relationships</h1>
           <p className="ad-page-sub">
-            {visible.length === 1 ? "1 client or lead" : `${visible.length} clients and leads`}
+            {counts.unarchived === 1
+              ? "1 client or lead"
+              : `${counts.unarchived} clients and leads`}
           </p>
         </div>
         <div className="ad-head__actions">
@@ -92,7 +96,7 @@ export default async function RelationshipsPage({
         />
         {pageRows.length === 0 ? (
           <p className="ad-empty">
-            {all.length === 0 ? "No relationships yet." : "No relationships match these filters."}
+            {counts.total === 0 ? "No relationships yet." : "No relationships match these filters."}
           </p>
         ) : (
           <table className="tbl">

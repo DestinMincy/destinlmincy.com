@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { DeleteMilestoneButton } from "@/components/admin/DeleteMilestoneButton";
 import { MilestoneForm } from "@/components/admin/MilestoneForm";
 import { WorkPageHead } from "@/components/admin/work/Crumbs";
-import { gateWithAmount } from "@/components/admin/work/format";
+import { milestoneGateOptions } from "@/components/admin/work/format";
 import { requireAdminForPage } from "@/lib/auth/require-admin";
 import { getProject, getRelationshipIdentity } from "@/lib/client-work/queries";
 import {
@@ -13,7 +13,6 @@ import {
 } from "@/lib/milestones/actions";
 import { getMilestone } from "@/lib/milestones/queries";
 import { listPaymentGates } from "@/lib/payment-gates/queries";
-import { formatPaymentGateAmount } from "@/lib/payment-gates/types";
 
 import "@/app/styles/admin-b.css";
 
@@ -48,10 +47,7 @@ export default async function EditMilestonePage({
     notFound();
   }
 
-  const paymentGates = allPaymentGates.map((g) => ({
-    id: g.id,
-    label: gateWithAmount(g.label, formatPaymentGateAmount(g.amount, g.currency)),
-  }));
+  const paymentGates = milestoneGateOptions(allPaymentGates, projectId);
 
   const initialValues = {
     title: milestone.title,

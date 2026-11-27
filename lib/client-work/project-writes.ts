@@ -1,4 +1,6 @@
+import type { Prisma } from "@/lib/generated/prisma/client";
 import type { ProjectStatus } from "@/lib/generated/prisma/enums";
+import { retryWriteConflict } from "@/lib/client-work/retry";
 import { projectStatusStartsWork } from "@/lib/client-work/types";
 import { prisma, type TransactionClient } from "@/lib/db/client";
 import { PAYMENT_GATE_SATISFIED_STATUSES } from "@/lib/payment-gates/types";
@@ -12,6 +14,14 @@ export interface ProjectWriteInput {
   createsNewAsset: boolean;
   startDate: Date | null;
   targetDate: Date | null;
+}
+
+/** The project columns a create and an update both write. */
+function projectData(input: ProjectWriteInput) {
+  return {
+    ...input,
+    applicationSiteId: input.applicationSiteId || null,
+  } satisfies Pick<Prisma.ProjectUncheckedUpdateManyInput, keyof ProjectWriteInput>;
 }
 
 export type ProjectWriteResult =
@@ -78,6 +88,14 @@ async function startIsBlockedByPaymentGate(
   return Boolean(blocking);
 }
 
+/**
+ * Serializable, because the checks inside guard rules no foreign key holds:
+ * the chosen application or site is still active, and no required payment
+ * gate is unpaid when work starts. A transaction that loses to a concurrent
+ * one is retried from a fresh read instead of failing the save.
+ */
+const SERIALIZABLE = { isolationLevel: "Serializable" } as const;
+
 export async function createProjectForRelationship(
   clientRelationshipId: string,
   input: ProjectWriteInput,
@@ -86,8 +104,8 @@ export async function createProjectForRelationship(
     return "invalid-asset-selection";
   }
 
-  return prisma.$transaction(
-    async (transaction) => {
+  return retryWriteConflict(() => prisma.$transaction(
+    async (transaction): Promise<ProjectWriteResult> => {
       const relationship = await transaction.clientRelationship.findUnique({
         where: { id: clientRelationshipId },
         select: { id: true },
@@ -108,24 +126,14 @@ export async function createProjectForRelationship(
       }
 
       await transaction.project.create({
-        data: {
-          clientRelationshipId,
-          applicationSiteId: input.applicationSiteId || null,
-          name: input.name,
-          status: input.status,
-          summary: input.summary,
-          clientFacingDescription: input.clientFacingDescription,
-          createsNewAsset: input.createsNewAsset,
-          startDate: input.startDate,
-          targetDate: input.targetDate,
-        },
+        data: { clientRelationshipId, ...projectData(input) },
         select: { id: true },
       });
 
       return "saved";
     },
-    { isolationLevel: "Serializable" },
-  );
+    SERIALIZABLE,
+  ));
 }
 
 export async function updateProjectForRelationship(
@@ -133,8 +141,8 @@ export async function updateProjectForRelationship(
   projectId: string,
   input: ProjectWriteInput,
 ): Promise<ProjectWriteResult> {
-  return prisma.$transaction(
-    async (transaction) => {
+  return retryWriteConflict(() => prisma.$transaction(
+    async (transaction): Promise<ProjectWriteResult> => {
       const existing = await transaction.project.findFirst({
         where: { id: projectId, clientRelationshipId },
         select: { id: true, applicationSiteId: true, status: true },
@@ -169,20 +177,11 @@ export async function updateProjectForRelationship(
 
       const result = await transaction.project.updateMany({
         where: { id: projectId, clientRelationshipId },
-        data: {
-          applicationSiteId: input.applicationSiteId || null,
-          name: input.name,
-          status: input.status,
-          summary: input.summary,
-          clientFacingDescription: input.clientFacingDescription,
-          createsNewAsset: input.createsNewAsset,
-          startDate: input.startDate,
-          targetDate: input.targetDate,
-        },
+        data: projectData(input),
       });
 
       return result.count === 0 ? "project-missing" : "saved";
     },
-    { isolationLevel: "Serializable" },
-  );
+    SERIALIZABLE,
+  ));
 }

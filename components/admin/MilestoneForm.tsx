@@ -117,6 +117,7 @@ export function MilestoneForm({
             {...control}
             className="textarea"
             rows={3}
+            maxLength={4000}
             defaultValue={values.clientFacingUpdate}
             placeholder="What clients see in the portal about this milestone"
           />

@@ -45,7 +45,6 @@ test("date-only values format as the calendar date that was typed", () => {
 test("every date-only formatter goes through the shared helper", () => {
   const target = day("2026-12-06");
   assert.equal(admin.shortDay(target), "Dec 6");
-  assert.equal(work.formatShortDay(target), "Dec 6");
   assert.equal(work.formatLongDay(target), "Dec 6, 2026");
   assert.equal(portal.formatCalendarDate(target), "Dec 6");
   assert.deepEqual(

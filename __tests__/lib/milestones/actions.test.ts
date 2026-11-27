@@ -308,3 +308,53 @@ test("an update without a token is rejected before any write", async () => {
   assert.equal(state.status, "error");
   assert.equal(updateMilestone.mock.callCount(), 0);
 });
+
+test("an invalid target date, an unknown status or an oversized update is a field error", async () => {
+  const cases = [
+    { field: "targetDate", value: "2026-02-31", message: "Enter a valid target date." },
+    { field: "targetDate", value: "next week", message: "Enter a valid target date." },
+    { field: "status", value: "SHIPPED", message: "Pick a status from the list." },
+    {
+      field: "clientFacingUpdate",
+      value: "x".repeat(4001),
+      message: "Keep the client-facing update under 4000 characters.",
+    },
+  ] as const;
+
+  for (const { field, value, message } of cases) {
+    const state = await createMilestoneAction(
+      "rel-1",
+      "proj-1",
+      IDLE,
+      form({ title: "Launch", [field]: value }),
+    );
+
+    assert.equal(state.status, "error", field);
+    assert.deepEqual(state.errors, { [field]: message });
+  }
+  assert.equal(createMilestone.mock.callCount(), 0);
+});
+
+test("a valid target date is stored at UTC midnight and a 4000-character update is accepted", async () => {
+  await assert.rejects(
+    createMilestoneAction(
+      "rel-1",
+      "proj-1",
+      IDLE,
+      form({
+        title: "Launch",
+        status: "IN_PROGRESS",
+        targetDate: "2026-12-01",
+        clientFacingUpdate: "x".repeat(4000),
+      }),
+    ),
+    /REDIRECT/,
+  );
+
+  const input = createMilestone.mock.calls[0]?.arguments[0] as {
+    status: string;
+    targetDate: Date;
+  };
+  assert.equal(input.status, "IN_PROGRESS");
+  assert.equal(input.targetDate.toISOString(), "2026-12-01T00:00:00.000Z");
+});

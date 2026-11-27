@@ -18,7 +18,7 @@ const DESCRIPTION_MAX_LENGTH = 2000;
 const RECORD_ID_MAX_LENGTH = 128;
 const DATE_INPUT_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
-function readField(formData: FormData, field: string): string {
+export function readField(formData: FormData, field: string): string {
   const value = formData.get(field);
   return typeof value === "string" ? value.trim() : "";
 }
@@ -31,7 +31,7 @@ function isProjectStatus(value: string): value is ProjectStatus {
   return (PROJECT_STATUS_VALUES as string[]).includes(value);
 }
 
-function isHttpUrl(value: string): boolean {
+export function isHttpUrl(value: string): boolean {
   try {
     const url = new URL(value);
     return url.protocol === "http:" || url.protocol === "https:";

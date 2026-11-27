@@ -5,8 +5,9 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { getAdminUser } from "@/lib/auth/require-admin";
+import { isPrismaError } from "@/lib/client-work/prisma-errors";
 import { prisma } from "@/lib/db/client";
-import { Prisma } from "@/lib/generated/prisma/client";
+import type { Prisma } from "@/lib/generated/prisma/client";
 import type {
   AttachClientUserFormState,
   RelationshipFormState,
@@ -24,6 +25,7 @@ const NOT_AUTHORIZED = "You are not authorized to do that.";
 const RELATIONSHIPS_PATH = "/admin/relationships";
 const MAX_EMAIL_LENGTH = 254;
 const MAX_SLUG_ATTEMPTS = 3;
+const RELATIONSHIP_MISSING = "That relationship no longer exists.";
 const ALREADY_ATTACHED =
   "That person is already attached to this relationship.";
 
@@ -57,34 +59,6 @@ function relationshipDataFromValues(
   };
 }
 
-function isUniqueConstraintError(
-  error: unknown,
-  ...fields: string[]
-): boolean {
-  if (
-    !(
-      error instanceof Prisma.PrismaClientKnownRequestError &&
-      error.code === "P2002"
-    )
-  ) {
-    return false;
-  }
-
-  if (fields.length === 0) {
-    return true;
-  }
-
-  const target = String(error.meta?.target ?? "");
-  return fields.some((field) => target.includes(field));
-}
-
-function isRecordNotFoundError(error: unknown): boolean {
-  return (
-    error instanceof Prisma.PrismaClientKnownRequestError &&
-    error.code === "P2025"
-  );
-}
-
 /**
  * Picks a slug that is not already taken, appending a numeric suffix
  * when the base candidate collides with existing relationships.
@@ -95,34 +69,26 @@ function isRecordNotFoundError(error: unknown): boolean {
  */
 async function resolveUniqueSlug(name: string): Promise<string> {
   const base = slugifyRelationshipName(name);
-
-  if (base.length <= SLUG_MAX_LENGTH) {
-    const existing = await prisma.clientRelationship.findUnique({
-      where: { slug: base },
-      select: { id: true },
-    });
-    if (!existing) {
-      return base;
-    }
-  }
+  const candidates = [base];
 
   for (let suffix = 2; suffix <= 100; suffix += 1) {
     const suffixText = `-${suffix}`;
-    const candidate =
-      base.length + suffixText.length <= SLUG_MAX_LENGTH
-        ? `${base}${suffixText}`
-        : `${base.slice(0, SLUG_MAX_LENGTH - suffixText.length)}${suffixText}`;
-
-    const existing = await prisma.clientRelationship.findUnique({
-      where: { slug: candidate },
-      select: { id: true },
-    });
-    if (!existing) {
-      return candidate;
-    }
+    candidates.push(
+      `${base.slice(0, SLUG_MAX_LENGTH - suffixText.length)}${suffixText}`,
+    );
   }
 
-  throw new Error("Could not resolve a unique slug");
+  const rows = await prisma.clientRelationship.findMany({
+    where: { slug: { in: candidates } },
+    select: { slug: true },
+  });
+  const taken = new Set(rows.map((row) => row.slug));
+  const free = candidates.find((candidate) => !taken.has(candidate));
+
+  if (!free) {
+    throw new Error("Could not resolve a unique slug");
+  }
+  return free;
 }
 
 export async function createRelationshipAction(
@@ -157,8 +123,9 @@ export async function createRelationshipAction(
       // A concurrent create can claim the candidate slug between the
       // uniqueness read and this insert. Re-resolving against fresh
       // data on the next attempt absorbs the collision without making
-      // the user retry manually.
-      if (isUniqueConstraintError(error, "slug") && attempt < MAX_SLUG_ATTEMPTS) {
+      // the user retry manually. The slug is the only unique value this
+      // insert sets, so any unique violation is a slug collision.
+      if (isPrismaError(error, "P2002") && attempt < MAX_SLUG_ATTEMPTS) {
         continue;
       }
       console.error("Failed to create client relationship", error);
@@ -225,12 +192,12 @@ export async function updateRelationshipAction(
       select: { id: true },
     });
   } catch (error: unknown) {
-    if (isRecordNotFoundError(error)) {
+    if (isPrismaError(error, "P2025")) {
       return {
         status: "error",
         values,
         errors: {},
-        formError: "That relationship no longer exists.",
+        formError: RELATIONSHIP_MISSING,
       };
     }
     console.error("Failed to update client relationship", error);
@@ -272,11 +239,11 @@ export async function updateLifecycleAction(
       select: { id: true },
     });
   } catch (error: unknown) {
-    if (isRecordNotFoundError(error)) {
+    if (isPrismaError(error, "P2025")) {
       return {
         status: "error",
         lifecycle,
-        error: "That relationship no longer exists.",
+        error: RELATIONSHIP_MISSING,
       };
     }
     console.error("Failed to update relationship lifecycle", error);
@@ -332,34 +299,6 @@ async function addClientUserByEmail(
       status: "error",
       email,
       errors: { email: "Enter a valid email address." },
-    };
-  }
-
-  let relationshipIdValue: string | null = null;
-
-  try {
-    const relationship = await prisma.clientRelationship.findUnique({
-      where: { id: relationshipId },
-      select: { id: true },
-    });
-
-    relationshipIdValue = relationship?.id ?? null;
-  } catch (error: unknown) {
-    console.error("Failed to load relationship", error);
-    return {
-      status: "error",
-      email,
-      errors: {},
-      formError: "Something went wrong while saving. Try again.",
-    };
-  }
-
-  if (!relationshipIdValue) {
-    return {
-      status: "error",
-      email,
-      errors: {},
-      formError: "That relationship no longer exists.",
     };
   }
 
@@ -470,12 +409,22 @@ async function addClientUserByEmail(
   } catch (error: unknown) {
     // A concurrent attach can win the race between the findUnique check
     // and this create, so the compound unique violation means the person
-    // is already attached rather than a generic failure.
-    if (isUniqueConstraintError(error, "clerkUserId")) {
+    // is already attached rather than a generic failure. It is the only
+    // unique constraint these writes can hit.
+    if (isPrismaError(error, "P2002")) {
       return {
         status: "error",
         email,
         errors: { email: ALREADY_ATTACHED },
+      };
+    }
+    // The relationship foreign key is what proves the relationship exists.
+    if (isPrismaError(error, "P2003")) {
+      return {
+        status: "error",
+        email,
+        errors: {},
+        formError: RELATIONSHIP_MISSING,
       };
     }
     console.error("Failed to attach client user", error);
@@ -496,17 +445,25 @@ async function inviteClientUser(
   relationshipId: string,
   email: string,
 ): Promise<AttachClientUserFormState> {
-  const already = await prisma.clientUser.findFirst({
-    where: { clientRelationshipId: relationshipId, email, status: "INVITED" },
-    select: { id: true },
+  // One read answers both questions before Clerk emails anyone: does the
+  // relationship exist, and is this email already invited to it.
+  const relationship = await prisma.clientRelationship.findUnique({
+    where: { id: relationshipId },
+    select: {
+      users: { where: { email, status: "INVITED" }, select: { id: true }, take: 1 },
+    },
   });
-  if (already) {
+  if (!relationship) {
+    return { status: "error", email, errors: {}, formError: RELATIONSHIP_MISSING };
+  }
+  if (relationship.users.length > 0) {
     return { status: "error", email, errors: { email: "That email already has an invitation." } };
   }
 
+  let client: Awaited<ReturnType<typeof clerkClient>>;
   let invitationId: string;
   try {
-    const client = await clerkClient();
+    client = await clerkClient();
     const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "";
     const invitation = await client.invitations.createInvitation({
       emailAddress: email,
@@ -541,6 +498,17 @@ async function inviteClientUser(
     });
   } catch (error: unknown) {
     console.error("Failed to record client user invitation", error);
+    // Clerk has already emailed the invitation and no row tracks it, so it
+    // is revoked (best effort): the link stops working and a retry sends a
+    // fresh one.
+    try {
+      await client.invitations.revokeInvitation(invitationId);
+    } catch (revokeError: unknown) {
+      console.error(
+        "Failed to revoke untracked Clerk invitation",
+        revokeError instanceof Error ? revokeError.message : String(revokeError),
+      );
+    }
     return {
       status: "error",
       email,

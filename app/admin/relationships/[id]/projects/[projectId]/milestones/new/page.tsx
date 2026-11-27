@@ -3,13 +3,12 @@ import { notFound } from "next/navigation";
 
 import { MilestoneForm } from "@/components/admin/MilestoneForm";
 import { WorkPageHead } from "@/components/admin/work/Crumbs";
-import { gateWithAmount } from "@/components/admin/work/format";
+import { milestoneGateOptions } from "@/components/admin/work/format";
 import { requireAdminForPage } from "@/lib/auth/require-admin";
 import { getProject, getRelationshipIdentity } from "@/lib/client-work/queries";
 import { createMilestoneAction } from "@/lib/milestones/actions";
 import { EMPTY_MILESTONE_FORM_VALUES } from "@/lib/milestones/types";
 import { listPaymentGates } from "@/lib/payment-gates/queries";
-import { formatPaymentGateAmount } from "@/lib/payment-gates/types";
 
 import "@/app/styles/admin-b.css";
 
@@ -37,10 +36,7 @@ export default async function NewMilestonePage({
     notFound();
   }
 
-  const paymentGates = allPaymentGates.map((g) => ({
-    id: g.id,
-    label: gateWithAmount(g.label, formatPaymentGateAmount(g.amount, g.currency)),
-  }));
+  const paymentGates = milestoneGateOptions(allPaymentGates, projectId);
 
   const base = `/admin/relationships/${id}`;
   const projectHref = `${base}/projects/${projectId}`;

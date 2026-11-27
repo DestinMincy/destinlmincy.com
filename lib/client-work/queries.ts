@@ -3,16 +3,7 @@ import { prisma } from "@/lib/db/client";
 export async function getRelationshipIdentity(clientRelationshipId: string) {
   return prisma.clientRelationship.findUnique({
     where: { id: clientRelationshipId },
-    select: {
-      id: true,
-      name: true,
-      _count: {
-        select: {
-          applications: { where: { status: "ACTIVE" } },
-          projects: { where: { status: { not: "ARCHIVED" } } },
-        },
-      },
-    },
+    select: { id: true, name: true },
   });
 }
 
@@ -35,16 +26,22 @@ export async function getApplicationSite(
   });
 }
 
+/**
+ * The applications and sites a project form can offer: the active ones, plus
+ * the one `currentProjectId` is already attached to, even when archived.
+ */
 export async function listApplicationSiteOptions(
   clientRelationshipId: string,
-  currentApplicationSiteId?: string | null,
+  currentProjectId?: string,
 ) {
   return prisma.applicationSite.findMany({
     where: {
       clientRelationshipId,
       OR: [
         { status: "ACTIVE" },
-        ...(currentApplicationSiteId ? [{ id: currentApplicationSiteId }] : []),
+        ...(currentProjectId
+          ? [{ projects: { some: { id: currentProjectId } } }]
+          : []),
       ],
     },
     orderBy: [{ status: "asc" }, { name: "asc" }],
@@ -69,38 +66,9 @@ export async function getProject(
   return prisma.project.findFirst({
     where: { id: projectId, clientRelationshipId },
     include: {
-      applicationSite: { select: { id: true, name: true, status: true } },
+      applicationSite: {
+        select: { id: true, name: true, status: true, type: true },
+      },
     },
   });
-}
-
-export async function getClientVisibleWork(clientRelationshipId: string) {
-  const [applications, projects] = await Promise.all([
-    prisma.applicationSite.findMany({
-      where: { clientRelationshipId, status: "ACTIVE" },
-      orderBy: { name: "asc" },
-      select: {
-        id: true,
-        name: true,
-        type: true,
-        productionUrl: true,
-      },
-    }),
-    prisma.project.findMany({
-      where: { clientRelationshipId, status: { not: "ARCHIVED" } },
-      orderBy: [{ targetDate: "asc" }, { name: "asc" }],
-      select: {
-        id: true,
-        name: true,
-        status: true,
-        clientFacingDescription: true,
-        createsNewAsset: true,
-        startDate: true,
-        targetDate: true,
-        applicationSite: { select: { name: true } },
-      },
-    }),
-  ]);
-
-  return { applications, projects };
 }

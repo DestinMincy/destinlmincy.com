@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { formatShortDay } from "@/components/admin/work/format";
+import { formatCalendarDate } from "@/lib/dates/calendar";
 import { MilestoneStatusPill, PaymentGatePill } from "@/components/admin/work/pills";
 import type {
   MilestoneStatus,
@@ -89,7 +89,7 @@ export function MilestoneTable({
               <td data-label="Target" className="num">
                 {milestone.targetDate ? (
                   <span className="tab aw-nowrap">
-                    {formatShortDay(milestone.targetDate)}
+                    {formatCalendarDate(milestone.targetDate)}
                   </span>
                 ) : (
                   <span className="aw-none">Not set</span>

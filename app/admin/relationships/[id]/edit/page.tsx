@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import { updateLifecycleAction, updateRelationshipAction } from "@/app/admin/relationships/actions";
 import { RelationshipForm } from "@/components/admin/RelationshipForm";
 import { requireAdminForPage } from "@/lib/auth/require-admin";
-import { getClientRelationshipWithUsers } from "@/lib/relationships/queries";
+import { getRelationshipForEdit } from "@/lib/relationships/queries";
 
 import "@/app/styles/admin-a.css";
 
@@ -21,7 +21,7 @@ export default async function EditRelationshipPage({ params }: EditRelationshipP
   await requireAdminForPage();
 
   const { id } = await params;
-  const relationship = await getClientRelationshipWithUsers(id);
+  const relationship = await getRelationshipForEdit(id);
 
   if (!relationship) {
     notFound();

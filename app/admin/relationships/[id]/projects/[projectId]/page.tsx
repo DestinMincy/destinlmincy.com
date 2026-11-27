@@ -6,7 +6,6 @@ import { ProjectStatusBadge } from "@/components/admin/ClientWorkStatusBadge";
 import { WorkPageHead } from "@/components/admin/work/Crumbs";
 import { formatLongDay } from "@/components/admin/work/format";
 import { MilestoneTable, type GateSummary } from "@/components/admin/work/MilestoneTable";
-import { getApplicationSiteType } from "@/components/admin/work/queries";
 import {
   DELIVERABLE_TYPE_LABELS,
   DELIVERABLE_VISIBILITY_LABELS,
@@ -41,21 +40,18 @@ export default async function ProjectDetailPage({
   await requireAdminForPage();
 
   const { id, projectId } = await params;
-  const [relationship, project] = await Promise.all([
-    getRelationshipIdentity(id),
-    getProject(id, projectId),
-  ]);
+  const [relationship, project, milestones, deliverables, paymentGates] =
+    await Promise.all([
+      getRelationshipIdentity(id),
+      getProject(id, projectId),
+      listMilestones(id, { projectId }),
+      listDeliverables(id, { projectId }),
+      listPaymentGates(id),
+    ]);
 
   if (!relationship || !project) {
     notFound();
   }
-
-  const [milestones, deliverables, paymentGates, siteType] = await Promise.all([
-    listMilestones(id, { projectId }),
-    listDeliverables(id, { projectId }),
-    listPaymentGates(id),
-    getApplicationSiteType(id, project.applicationSiteId),
-  ]);
 
   const gates = new Map<string, GateSummary>(
     paymentGates.map((gate) => [gate.id, { label: gate.label, status: gate.status }]),
@@ -71,10 +67,9 @@ export default async function ProjectDetailPage({
   const projectHref = `${base}/projects/${projectId}`;
   const start = project.startDate;
   const clientDescription = project.clientFacingDescription;
-  const sub =
-    project.applicationSite && siteType
-      ? `${relationship.name}. ${APPLICATION_SITE_TYPE_LABELS[siteType]}: ${project.applicationSite.name}.`
-      : `${relationship.name}.`;
+  const sub = project.applicationSite
+    ? `${relationship.name}. ${APPLICATION_SITE_TYPE_LABELS[project.applicationSite.type]}: ${project.applicationSite.name}.`
+    : `${relationship.name}.`;
 
   return (
     <div className="ad-page">

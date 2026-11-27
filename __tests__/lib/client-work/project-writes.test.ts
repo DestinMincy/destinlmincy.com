@@ -124,3 +124,33 @@ test("creating a project does not consult payment gates (none can exist yet)", a
   assert.equal(paymentGate.findFirst.mock.calls.length, 0);
   assert.equal(project.create.mock.calls.length, 1);
 });
+
+test("a serialization conflict is retried from a fresh read", async () => {
+  let calls = 0;
+  project.updateMany.mock.mockImplementation(async () => {
+    calls += 1;
+    if (calls === 1) throw Object.assign(new Error("write conflict"), { code: "P2034" });
+    return { count: 1 };
+  });
+
+  const result = await updateProjectForRelationship(REL_ID, PROJECT_ID, {
+    ...baseInput,
+    status: "PLANNED",
+  });
+
+  assert.equal(result, "saved");
+  assert.equal($transaction.mock.callCount(), 2);
+  assert.equal(project.findFirst.mock.calls.length, 2);
+});
+
+test("an error that is not a write conflict is not retried", async () => {
+  project.create.mock.mockImplementation(async () => {
+    throw Object.assign(new Error("boom"), { code: "P2010" });
+  });
+
+  await assert.rejects(
+    createProjectForRelationship(REL_ID, { ...baseInput, status: "PLANNED" }),
+    /boom/,
+  );
+  assert.equal($transaction.mock.callCount(), 1);
+});

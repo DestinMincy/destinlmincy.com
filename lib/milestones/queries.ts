@@ -4,6 +4,7 @@ import type {
   MilestoneApprovalAction,
   MilestoneStatus,
 } from "@/lib/generated/prisma/enums";
+import { retryWriteConflict } from "@/lib/client-work/retry";
 import { prisma } from "@/lib/db/client";
 import type { Prisma } from "@/lib/generated/prisma/client";
 
@@ -41,6 +42,22 @@ export async function getMilestone(id: string, relationshipId: string) {
       project: { select: { id: true, name: true } },
     },
   });
+}
+
+/**
+ * How many milestones a project has and its highest milestone number, for
+ * "Milestone 3 of 4" (A13). The two differ once a milestone has been deleted.
+ */
+export async function getMilestoneNumbering(
+  relationshipId: string,
+  projectId: string,
+): Promise<{ total: number; highest: number }> {
+  const { _count, _max } = await prisma.milestone.aggregate({
+    where: { clientRelationshipId: relationshipId, projectId },
+    _count: { _all: true },
+    _max: { number: true },
+  });
+  return { total: _count._all, highest: _max.number ?? 0 };
 }
 
 export interface CreateMilestoneInput {
@@ -112,28 +129,13 @@ function enterReview(now: Date = new Date()) {
 }
 
 /**
- * Postgres aborts a serializable transaction that conflicts with another one
- * (P2034), and two creates can also collide on the unique (projectId, number)
- * index (P2002). Both mean "try again from a fresh read", so the create is
- * retried a few times before the error is surfaced.
+ * Retried on a write conflict: a serialization failure, or two creates
+ * colliding on the unique (projectId, number) index.
  */
-const CREATE_ATTEMPTS = 3;
-
-function isRetryableWriteConflict(error: unknown): boolean {
-  const code = (error as { code?: unknown } | null)?.code;
-  return code === "P2034" || code === "P2002";
-}
-
 export async function createMilestone(
   data: CreateMilestoneInput,
 ): Promise<MilestoneWriteResult> {
-  for (let attempt = 1; ; attempt += 1) {
-    try {
-      return await createMilestoneOnce(data);
-    } catch (error) {
-      if (attempt >= CREATE_ATTEMPTS || !isRetryableWriteConflict(error)) throw error;
-    }
-  }
+  return retryWriteConflict(() => createMilestoneOnce(data));
 }
 
 async function createMilestoneOnce(
@@ -205,6 +207,15 @@ export async function updateMilestone(
   relationshipId: string,
   data: UpdateMilestoneInput,
   options: UpdateMilestoneOptions = {},
+): Promise<MilestoneWriteResult> {
+  return retryWriteConflict(() => updateMilestoneOnce(id, relationshipId, data, options));
+}
+
+async function updateMilestoneOnce(
+  id: string,
+  relationshipId: string,
+  data: UpdateMilestoneInput,
+  options: UpdateMilestoneOptions,
 ): Promise<MilestoneWriteResult> {
   return prisma.$transaction(async (tx): Promise<MilestoneWriteResult> => {
     const current = await tx.milestone.findFirst({
@@ -306,6 +317,14 @@ export type MilestoneDeleteResult =
  * approvals, so a client decision recorded while this runs is not lost.
  */
 export async function deleteMilestone(
+  id: string,
+  relationshipId: string,
+  projectId: string,
+): Promise<MilestoneDeleteResult> {
+  return retryWriteConflict(() => deleteMilestoneOnce(id, relationshipId, projectId));
+}
+
+async function deleteMilestoneOnce(
   id: string,
   relationshipId: string,
   projectId: string,
@@ -497,33 +516,6 @@ export async function listDeliverables(
   });
 }
 
-export interface CreateDeliverableInput {
-  clientRelationshipId: string;
-  projectId?: string | null;
-  milestoneId?: string | null;
-  label: string;
-  url?: string | null;
-  type?: DeliverableType;
-  notes?: string | null;
-  visibility?: DeliverableVisibility;
-}
-
-export async function createDeliverable(data: CreateDeliverableInput) {
-  return prisma.deliverable.create({
-    data: {
-      clientRelationshipId: data.clientRelationshipId,
-      projectId: data.projectId ?? null,
-      milestoneId: data.milestoneId ?? null,
-      label: data.label,
-      url: data.url ?? null,
-      type: data.type ?? "LINK",
-      notes: data.notes ?? null,
-      visibility: data.visibility ?? "CLIENT",
-    },
-    select: { id: true },
-  });
-}
-
 export interface CreateProjectDeliverableInput {
   clientRelationshipId: string;
   projectId: string;
@@ -584,32 +576,3 @@ export async function createProjectDeliverable(
   });
 }
 
-export type UpdateDeliverableInput = Partial<
-  Omit<CreateDeliverableInput, "clientRelationshipId">
->;
-
-export async function updateDeliverable(
-  id: string,
-  relationshipId: string,
-  data: UpdateDeliverableInput,
-) {
-  return prisma.deliverable.updateMany({
-    where: { id, clientRelationshipId: relationshipId },
-    data: data satisfies Pick<
-      Prisma.DeliverableUncheckedUpdateManyInput,
-      keyof UpdateDeliverableInput
-    >,
-  });
-}
-
-export type MilestoneListItem = Awaited<
-  ReturnType<typeof listMilestones>
->[number];
-
-export type MilestoneDetail = NonNullable<
-  Awaited<ReturnType<typeof getMilestone>>
->;
-
-export type DeliverableListItem = Awaited<
-  ReturnType<typeof listDeliverables>
->[number];

@@ -3,14 +3,14 @@ import test, { before, beforeEach, mock } from "node:test";
 
 import { argsOf, prismaModel, resetModels } from "@/__tests__/helpers/prisma-mock";
 
-const milestone = prismaModel("findMany", "findFirst", "create", "updateMany");
+const milestone = prismaModel("findMany", "findFirst", "create", "updateMany", "deleteMany");
 const milestoneApproval = prismaModel("create");
-const deliverable = prismaModel("findMany", "create", "updateMany");
+const deliverable = prismaModel("findMany", "create", "updateMany", "deleteMany");
 const project = prismaModel("findFirst");
 const paymentGate = prismaModel("findFirst");
 
 /** Milestone writes run inside a transaction; the mock passes the same models. */
-const tx = { milestone, milestoneApproval, project, paymentGate };
+const tx = { milestone, milestoneApproval, deliverable, project, paymentGate };
 const $transaction = mock.fn<
   (run: (client: typeof tx) => Promise<unknown>) => Promise<unknown>
 >(async (run) => run(tx));
@@ -25,19 +25,19 @@ type Queries = typeof import("@/lib/milestones/queries");
 
 let createMilestone: Queries["createMilestone"];
 let updateMilestone: Queries["updateMilestone"];
+let deleteMilestone: Queries["deleteMilestone"];
 let listMilestones: Queries["listMilestones"];
 let addMilestoneApproval: Queries["addMilestoneApproval"];
 let listDeliverables: Queries["listDeliverables"];
-let createDeliverable: Queries["createDeliverable"];
 
 before(async () => {
   ({
     createMilestone,
     updateMilestone,
+    deleteMilestone,
     listMilestones,
     addMilestoneApproval,
     listDeliverables,
-    createDeliverable,
   } = await import("@/lib/milestones/queries"));
 });
 
@@ -270,6 +270,35 @@ test("updateMilestone reports nothing when the write lost to a newer edit", asyn
   assert.deepEqual(result, { status: "stale" });
 });
 
+test("updateMilestone retries a serialization conflict from a fresh read", async () => {
+  storedMilestone();
+  let calls = 0;
+  milestone.updateMany.mock.mockImplementation(async () => {
+    calls += 1;
+    if (calls === 1) throw Object.assign(new Error("write conflict"), { code: "P2034" });
+    return { count: 1 };
+  });
+
+  const result = await updateMilestone("ms-1", "rel-1", { title: "Retried" });
+
+  assert.deepEqual(result, { status: "saved", id: "ms-1" });
+  assert.equal($transaction.mock.callCount(), 2);
+  assert.equal(milestone.findFirst.mock.callCount(), 2);
+});
+
+test("deleteMilestone retries a serialization conflict and gives up after three attempts", async () => {
+  milestone.findFirst.mock.mockImplementation(async () => ({
+    id: "ms-1",
+    _count: { approvals: 0 },
+  }));
+  deliverable.deleteMany.mock.mockImplementation(async () => {
+    throw Object.assign(new Error("write conflict"), { code: "P2034" });
+  });
+
+  await assert.rejects(deleteMilestone("ms-1", "rel-1", "proj-1"), /write conflict/);
+  assert.equal($transaction.mock.callCount(), 3);
+});
+
 // ── Milestone approvals ──────────────────────────────────────────────────────
 
 /**
@@ -465,29 +494,4 @@ test("listDeliverables omits the visibility clause when unfiltered", async () =>
   const { where } = argsOf(deliverable.findMany);
   assert.deepEqual(where, { clientRelationshipId: "rel-1" });
   assert.ok(!("visibility" in where));
-});
-
-test("createDeliverable defaults visibility to CLIENT and type to LINK", async () => {
-  deliverable.create.mock.mockImplementation(async () => ({ id: "del-1" }));
-
-  await createDeliverable({
-    clientRelationshipId: "rel-1",
-    label: "Staging link",
-  });
-
-  const { data } = argsOf(deliverable.create);
-  assert.equal(data.visibility, "CLIENT");
-  assert.equal(data.type, "LINK");
-});
-
-test("createDeliverable keeps an explicit ADMIN_ONLY visibility", async () => {
-  deliverable.create.mock.mockImplementation(async () => ({ id: "del-2" }));
-
-  await createDeliverable({
-    clientRelationshipId: "rel-1",
-    label: "Internal audit notes",
-    visibility: "ADMIN_ONLY",
-  });
-
-  assert.equal(argsOf(deliverable.create).data.visibility, "ADMIN_ONLY");
 });

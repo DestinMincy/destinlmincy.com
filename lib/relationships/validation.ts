@@ -1,3 +1,5 @@
+import { readField } from "@/lib/client-work/validation";
+
 import type {
   ClientRelationshipLifecycle,
   RelationshipFieldName,
@@ -17,11 +19,6 @@ const FIELD_MAX_LENGTHS = {
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const COMBINING_MARKS_PATTERN = /[\u0300-\u036f]/g;
-
-function readField(formData: FormData, field: string): string {
-  const value = formData.get(field);
-  return typeof value === "string" ? value.trim() : "";
-}
 
 export function isValidEmail(email: string): boolean {
   return EMAIL_PATTERN.test(email);
