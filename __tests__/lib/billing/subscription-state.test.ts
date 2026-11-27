@@ -9,8 +9,25 @@ import {
   recordFieldsFromStripe,
   recordStatusForStripe,
   resolveSubscriptionDisplay,
+  subscriptionPeriodLine,
   type StripeSubscriptionLike,
 } from "@/lib/billing/subscription-state";
+
+test("the admin period line names the state and the business-zone day", () => {
+  // 02:00 UTC on Nov 14 is still Nov 13 in New York.
+  const at = new Date("2026-11-14T02:00:00Z");
+  const line = (status: string, cancelAtPeriodEnd = false) =>
+    subscriptionPeriodLine({ status, cancelAtPeriodEnd, currentPeriodEndsAt: at });
+  assert.equal(line("ACTIVE"), "Renews Nov 13");
+  assert.equal(line("ACTIVE", true), "Ends Nov 13");
+  assert.equal(line("OVERRIDDEN", true), "Ends Nov 13");
+  assert.equal(line("CANCELED", true), "Ended Nov 13");
+  assert.equal(line("PAST_DUE"), "Period ends Nov 13");
+  assert.equal(
+    subscriptionPeriodLine({ status: "ACTIVE", cancelAtPeriodEnd: false, currentPeriodEndsAt: null }),
+    null,
+  );
+});
 
 const NOW = new Date("2026-11-26T12:00:00Z");
 const FUTURE = new Date("2026-12-26T12:00:00Z");
@@ -88,6 +105,35 @@ test("amount input accepts dollars and cents and refuses anything else", () => {
   for (const bad of ["", "0", "0.00", "-5", "4.555", "abc", "45 dollars", "1e3", "12345678"]) {
     assert.equal(parseSubscriptionAmount(bad), null, bad);
   }
+});
+
+test("amounts stop at Stripe's $999,999.99 maximum", () => {
+  assert.equal(parseSubscriptionAmount("999,999.99"), 99_999_999);
+  assert.equal(parseSubscriptionAmount("1000000"), null);
+  assert.equal(parseSubscriptionAmount("1,000,000.00"), null);
+});
+
+test("a legacy override canceled by the client reads as ending, then ended", () => {
+  const overridden = { status: "OVERRIDDEN", cancelAtPeriodEnd: true };
+  assert.deepEqual(resolveSubscriptionDisplay({ ...overridden, currentPeriodEndsAt: FUTURE }, NOW), {
+    active: true,
+    reason: "ENDING",
+  });
+  assert.deepEqual(resolveSubscriptionDisplay({ ...overridden, currentPeriodEndsAt: null }, NOW), {
+    active: true,
+    reason: "ENDING",
+  });
+  assert.deepEqual(resolveSubscriptionDisplay({ ...overridden, currentPeriodEndsAt: PAST }, NOW), {
+    active: false,
+    reason: "PAID_PERIOD_ENDED",
+  });
+  assert.deepEqual(
+    resolveSubscriptionDisplay(
+      { status: "OVERRIDDEN", cancelAtPeriodEnd: false, currentPeriodEndsAt: PAST },
+      NOW,
+    ),
+    { active: true, reason: "ADMIN_OVERRIDE" },
+  );
 });
 
 test("price reads as amount a month or a year, and is empty for a legacy record", () => {

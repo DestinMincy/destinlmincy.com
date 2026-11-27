@@ -153,6 +153,44 @@ test("create: rejects a non-https Stripe URL and a bad currency code", async () 
   assert.ok(result.errors.currency);
 });
 
+test("create: a payment URL must be https on stripe.com or a subdomain of it", async () => {
+  for (const stripeUrl of [
+    "https://evil.example/pay",
+    "https://stripe.com.evil.example/pay",
+    "https://notstripe.com/pay",
+    "https://evil.example/?u=.stripe.com",
+    "https://buy.stripe.com@evil.example/pay",
+    "http://buy.stripe.com/abc",
+    "javascript:alert(1)//.stripe.com",
+    "not a url",
+  ]) {
+    const result = await createPaymentGateAction(REL_ID, IDLE_STATE, makeForm({ ...VALID, stripeUrl }));
+    assert.ok(result.errors.stripeUrl, stripeUrl);
+  }
+  assert.equal(paymentGate.create.mock.calls.length, 0);
+
+  for (const stripeUrl of ["https://stripe.com/pay", "https://buy.stripe.com/abc"]) {
+    await assert.rejects(
+      createPaymentGateAction(REL_ID, IDLE_STATE, makeForm({ ...VALID, stripeUrl })),
+      /REDIRECT/,
+      stripeUrl,
+    );
+  }
+});
+
+test("create and update: a non-admin's form is not parsed", async () => {
+  getAdminUser.mock.mockImplementation(async () => null);
+  const form = makeForm({ label: "", status: "BOGUS" });
+  for (const result of [
+    await createPaymentGateAction(REL_ID, IDLE_STATE, form),
+    await updatePaymentGateAction(REL_ID, GATE_ID, IDLE_STATE, form),
+  ]) {
+    assert.match(result.formError ?? "", /not authorized/i);
+    assert.deepEqual(result.errors, {});
+    assert.deepEqual(result.values, EMPTY_PAYMENT_GATE_FORM_VALUES);
+  }
+});
+
 test("create: ATTACHED status needs a Stripe URL", async () => {
   const result = await createPaymentGateAction(
     REL_ID,

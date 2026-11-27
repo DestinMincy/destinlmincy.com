@@ -138,7 +138,7 @@ function input() {
   return {
     clientRelationshipId: relationshipId,
     recordId,
-    viewerEmail: "viewer@example.test",
+    viewerEmail: async () => "viewer@example.test",
     appUrl: "http://localhost:3000/",
   };
 }
@@ -299,23 +299,26 @@ test("later states follow Stripe: past due, canceling, canceled", async () => {
   assert.equal((await row()).status, "CANCELED");
 });
 
-test("invoice events find their subscription through the invoice parent", async () => {
+test("a subscription event re-reads Stripe; invoice and other events are ignored", async () => {
   const fake = fakeStripe();
-  const id = `sub_${prefix}_inv`;
+  const id = `sub_${prefix}_evt`;
   fake.subscriptions.set(id, subscription(id, meta(), "past_due"));
 
+  // A failed payment arrives as the subscription's own update.
   const result = await handleStripeEvent(fake.stripe, {
-    type: "invoice.payment_failed",
-    data: { object: { parent: { subscription_details: { subscription: id } } } },
+    type: "customer.subscription.updated",
+    data: { object: { id } },
   });
   assert.equal(result.status, "synced");
   assert.equal((await row()).status, "PAST_DUE");
 
-  const ignored = await handleStripeEvent(fake.stripe, {
-    type: "customer.created",
-    data: { object: {} },
-  });
-  assert.equal(ignored.status, "ignored");
+  for (const type of ["invoice.payment_failed", "invoice.paid", "customer.created"]) {
+    const ignored = await handleStripeEvent(fake.stripe, {
+      type,
+      data: { object: { parent: { subscription_details: { subscription: id } } } },
+    });
+    assert.equal(ignored.status, "ignored", type);
+  }
 });
 
 test("delete expires the open session first, and refuses once the client has paid", async () => {
@@ -342,6 +345,25 @@ test("delete expires the open session first, and refuses once the client has pai
   const result = await deleteAwaitingSubscription(fake.stripe, relationshipId, recordId);
   assert.equal(result.status, "billing-started");
   assert.equal((await row()).stripeSubscriptionId, `sub_${prefix}_late`);
+  // Once billing has started, the record itself refuses a delete.
+  assert.equal(
+    (await deleteAwaitingSubscription(fake.stripe, relationshipId, recordId)).status,
+    "not-awaiting",
+  );
+});
+
+test("a slower, older sync never overwrites a newer one", async () => {
+  const id = `sub_${prefix}_stale`;
+  const newer = new Date();
+  const older = new Date(newer.getTime() - 5_000);
+  await applyStripeSubscription(subscription(id, meta(), "past_due"), newer);
+
+  // The older read lands last: it is dropped, and still reports the record.
+  const result = await applyStripeSubscription(subscription(id, meta()), older);
+  assert.deepEqual(result, { status: "synced", recordId });
+  const saved = await row();
+  assert.equal(saved.status, "PAST_DUE");
+  assert.equal(saved.stripeSyncedAt?.getTime(), newer.getTime());
 });
 
 test("Cancel subscription opens Stripe's cancel step for this client's subscription only", async () => {

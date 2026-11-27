@@ -205,8 +205,7 @@ test("a gate attaches only to a contract in its own relationship", async () => {
   );
 
   const listed = await queries.listPaymentGates(rel);
-  assert.ok(listed[0].contract);
-  assert.equal(queries.contractName(listed[0].contract), mine.contract.title);
+  assert.equal(listed[0].contract?.title, mine.contract.title);
 
   const options = await queries.listContractOptions(rel);
   assert.deepEqual(options, [{ id: mine.contract.id, name: mine.contract.title }]);

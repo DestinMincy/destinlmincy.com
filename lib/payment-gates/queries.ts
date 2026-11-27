@@ -2,25 +2,16 @@ import { prisma } from "@/lib/db/client";
 import type { Prisma } from "@/lib/generated/prisma/client";
 import { PAYMENT_GATE_SATISFIED_STATUSES } from "@/lib/payment-gates/types";
 
-/** The attached contract as the payment pages name it. */
+/**
+ * The attached contract as the payment pages name it: by its own title
+ * ("Order system agreement"), the same name A15's Contract column shows. It
+ * is set at generation and does not change when the template is renamed.
+ */
 const CONTRACT_NAME_SELECT = {
   id: true,
   status: true,
   title: true,
 } satisfies Prisma.ContractSelect;
-
-interface NamedContract {
-  title: string;
-}
-
-/**
- * "Order system agreement": the contract's own title (`Contract.title`), the
- * same name A15's Contract column shows. It is set at generation and does
- * not change when the template is renamed.
- */
-export function contractName(contract: NamedContract): string {
-  return contract.title;
-}
 
 export interface ListPaymentGatesFilters {
   projectId?: string;
@@ -73,13 +64,14 @@ export async function listContractOptions(
   currentContractId?: string | null,
 ): Promise<ContractOption[]> {
   const contracts = await prisma.contract.findMany({
-    where: { clientRelationshipId },
+    where: {
+      clientRelationshipId,
+      OR: [{ status: { not: "VOIDED" } }, ...(currentContractId ? [{ id: currentContractId }] : [])],
+    },
     orderBy: { createdAt: "desc" },
-    select: CONTRACT_NAME_SELECT,
+    select: { id: true, title: true },
   });
-  return contracts
-    .filter((c) => c.status !== "VOIDED" || c.id === currentContractId)
-    .map((c) => ({ id: c.id, name: contractName(c) }));
+  return contracts.map((c) => ({ id: c.id, name: c.title }));
 }
 
 export async function listPendingPaymentGates(clientRelationshipId: string) {

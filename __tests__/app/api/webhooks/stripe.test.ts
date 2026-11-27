@@ -95,6 +95,19 @@ test("an event the app ignores is acknowledged without a log entry", async () =>
   assert.equal(recordIntegrationEvent.mock.callCount(), 0);
 });
 
+test("an unclaimed subscription is logged; a mismatch is left to the library's own entry", async () => {
+  handleStripeEvent.mock.mockImplementation(async () => ({ status: "no-record" }));
+  let body = eventBody();
+  assert.equal((await POST(request(body, signed(body)))).status, 200);
+  assert.equal(recordIntegrationEvent.mock.callCount(), 1);
+
+  recordIntegrationEvent.mock.resetCalls();
+  handleStripeEvent.mock.mockImplementation(async () => ({ status: "mismatch", recordId: "rec_1" }));
+  body = eventBody("customer.subscription.created");
+  assert.equal((await POST(request(body, signed(body)))).status, 200);
+  assert.equal(recordIntegrationEvent.mock.callCount(), 0);
+});
+
 test("a sync failure answers 500 so Stripe retries", async () => {
   handleStripeEvent.mock.mockImplementation(async () => {
     throw new Error("Stripe is down");

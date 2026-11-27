@@ -45,7 +45,10 @@ system (owner decision, 2026-11-26).
    session from Stripe and syncs the record, so the page is right without
    waiting for the webhook. The return from the billing portal
    (`?billing=updated`) re-syncs the relationship's subscriptions the same
-   way.
+   way (canceled ones are final and skipped). After a sync the page
+   redirects to a URL that does not sync (`?billing=set-up` after Checkout,
+   the bare page after the billing portal), so a refresh does not call
+   Stripe again.
 5. From then on the Stripe webhook keeps the record current: renewals, failed
    payments, cancellation.
 
@@ -147,8 +150,10 @@ system (owner decision, 2026-11-26).
 - Webhook endpoint: `/api/webhooks/stripe`. Events:
   - `checkout.session.completed`;
   - `customer.subscription.created`, `customer.subscription.updated` and
-    `customer.subscription.deleted`;
-  - `invoice.paid` and `invoice.payment_failed`.
+    `customer.subscription.deleted`.
+
+  Invoice events are not needed: a paid or failed invoice changes the
+  subscription, which arrives as `customer.subscription.updated`.
 
 ## Cost
 

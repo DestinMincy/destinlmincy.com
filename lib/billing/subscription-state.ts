@@ -1,3 +1,4 @@
+import { formatInstantDay } from "@/lib/dates/calendar";
 import type {
   SubscriptionInterval,
   SubscriptionReferenceStatus,
@@ -65,6 +66,35 @@ export function isStripeBilled(record: { amountCents: number | null }): boolean 
   return record.amountCents != null;
 }
 
+/** The one name of each service, for the admin, the portal and Stripe. */
+export const SERVICE_LABEL: Record<string, string> = {
+  HOSTING: "Hosting",
+  MAINTENANCE: "Maintenance",
+};
+
+/**
+ * The admin Billing column for a record with a period end: "Renews Oct 4".
+ * The date is the day the period ends in the business zone. Null without a
+ * period end.
+ */
+export function subscriptionPeriodLine(sub: {
+  status: string;
+  currentPeriodEndsAt: Date | null;
+  cancelAtPeriodEnd: boolean;
+}): string | null {
+  if (!sub.currentPeriodEndsAt) return null;
+  const date = formatInstantDay(sub.currentPeriodEndsAt);
+  if (sub.status === "CANCELED") return `Ended ${date}`;
+  if (sub.cancelAtPeriodEnd) return `Ends ${date}`;
+  if (sub.status === "ACTIVE") return `Renews ${date}`;
+  return `Period ends ${date}`;
+}
+
+/** How a caught error is logged: its message, never the whole object. */
+export function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
 export const INTERVAL_WORD: Record<SubscriptionInterval, string> = {
   MONTH: "monthly",
   YEAR: "yearly",
@@ -128,12 +158,13 @@ export function resolveSubscriptionDisplay(
   switch (record.status) {
     case "AWAITING_PAYMENT":
       return { active: false, reason: "AWAITING_PAYMENT" };
-    case "OVERRIDDEN":
-      return { active: true, reason: "ADMIN_OVERRIDE" };
-    case "ACTIVE": {
-      if (!record.cancelAtPeriodEnd) return { active: true, reason: "ACTIVE" };
-      // A legacy record canceled by the client stays ACTIVE (no Stripe moves
-      // it to CANCELED), so its period end decides when it has ended.
+    case "ACTIVE":
+    case "OVERRIDDEN": {
+      if (!record.cancelAtPeriodEnd) {
+        return { active: true, reason: record.status === "ACTIVE" ? "ACTIVE" : "ADMIN_OVERRIDE" };
+      }
+      // A legacy record canceled by the client keeps its status (no Stripe
+      // moves it to CANCELED), so its period end decides when it has ended.
       const endsAt = record.currentPeriodEndsAt;
       return endsAt && now.getTime() >= endsAt.getTime()
         ? { active: false, reason: "PAID_PERIOD_ENDED" }
@@ -150,10 +181,13 @@ export function resolveSubscriptionDisplay(
   }
 }
 
-/** Admin amount input: dollars with at most two decimals, over zero. */
+/**
+ * Admin amount input: dollars with at most two decimals, over zero, up to
+ * Stripe's $999,999.99 maximum.
+ */
 export function parseSubscriptionAmount(input: string): number | null {
   const text = input.trim().replace(/^\$/, "").replace(/,/g, "");
-  if (!/^\d{1,7}(\.\d{1,2})?$/.test(text)) return null;
+  if (!/^\d{1,6}(\.\d{1,2})?$/.test(text)) return null;
   const [whole, fraction = ""] = text.split(".");
   const cents = Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
   return cents > 0 ? cents : null;

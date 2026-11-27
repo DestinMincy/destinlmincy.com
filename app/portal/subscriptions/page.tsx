@@ -6,15 +6,18 @@ import { findClientMembershipByClerkUserId } from "@/lib/auth/client-membership"
 import { CancelSubscriptionButton } from "@/components/portal/billing/CancelSubscriptionButton";
 import {
   clientCancelRoute,
+  errorMessage,
   formatSubscriptionPrice,
   isStripeBilled,
   resolveSubscriptionDisplay,
+  SERVICE_LABEL,
 } from "@/lib/billing/subscription-state";
 import {
   getStripe,
   syncCheckoutReturn,
   syncRelationshipSubscriptions,
 } from "@/lib/billing/subscriptions";
+import { BUSINESS_TIME_ZONE } from "@/lib/dates/calendar";
 import { listPortalSubscriptionRows } from "@/lib/portal/queries";
 import { site } from "@/lib/site";
 
@@ -28,11 +31,6 @@ import "@/app/styles/portal-b.css";
 
 export const metadata: Metadata = {
   title: "Subscriptions",
-};
-
-const SERVICE_TYPE_LABELS: Record<string, string> = {
-  HOSTING: "Hosting",
-  MAINTENANCE: "Maintenance",
 };
 
 function serviceDescription(serviceType: string, coversName: string | null) {
@@ -76,7 +74,11 @@ const NOT_RUNNING_NOTES: Record<string, string> = {
 };
 
 /** The one-line result of a billing redirect (`?billing=`). */
-const BILLING_NOTICES: Record<string, { tone: "info" | "bad"; text: string }> = {
+const BILLING_NOTICES: Record<string, { tone: "ok" | "info" | "bad"; text: string }> = {
+  "set-up": {
+    tone: "ok",
+    text: "Payment is set up. Thank you. Your card is charged automatically each period.",
+  },
   "already-set-up": { tone: "info", text: "Payment is already set up for that subscription." },
   "not-found": { tone: "bad", text: "That subscription can’t be set up. Ask Destin." },
   busy: { tone: "info", text: "Another setup just started. Try again in a moment." },
@@ -89,11 +91,15 @@ const BILLING_NOTICES: Record<string, { tone: "info" | "bad"; text: string }> = 
   "cancel-error": { tone: "bad", text: "That subscription couldn’t be canceled. Ask Destin." },
 };
 
+/** A period end is an instant: it reads as its day in the business zone. */
 const periodDateFormatter = new Intl.DateTimeFormat("en-US", {
   month: "short",
   day: "numeric",
   year: "numeric",
+  timeZone: BUSINESS_TIME_ZONE,
 });
+
+const PAGE = "/portal/subscriptions";
 
 interface PortalSubscriptionsPageProps {
   searchParams: Promise<{ checkout?: string | string[]; billing?: string | string[] }>;
@@ -116,23 +122,25 @@ export default async function PortalSubscriptionsPage({
   // Back from Stripe Checkout or the billing portal (where the client may
   // have canceled): sync now so the page is right before the webhook
   // arrives. A failure here only delays it; the webhook still syncs.
-  let justSetUp = false;
+  // Once synced, the page moves to a URL that does not sync, so a refresh
+  // does not call Stripe again.
+  let synced: string | null = null;
   const stripe = getStripe();
   if (stripe && (checkout || params.billing === "updated")) {
     try {
       if (checkout) {
         const result = await syncCheckoutReturn(stripe, checkout, membership.clientRelationshipId);
-        justSetUp = result.status === "synced";
+        if (result.status === "synced") synced = `${PAGE}?billing=set-up`;
       } else {
         await syncRelationshipSubscriptions(stripe, membership.clientRelationshipId);
+        synced = PAGE;
       }
     } catch (error: unknown) {
-      console.error(
-        "Failed to sync after returning from Stripe",
-        error instanceof Error ? error.message : String(error),
-      );
+      console.error("Failed to sync after returning from Stripe", errorMessage(error));
     }
   }
+  // redirect() throws, so it stays outside the try.
+  if (synced) redirect(synced);
 
   const subscriptions = await listPortalSubscriptionRows(membership.clientRelationshipId);
 
@@ -143,11 +151,6 @@ export default async function PortalSubscriptionsPage({
         <p className="psub-intro">Ongoing services for what Destin built you.</p>
       </header>
 
-      {justSetUp ? (
-        <p className="notice notice--ok" role="status">
-          Payment is set up. Thank you. Your card is charged automatically each period.
-        </p>
-      ) : null}
       {billing ? (
         <p className={`notice notice--${billing.tone}`} role="status">
           {billing.text}
@@ -173,7 +176,7 @@ export default async function PortalSubscriptionsPage({
               display.reason === "ENDING"
                 ? "Ending"
                 : (SUBSCRIPTION_STATUS_LABELS[sub.status] ?? sub.status);
-            const serviceLabel = SERVICE_TYPE_LABELS[sub.serviceType] ?? sub.serviceType;
+            const serviceLabel = SERVICE_LABEL[sub.serviceType] ?? sub.serviceType;
             const description = serviceDescription(sub.serviceType, sub.coversName);
             const stripeBilled = isStripeBilled(sub);
             const price = formatSubscriptionPrice(sub);

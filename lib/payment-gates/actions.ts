@@ -87,13 +87,13 @@ function isValidDateInput(value: string): boolean {
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(value);
 }
 
-function isHttpsUrl(value: string): boolean {
-  try {
-    const url = new URL(value);
-    return url.protocol === "https:";
-  } catch {
-    return false;
-  }
+/** A pasted payment link must be Stripe's: https on stripe.com or a subdomain. */
+function isStripeUrl(value: string): boolean {
+  const url = URL.parse(value);
+  return (
+    url?.protocol === "https:" &&
+    (url.hostname === "stripe.com" || url.hostname.endsWith(".stripe.com"))
+  );
 }
 
 interface ParsedPaymentGateForm {
@@ -105,9 +105,7 @@ interface ParsedPaymentGateForm {
  * Validates a payment gate form at the boundary. Every field that has a
  * problem gets its own message so the form can show them inline.
  */
-async function parsePaymentGateForm(
-  formData: FormData,
-): Promise<ParsedPaymentGateForm> {
+function parsePaymentGateForm(formData: FormData): ParsedPaymentGateForm {
   const label = readString(formData, "label");
   const projectId = readString(formData, "projectId");
   const contractId = readString(formData, "contractId");
@@ -162,8 +160,8 @@ async function parsePaymentGateForm(
   if (stripeUrl) {
     if (stripeUrl.length > MAX_STRIPE_URL_LENGTH) {
       errors.stripeUrl = "Stripe URL is too long.";
-    } else if (!isHttpsUrl(stripeUrl)) {
-      errors.stripeUrl = "Stripe URL must start with https://.";
+    } else if (!isStripeUrl(stripeUrl)) {
+      errors.stripeUrl = "Stripe URL must be an https:// link on stripe.com.";
     }
   }
 
@@ -261,7 +259,7 @@ async function markFirstRequested(
     where: { id: paymentGateId, clientRelationshipId, firstRequestedAt: null },
     data: { firstRequestedAt: new Date() },
   });
-  return marked?.count === 1;
+  return marked.count === 1;
 }
 
 /**
@@ -294,25 +292,27 @@ function toPersistedData(values: PaymentGateFormValues) {
 
 export async function createPaymentGateAction(
   clientRelationshipId: string,
-  _prevState: PaymentGateFormState,
+  prevState: PaymentGateFormState,
   formData: FormData,
 ): Promise<PaymentGateFormState> {
-  const admin = await getAdminUser();
-  const { values, errors } = await parsePaymentGateForm(formData);
-
-  if (!admin) {
-    return { status: "error", values, errors: {}, formError: NOT_AUTHORIZED };
+  if (!(await getAdminUser())) {
+    return { status: "error", values: prevState.values, errors: {}, formError: NOT_AUTHORIZED };
   }
 
+  const { values, errors } = parsePaymentGateForm(formData);
   if (Object.keys(errors).length > 0) {
     return { status: "error", values, errors };
   }
 
   try {
-    const relationship = await prisma.clientRelationship.findUnique({
-      where: { id: clientRelationshipId },
-      select: { id: true },
-    });
+    const [relationship, projectOk, contractOk] = await Promise.all([
+      prisma.clientRelationship.findUnique({
+        where: { id: clientRelationshipId },
+        select: { id: true },
+      }),
+      projectIsSelectable(clientRelationshipId, values.projectId),
+      contractIsSelectable(clientRelationshipId, values.contractId),
+    ]);
     if (!relationship) {
       return {
         status: "error",
@@ -322,7 +322,7 @@ export async function createPaymentGateAction(
       };
     }
 
-    if (!(await projectIsSelectable(clientRelationshipId, values.projectId))) {
+    if (!projectOk) {
       return {
         status: "error",
         values,
@@ -330,7 +330,7 @@ export async function createPaymentGateAction(
       };
     }
 
-    if (!(await contractIsSelectable(clientRelationshipId, values.contractId))) {
+    if (!contractOk) {
       return {
         status: "error",
         values,
@@ -351,7 +351,7 @@ export async function createPaymentGateAction(
       },
       select: { id: true },
     });
-    if (values.status === "ATTACHED" && created?.id) {
+    if (values.status === "ATTACHED") {
       notifyFirstRequest(clientRelationshipId, created.id);
     }
   } catch (error: unknown) {
@@ -366,16 +366,14 @@ export async function createPaymentGateAction(
 export async function updatePaymentGateAction(
   clientRelationshipId: string,
   paymentGateId: string,
-  _prevState: PaymentGateFormState,
+  prevState: PaymentGateFormState,
   formData: FormData,
 ): Promise<PaymentGateFormState> {
-  const admin = await getAdminUser();
-  const { values, errors } = await parsePaymentGateForm(formData);
-
-  if (!admin) {
-    return { status: "error", values, errors: {}, formError: NOT_AUTHORIZED };
+  if (!(await getAdminUser())) {
+    return { status: "error", values: prevState.values, errors: {}, formError: NOT_AUTHORIZED };
   }
 
+  const { values, errors } = parsePaymentGateForm(formData);
   if (Object.keys(errors).length > 0) {
     return { status: "error", values, errors };
   }
@@ -392,13 +390,11 @@ export async function updatePaymentGateAction(
     }
     previousProjectId = existing.projectId;
 
-    if (
-      !(await projectIsSelectable(
-        clientRelationshipId,
-        values.projectId,
-        existing.projectId,
-      ))
-    ) {
+    const [projectOk, contractOk] = await Promise.all([
+      projectIsSelectable(clientRelationshipId, values.projectId, existing.projectId),
+      contractIsSelectable(clientRelationshipId, values.contractId, existing.contractId),
+    ]);
+    if (!projectOk) {
       return {
         status: "error",
         values,
@@ -406,13 +402,7 @@ export async function updatePaymentGateAction(
       };
     }
 
-    if (
-      !(await contractIsSelectable(
-        clientRelationshipId,
-        values.contractId,
-        existing.contractId,
-      ))
-    ) {
+    if (!contractOk) {
       return {
         status: "error",
         values,

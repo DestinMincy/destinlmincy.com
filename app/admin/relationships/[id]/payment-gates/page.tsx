@@ -10,7 +10,7 @@ import {
 import { getRelationshipHead } from "@/components/admin/contracts/queries";
 import { requireAdminForPage } from "@/lib/auth/require-admin";
 import { formatCalendarDate } from "@/lib/dates/calendar";
-import { contractName, listPaymentGates } from "@/lib/payment-gates/queries";
+import { listPaymentGates } from "@/lib/payment-gates/queries";
 import {
   PAYMENT_GATE_TYPE_LABELS,
   formatPaymentGateAmount,
@@ -96,8 +96,8 @@ export default async function PaymentGatesPage({
                           {gate.label}
                         </Link>
                         {gate.contract ? (
-                          <span className="lbl ac-trunc ap-id" title={contractName(gate.contract)}>
-                            {contractName(gate.contract)}
+                          <span className="lbl ac-trunc ap-id" title={gate.contract.title}>
+                            {gate.contract.title}
                           </span>
                         ) : null}
                       </span>

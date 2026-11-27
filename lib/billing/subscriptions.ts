@@ -1,8 +1,10 @@
 import Stripe from "stripe";
 
 import {
+  errorMessage,
   isStripeBilled,
   recordFieldsFromStripe,
+  SERVICE_LABEL,
   type StripeSubscriptionLike,
 } from "@/lib/billing/subscription-state";
 import { prisma } from "@/lib/db/client";
@@ -16,11 +18,6 @@ import { recordIntegrationEvent } from "@/lib/integrations/events";
  * said. Every function takes the Stripe client as its first argument so the
  * tests can pass a fake; callers use `getStripe()`.
  */
-
-const SERVICE_NAMES: Record<string, string> = {
-  HOSTING: "Hosting",
-  MAINTENANCE: "Maintenance",
-};
 
 /** The app's billing-portal configuration is found again by this metadata. */
 const PORTAL_CONFIG_METADATA = { app: "destinlmincy" } as const;
@@ -44,10 +41,6 @@ function idOf(value: string | { id: string } | null | undefined): string | null 
   return typeof value === "string" ? value : value.id;
 }
 
-function message(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
 // ── Sync ─────────────────────────────────────────────────────────────────────
 
 export type SyncResult =
@@ -65,21 +58,34 @@ export type SyncResult =
  */
 export async function applyStripeSubscription(
   subscription: StripeSubscriptionLike,
-  now: Date = new Date(),
+  readAt: Date = new Date(),
 ): Promise<SyncResult> {
-  const fields = { ...recordFieldsFromStripe(subscription), stripeSyncedAt: now };
+  const fields = { ...recordFieldsFromStripe(subscription), stripeSyncedAt: readAt };
 
-  const held = await prisma.subscriptionReference.updateMany({
-    where: { stripeSubscriptionId: subscription.id },
-    data: fields,
-  });
-  if (held.count > 0) {
-    const row = await prisma.subscriptionReference.findUnique({
+  /**
+   * Writes onto the record already holding this subscription, unless a newer
+   * read is on it: of two concurrent syncs, the later read wins whichever
+   * write lands last. The holder's id, or null when no record holds it.
+   */
+  async function writeHeld(): Promise<string | null> {
+    const [written] = await prisma.subscriptionReference.updateManyAndReturn({
+      where: {
+        stripeSubscriptionId: subscription.id,
+        OR: [{ stripeSyncedAt: null }, { stripeSyncedAt: { lte: readAt } }],
+      },
+      data: fields,
+      select: { id: true },
+    });
+    if (written) return written.id;
+    const holder = await prisma.subscriptionReference.findUnique({
       where: { stripeSubscriptionId: subscription.id },
       select: { id: true },
     });
-    return { status: "synced", recordId: row?.id ?? "" };
+    return holder?.id ?? null;
   }
+
+  const heldId = await writeHeld();
+  if (heldId) return { status: "synced", recordId: heldId };
 
   const recordId = subscription.metadata?.subscriptionReferenceId;
   const clientRelationshipId = subscription.metadata?.clientRelationshipId;
@@ -100,7 +106,7 @@ export async function applyStripeSubscription(
   if (!record) return { status: "no-record" };
   if (record.stripeSubscriptionId === subscription.id) {
     // A concurrent sync claimed it between the two writes above.
-    await prisma.subscriptionReference.update({ where: { id: recordId }, data: fields });
+    await writeHeld();
     return { status: "synced", recordId };
   }
 
@@ -110,13 +116,17 @@ export async function applyStripeSubscription(
   return { status: "mismatch", recordId };
 }
 
-/** Re-reads one subscription from Stripe and applies it. */
+/**
+ * Re-reads one subscription from Stripe and applies it. The time is taken
+ * before the read, so a slower concurrent sync cannot overwrite a newer one.
+ */
 export async function syncStripeSubscription(
   stripe: Stripe,
   stripeSubscriptionId: string,
 ): Promise<SyncResult> {
+  const readAt = new Date();
   const subscription = await stripe.subscriptions.retrieve(stripeSubscriptionId);
-  return applyStripeSubscription(subscription as unknown as StripeSubscriptionLike);
+  return applyStripeSubscription(subscription as unknown as StripeSubscriptionLike, readAt);
 }
 
 /** Admin "Sync from Stripe" for one record. */
@@ -169,12 +179,13 @@ export async function syncCheckoutReturn(
 /**
  * The relationship's one Stripe Customer, created on first use. The
  * idempotency key and the conditional write make concurrent setups share one
- * Customer.
+ * Customer. `fallbackEmail` is only called when a Customer must be created
+ * and the relationship has no primary contact email.
  */
 export async function ensureStripeCustomer(
   stripe: Stripe,
   clientRelationshipId: string,
-  fallbackEmail: string,
+  fallbackEmail: () => Promise<string>,
 ): Promise<string | null> {
   const relationship = await prisma.clientRelationship.findUnique({
     where: { id: clientRelationshipId },
@@ -183,7 +194,8 @@ export async function ensureStripeCustomer(
   if (!relationship) return null;
   if (relationship.stripeCustomerId) return relationship.stripeCustomerId;
 
-  const email = relationship.primaryContactEmail?.trim() || fallbackEmail.trim() || undefined;
+  const email =
+    relationship.primaryContactEmail?.trim() || (await fallbackEmail()).trim() || undefined;
   const customer = await stripe.customers.create(
     {
       name: relationship.legalName?.trim() || relationship.name,
@@ -203,14 +215,6 @@ export async function ensureStripeCustomer(
   return saved?.stripeCustomerId ?? null;
 }
 
-async function expireQuietly(stripe: Stripe, sessionId: string): Promise<void> {
-  try {
-    await stripe.checkout.sessions.expire(sessionId);
-  } catch {
-    // Only open sessions can be expired; a completed or expired one is fine.
-  }
-}
-
 export type CheckoutResult =
   | { status: "redirect"; url: string }
   /** Payment is already set up (or was just completed elsewhere). */
@@ -222,15 +226,18 @@ export type CheckoutResult =
 /**
  * Opens a Stripe Checkout Session to set up payment for an Awaiting payment
  * record. At most one session is left open per record: a completed previous
- * session is synced instead of opening another, an open one is expired, and
- * the new session id is claimed with a conditional update.
+ * session is synced instead of opening another, an open one is expired
+ * before the new one exists, and the new session id is claimed with a
+ * conditional update. A failed expire throws: the old session may still be
+ * payable, so no second one is opened.
  */
 export async function startSubscriptionCheckout(
   stripe: Stripe,
   input: {
     clientRelationshipId: string;
     recordId: string;
-    viewerEmail: string;
+    /** Read only if a Stripe Customer has to be created. */
+    viewerEmail: () => Promise<string>;
     appUrl: string;
   },
 ): Promise<CheckoutResult> {
@@ -265,12 +272,13 @@ export async function startSubscriptionCheckout(
       await syncStripeSubscription(stripe, subscriptionId);
       return { status: "already-set-up" };
     }
+    if (session.status === "open") await stripe.checkout.sessions.expire(previous);
   }
 
   const customer = await ensureStripeCustomer(stripe, input.clientRelationshipId, input.viewerEmail);
   if (!customer) return { status: "not-found" };
 
-  const service = SERVICE_NAMES[record.serviceType] ?? record.serviceType;
+  const service = SERVICE_LABEL[record.serviceType] ?? record.serviceType;
   const covers = record.applicationSite?.name ?? record.project?.name ?? null;
   const productName = covers ? `${service}: ${covers}` : service;
   const metadata = { subscriptionReferenceId: record.id, clientRelationshipId: input.clientRelationshipId };
@@ -305,10 +313,10 @@ export async function startSubscriptionCheckout(
     data: { stripeCheckoutSessionId: session.id },
   });
   if (claimed.count === 0) {
-    await expireQuietly(stripe, session.id);
+    // Another setup claimed the record first: this session must not stay payable.
+    await stripe.checkout.sessions.expire(session.id);
     return { status: "busy" };
   }
-  if (previous) await expireQuietly(stripe, previous);
   if (!session.url) return { status: "busy" };
   return { status: "redirect", url: session.url };
 }
@@ -372,21 +380,21 @@ export async function openBillingPortal(
   returnUrl: string,
   cancelRecordId?: string,
 ): Promise<string | null> {
-  const relationship = await prisma.clientRelationship.findUnique({
-    where: { id: clientRelationshipId },
-    select: { stripeCustomerId: true },
-  });
+  const [relationship, cancelRecord] = await Promise.all([
+    prisma.clientRelationship.findUnique({
+      where: { id: clientRelationshipId },
+      select: { stripeCustomerId: true },
+    }),
+    cancelRecordId
+      ? prisma.subscriptionReference.findFirst({
+          where: { id: cancelRecordId, clientRelationshipId },
+          select: { stripeSubscriptionId: true },
+        })
+      : null,
+  ]);
   if (!relationship?.stripeCustomerId) return null;
-
-  let cancelSubscriptionId: string | null = null;
-  if (cancelRecordId) {
-    const record = await prisma.subscriptionReference.findFirst({
-      where: { id: cancelRecordId, clientRelationshipId },
-      select: { stripeSubscriptionId: true },
-    });
-    cancelSubscriptionId = record?.stripeSubscriptionId ?? null;
-    if (!cancelSubscriptionId) return null;
-  }
+  const cancelSubscriptionId = cancelRecord?.stripeSubscriptionId ?? null;
+  if (cancelRecordId && !cancelSubscriptionId) return null;
 
   const session = await stripe.billingPortal.sessions.create({
     customer: relationship.stripeCustomerId,
@@ -406,21 +414,26 @@ export async function openBillingPortal(
 }
 
 /**
- * Re-reads every Stripe-billed subscription of a relationship. The portal
- * runs it on the return from Stripe's billing portal, where the client may
- * have just canceled, so the page is right before the webhook arrives.
+ * Re-reads a relationship's Stripe-billed subscriptions, except canceled
+ * ones (final in Stripe). The portal runs it on the return from Stripe's
+ * billing portal, where the client may have just canceled, so the page is
+ * right before the webhook arrives.
  */
 export async function syncRelationshipSubscriptions(
   stripe: Stripe,
   clientRelationshipId: string,
 ): Promise<void> {
   const records = await prisma.subscriptionReference.findMany({
-    where: { clientRelationshipId, stripeSubscriptionId: { not: null } },
+    where: {
+      clientRelationshipId,
+      stripeSubscriptionId: { not: null },
+      status: { not: "CANCELED" },
+    },
     select: { stripeSubscriptionId: true },
   });
-  for (const record of records) {
-    await syncStripeSubscription(stripe, record.stripeSubscriptionId!);
-  }
+  await Promise.all(
+    records.map((record) => syncStripeSubscription(stripe, record.stripeSubscriptionId!)),
+  );
 }
 
 // ── Admin changes ────────────────────────────────────────────────────────────
@@ -447,21 +460,33 @@ export async function setCancelAtPeriodEnd(
     return { status: "synced", recordId };
   }
   if (!stripe) throw new Error("STRIPE_SECRET_KEY is not set.");
-  const subscription = await stripe.subscriptions.update(record.stripeSubscriptionId, {
-    cancel_at_period_end: cancel,
-  });
-  return applyStripeSubscription(subscription as unknown as StripeSubscriptionLike);
+  const id = record.stripeSubscriptionId;
+  const readAt = new Date();
+  let params: Stripe.SubscriptionUpdateParams = { cancel_at_period_end: cancel };
+  if (!cancel) {
+    // A cancellation scheduled by date (`cancel_at` without the period-end
+    // flag) is undone by clearing the date. One parameter is sent, never
+    // both: Stripe treats them as two ways to set the same thing.
+    const current = await stripe.subscriptions.retrieve(id);
+    if (!current.cancel_at_period_end && current.cancel_at != null) params = { cancel_at: "" };
+  }
+  const subscription = await stripe.subscriptions.update(id, params);
+  return applyStripeSubscription(subscription as unknown as StripeSubscriptionLike, readAt);
 }
 
 export type DeleteResult =
   | { status: "deleted" }
   | { status: "not-found" }
+  /** Stripe-billed and past Awaiting payment: cancel it instead. */
+  | { status: "not-awaiting" }
   /** It has a Stripe subscription (or one was just paid for): cancel it instead. */
   | { status: "billing-started" };
 
 /**
- * Deletes a record the client has not paid for yet, expiring its open
- * Checkout Session first so it can no longer be paid.
+ * Deletes a record the client has not paid for yet (or a legacy record),
+ * expiring its open Checkout Session first so it can no longer be paid. A
+ * failed expire throws and nothing is deleted: the session may still be
+ * payable.
  */
 export async function deleteAwaitingSubscription(
   stripe: Stripe | null,
@@ -470,20 +495,28 @@ export async function deleteAwaitingSubscription(
 ): Promise<DeleteResult> {
   const record = await prisma.subscriptionReference.findFirst({
     where: { id: recordId, clientRelationshipId },
-    select: { stripeSubscriptionId: true, stripeCheckoutSessionId: true },
+    select: {
+      amountCents: true,
+      status: true,
+      stripeSubscriptionId: true,
+      stripeCheckoutSessionId: true,
+    },
   });
   if (!record) return { status: "not-found" };
+  if (isStripeBilled(record) && record.status !== "AWAITING_PAYMENT") {
+    return { status: "not-awaiting" };
+  }
   if (record.stripeSubscriptionId) return { status: "billing-started" };
 
   if (record.stripeCheckoutSessionId) {
     if (!stripe) return { status: "billing-started" };
     const session = await stripe.checkout.sessions.retrieve(record.stripeCheckoutSessionId);
-    const subscriptionId = session.status === "complete" ? idOf(session.subscription) : null;
-    if (subscriptionId) {
-      await syncStripeSubscription(stripe, subscriptionId);
+    if (session.status === "complete") {
+      const subscriptionId = idOf(session.subscription);
+      if (subscriptionId) await syncStripeSubscription(stripe, subscriptionId);
       return { status: "billing-started" };
     }
-    await expireQuietly(stripe, record.stripeCheckoutSessionId);
+    if (session.status === "open") await stripe.checkout.sessions.expire(session.id);
   }
 
   const deleted = await prisma.subscriptionReference.deleteMany({
@@ -504,7 +537,9 @@ const SUBSCRIPTION_EVENTS = new Set([
 
 /**
  * Applies one verified Stripe event. The subscription is always re-read from
- * Stripe, so a late or out-of-order event cannot write stale state.
+ * Stripe, so a late or out-of-order event cannot write stale state. Invoice
+ * events are not handled: a paid or failed invoice changes the subscription,
+ * which arrives as `customer.subscription.updated`.
  */
 export async function handleStripeEvent(
   stripe: Stripe,
@@ -518,11 +553,6 @@ export async function handleStripeEvent(
     subscriptionId = idOf(object.subscription as string | { id: string } | null);
   } else if (SUBSCRIPTION_EVENTS.has(event.type)) {
     subscriptionId = typeof object.id === "string" ? object.id : null;
-  } else if (event.type === "invoice.paid" || event.type === "invoice.payment_failed") {
-    const parent = object.parent as { subscription_details?: { subscription?: unknown } | null } | null;
-    subscriptionId = idOf(
-      (parent?.subscription_details?.subscription ?? null) as string | { id: string } | null,
-    );
   } else {
     return { status: "ignored" };
   }
@@ -531,7 +561,7 @@ export async function handleStripeEvent(
   try {
     return await syncStripeSubscription(stripe, subscriptionId);
   } catch (error: unknown) {
-    console.error("Failed to sync Stripe subscription", subscriptionId, message(error));
+    console.error("Failed to sync Stripe subscription", subscriptionId, errorMessage(error));
     throw error;
   }
 }
