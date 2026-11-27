@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 
+// marketing-a.css carries the QuickContact section (mk-sec-ask).
+import "@/app/styles/marketing-a.css";
 import "@/app/styles/marketing-b.css";
+import { QuickContact } from "@/components/marketing/home/QuickContact";
 import {
   CaseBuilt,
   CaseHero,
@@ -9,7 +12,6 @@ import {
   CaseProse,
   CaseSplit,
   CaseStack,
-  CaseTaskForm,
 } from "@/components/marketing/work/CaseStudy";
 import { WorkPicture } from "@/components/marketing/work/WorkPicture";
 import { getNextWorkProject, getWorkProject } from "@/lib/work";
@@ -116,7 +118,7 @@ export default function ElatumPage() {
       />
 
       <CaseNext project={next} />
-      <CaseTaskForm />
+      <QuickContact />
     </>
   );
 }

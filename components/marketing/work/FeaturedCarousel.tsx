@@ -44,16 +44,8 @@ function subscribeReducedMotion(onChange: () => void) {
  * can also step with the prev/next buttons, or the project tabs (desktop)
  * with arrow keys, Home and End.
  */
-export function FeaturedCarousel({
-  slides,
-  label = "Featured work",
-  initialIndex = 0,
-}: {
-  slides: FeaturedSlide[];
-  label?: string;
-  initialIndex?: number;
-}) {
-  const [index, setIndex] = useState(initialIndex);
+export function FeaturedCarousel({ slides }: { slides: FeaturedSlide[] }) {
+  const [index, setIndex] = useState(0);
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
   const id = useId();
   const count = slides.length;
@@ -114,7 +106,7 @@ export function FeaturedCarousel({
     <section
       className="mw-car"
       aria-roledescription="carousel"
-      aria-label={label}
+      aria-label="Featured work"
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       onFocus={onFocus}

@@ -2,7 +2,6 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { WorkPicture } from "@/components/marketing/work/WorkPicture";
-import { site } from "@/lib/site";
 import { serviceLabel, type WorkProject } from "@/lib/work";
 
 /** Shared building blocks for the case-study pages (M04, M05). */
@@ -143,63 +142,5 @@ export function CaseNext({ project }: { project: WorkProject }) {
         <span className="btn cs-next__btn">Read the case study</span>
       </div>
     </Link>
-  );
-}
-
-/** "Tell me what you keep doing by hand." Posts to the same Formspree form as /contact. */
-export function CaseTaskForm() {
-  return (
-    <section className="wrap cs-cta" aria-labelledby="cs-cta-title">
-      <div className="cs-cta__copy">
-        <h2 id="cs-cta-title" className="disp cs-cta__title">
-          Tell me what you keep doing by hand.
-        </h2>
-        <p className="cs-cta__lede">
-          A few sentences is plenty. I read every message myself and reply within two
-          business days.
-        </p>
-      </div>
-      <form
-        className="cs-form"
-        action={`https://formspree.io/f/${site.formspreeFormId}`}
-        method="POST"
-      >
-        <div className="cs-form__row">
-          <div className="field">
-            <label htmlFor="cs-name">Name</label>
-            <input
-              id="cs-name"
-              className="input"
-              name="name"
-              type="text"
-              autoComplete="name"
-              required
-            />
-          </div>
-          <div className="field">
-            <label htmlFor="cs-email">Email</label>
-            <input
-              id="cs-email"
-              className="input"
-              name="email"
-              type="email"
-              autoComplete="email"
-              required
-            />
-          </div>
-        </div>
-        <div className="field">
-          <label htmlFor="cs-task">The task</label>
-          <textarea id="cs-task" className="textarea" name="message" rows={4} required />
-        </div>
-        <div className="cs-hp" aria-hidden="true">
-          <label htmlFor="cs-gotcha">Leave this blank</label>
-          <input id="cs-gotcha" name="_gotcha" type="text" tabIndex={-1} autoComplete="off" />
-        </div>
-        <button className="btn btn--primary cs-form__submit" type="submit">
-          Send it to Destin
-        </button>
-      </form>
-    </section>
   );
 }

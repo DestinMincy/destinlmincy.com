@@ -1,4 +1,4 @@
-export const THEME_STORAGE_KEY = "dlm-theme";
+const THEME_STORAGE_KEY = "dlm-theme";
 
 /** The resolved theme written to `<html data-theme>`. */
 export type Theme = "light" | "dark";
@@ -11,30 +11,18 @@ export const THEME_SETTINGS: readonly ThemeSetting[] = ["system", "light", "dark
 /** Custom event the theme controls listen for, so every control stays in step. */
 export const THEME_CHANGE_EVENT = "dlm-theme-change";
 
-export function isThemeSetting(value: unknown): value is ThemeSetting {
-  return value === "system" || value === "light" || value === "dark";
-}
-
+/** The setting the bootstrap script (and `setThemeSetting`) wrote to `<html>`. */
 export function readThemeSetting(): ThemeSetting {
-  const fromDom = document.documentElement.dataset.themeSetting;
-  if (isThemeSetting(fromDom)) return fromDom;
-  try {
-    const stored = localStorage.getItem(THEME_STORAGE_KEY);
-    return stored === "light" || stored === "dark" ? stored : "system";
-  } catch {
-    return "system";
-  }
+  const setting = document.documentElement.dataset.themeSetting;
+  return setting === "light" || setting === "dark" ? setting : "system";
 }
 
-export function resolveTheme(setting: ThemeSetting): Theme {
+function resolveTheme(setting: ThemeSetting): Theme {
   if (setting !== "system") return setting;
   return matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 
-/**
- * Applies a theme to the document element.
- */
-export function applyTheme(theme: Theme) {
+function applyTheme(theme: Theme) {
   document.documentElement.dataset.theme = theme;
   document.documentElement.style.colorScheme = theme;
 }

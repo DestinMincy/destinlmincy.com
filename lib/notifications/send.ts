@@ -25,7 +25,7 @@ export type SendEmailResult =
   | { status: "skipped" }
   | { status: "failed" };
 
-export interface NotificationConfig {
+interface NotificationConfig {
   from: string;
   region: string;
 }

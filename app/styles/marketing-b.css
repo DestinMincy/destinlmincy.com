@@ -534,55 +534,6 @@
   filter: brightness(1.06);
 }
 
-.cs-cta {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 56px;
-  align-items: start;
-  padding-top: 80px;
-  padding-bottom: 80px;
-}
-
-.cs-cta__copy {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.cs-cta__title {
-  font-size: 44px;
-  line-height: 1.05;
-}
-
-.cs-cta__lede {
-  font-size: 18px;
-  color: var(--ink-2);
-}
-
-.cs-form {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.cs-form__row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 16px;
-}
-
-.cs-form__submit {
-  align-self: flex-start;
-}
-
-.cs-hp {
-  position: absolute;
-  left: -9999px;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-}
-
 /* ── Phone layer ──────────────────────────────────────────────────────── */
 
 @media (max-width: 767px) {
@@ -654,22 +605,18 @@
   .cs-hero__grid,
   .cs-split,
   .cs-built__item,
-  .cs-shots,
-  .cs-cta,
-  .cs-form__row {
+  .cs-shots {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .cs-h2,
-  .cs-cta__title {
+  .cs-h2 {
     font-size: 28px;
     line-height: 1.1;
   }
 
   .cs-section,
   .cs-shots,
-  .cs-sunken,
-  .cs-cta {
+  .cs-sunken {
     padding-top: 48px;
     padding-bottom: 48px;
   }

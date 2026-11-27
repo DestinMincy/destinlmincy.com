@@ -2,20 +2,16 @@
 
 import { useState, useSyncExternalStore } from "react";
 
-import { THEME_CHANGE_EVENT, type Theme } from "@/lib/theme";
+import type { Theme } from "@/lib/theme";
 
 const PORTRAIT_QUERY = "(max-width: 767px)";
 const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 
-/** Resolved theme from `<html data-theme>`, kept live by the theme event and the attribute itself. */
+/** Resolved theme from `<html data-theme>`: every theme change writes that attribute. */
 function subscribeTheme(onChange: () => void) {
-  window.addEventListener(THEME_CHANGE_EVENT, onChange);
   const observer = new MutationObserver(onChange);
   observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-  return () => {
-    window.removeEventListener(THEME_CHANGE_EVENT, onChange);
-    observer.disconnect();
-  };
+  return () => observer.disconnect();
 }
 
 function readTheme(): Theme {

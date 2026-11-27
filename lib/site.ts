@@ -17,14 +17,14 @@ export const site = {
   },
 };
 
-export const navItems = [
-  { href: "/", label: "Home" },
-  { href: "/about", label: "About" },
-  { href: "/services", label: "Services" },
-  { href: "/work", label: "Work" },
-  { href: "/blog", label: "Notes" },
-  { href: "/contact", label: "Contact" },
-] as const;
+/**
+ * An absolute URL on this deployment: `NEXT_PUBLIC_APP_URL` (the production
+ * site when unset), no trailing slash, plus `path`.
+ */
+export function appUrl(path = ""): string {
+  const base = (process.env.NEXT_PUBLIC_APP_URL?.trim() || site.url).replace(/\/+$/, "");
+  return `${base}${path}`;
+}
 
 /** Marketing header links (Unit 17 boards). "Client sign-in" goes to the
  * portal, which sends signed-out visitors to Clerk's sign-in first. */

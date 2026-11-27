@@ -17,7 +17,7 @@ export function WhenNo({ sunken = false }: { sunken?: boolean }) {
       <div className="wrap mk-sec-no__grid">
         <div className="mk-sec-no__lead">
           <div className="mk-sec-hexframe mk-sec-hexframe--sm">
-            <Image src="/img/destin-headshot.jpg" alt="Destin L Mincy" width={440} height={500} loading="eager" />
+            <Image src="/img/destin-headshot.jpg" alt="Destin L Mincy" width={440} height={500} />
           </div>
           <h2 id="when-no-title" className="disp mk-sec-h2">
             When I’ll tell you no.

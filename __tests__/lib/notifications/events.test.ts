@@ -308,7 +308,7 @@ test("contract sent: only the signer is emailed, and pointed to the portal Contr
   assert.equal(argsOf(contract.findFirst).select.signerEmail, true);
   assert.equal(sesSend.mock.callCount(), 1);
   const input = sent();
-  assert.deepEqual(input.Destination.ToAddresses, ["Sam@Laurel.example"]);
+  assert.deepEqual(input.Destination.ToAddresses, ["sam@laurel.example"]);
   assert.equal(input.Content.Simple.Subject.Data, "Ready to sign: Service agreement");
   assert.match(input.Content.Simple.Body.Text.Data, /^Hi Sam,/);
   assert.match(input.Content.Simple.Body.Text.Data, /\/portal\/contracts/);

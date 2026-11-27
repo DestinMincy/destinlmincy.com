@@ -1,8 +1,9 @@
+import { formatSubscriptionPrice } from "@/lib/billing/subscription-state";
 import { formatCalendarDate } from "@/lib/dates/calendar";
 import { prisma } from "@/lib/db/client";
 import type { Prisma } from "@/lib/generated/prisma/client";
 import { formatPaymentGateAmount } from "@/lib/payment-gates/types";
-import { site } from "@/lib/site";
+import { appUrl } from "@/lib/site";
 
 import type { EmailMessage } from "./send";
 import { logNotificationSkipped, notificationConfig, sendEmail } from "./send";
@@ -41,11 +42,6 @@ export type DeliveryResult =
   | { status: "not-applicable" };
 
 // ── Shared pieces ────────────────────────────────────────────────────────────
-
-function appUrl(path: string): string {
-  const base = (process.env.NEXT_PUBLIC_APP_URL?.trim() || site.url).replace(/\/+$/, "");
-  return `${base}${path}`;
-}
 
 function adminEmail(): string | null {
   return process.env.NOTIFY_ADMIN_EMAIL?.trim() || null;
@@ -93,7 +89,7 @@ interface EmailParts {
 }
 
 /** Plain text first; the HTML part carries the same words and nothing else. */
-export function composeEmail(parts: EmailParts): { text: string; html: string } {
+function composeEmail(parts: EmailParts): { text: string; html: string } {
   const textBlocks = [
     ...(parts.greeting ? [parts.greeting] : []),
     ...parts.paragraphs,
@@ -159,7 +155,7 @@ function skippedUnlessConfigured(what: string): DeliveryResult | null {
 
 // ── Client: milestone ready for review ──────────────────────────────────────
 
-export interface MilestoneEmailFields {
+interface MilestoneEmailFields {
   id: string;
   title: string;
   projectId: string;
@@ -173,7 +169,7 @@ const MILESTONE_EMAIL_SELECT = {
   project: { select: { name: true } },
 } as const satisfies Prisma.MilestoneSelect;
 
-export function milestoneReviewEmail(
+function milestoneReviewEmail(
   milestone: MilestoneEmailFields,
   recipient: Recipient,
   kind: "ready" | "reminder",
@@ -273,7 +269,7 @@ export async function notifyMilestoneApprovalSwitchedOn(
 
 // ── Client: payment requested ───────────────────────────────────────────────
 
-export interface GateEmailFields {
+interface GateEmailFields {
   label: string;
   amount: { toString(): string } | null;
   currency: string;
@@ -287,7 +283,7 @@ const GATE_EMAIL_SELECT = {
   dueDate: true,
 } as const satisfies Prisma.PaymentGateSelect;
 
-export function paymentEmail(
+function paymentEmail(
   gate: GateEmailFields,
   recipient: Recipient,
   kind: "request" | "reminder",
@@ -371,12 +367,11 @@ export async function notifyContractSent(
   if (!contract) return { status: "not-applicable" };
   const name = contract.title;
 
-  const signerEmail = contract.signerEmail?.trim();
-  if (!signerEmail) {
+  const signerKey = contract.signerEmail?.trim().toLowerCase();
+  if (!signerKey) {
     console.info("The contract has no signer email, skipped: contract sent for signature");
     return { status: "no-recipients" };
   }
-  const signerKey = signerEmail.toLowerCase();
   const signer = (await clientRecipients(clientRelationshipId)).find(
     (recipient) => recipient.email.toLowerCase() === signerKey,
   );
@@ -387,7 +382,7 @@ export async function notifyContractSent(
     return { status: "no-recipients" };
   }
 
-  return deliver([{ email: signerEmail, name: signer.name }], (recipient) => ({
+  return deliver([signer], (recipient) => ({
     subject: `Ready to sign: ${name}`,
     ...composeEmail({
       greeting: greet(recipient),
@@ -471,6 +466,17 @@ const SUBSCRIPTION_SERVICE_NAMES: Record<string, string> = {
   MAINTENANCE: "maintenance",
 };
 
+/** "hosting for Laurel Bakery site", or just "hosting". */
+function subscriptionLabel(subscription: {
+  serviceType: string;
+  applicationSite: { name: string } | null;
+  project: { name: string } | null;
+}): string {
+  const service = SUBSCRIPTION_SERVICE_NAMES[subscription.serviceType] ?? "service";
+  const covers = subscription.applicationSite?.name ?? subscription.project?.name;
+  return covers ? `${service} for ${covers}` : service;
+}
+
 /**
  * The admin created a Stripe-billed subscription: the client users are asked
  * to set up payment in the portal. Sent only while it is still Awaiting
@@ -499,25 +505,16 @@ export async function notifySubscriptionReady(
       project: { select: { name: true } },
     },
   });
-  if (!subscription?.amountCents || !subscription.billingInterval) {
-    return { status: "not-applicable" };
-  }
-
-  const service = SUBSCRIPTION_SERVICE_NAMES[subscription.serviceType] ?? "service";
-  const covers = subscription.applicationSite?.name ?? subscription.project?.name ?? null;
-  const amount = new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: subscription.currency || "USD",
-  }).format(subscription.amountCents / 100);
-  const per = subscription.billingInterval === "YEAR" ? "year" : "month";
-  const what = covers ? `${service} for ${covers}` : service;
+  const price = subscription?.amountCents ? formatSubscriptionPrice(subscription) : null;
+  if (!subscription || !price) return { status: "not-applicable" };
+  const what = subscriptionLabel(subscription);
 
   return deliverToClients(clientRelationshipId, (recipient) => ({
     subject: `Set up payment for ${what}`,
     ...composeEmail({
       greeting: greet(recipient),
       paragraphs: [
-        `Your ${what} is ready: ${amount} a ${per}, charged to your card automatically.`,
+        `Your ${what} is ready: ${price}, charged to your card automatically.`,
         "Set up payment from your portal. You enter your card on Stripe's secure page, and you can update it or see invoices there any time.",
       ],
       link: { label: "Set up payment", url: appUrl("/portal/subscriptions") },
@@ -558,9 +555,7 @@ export async function notifyAdminSubscriptionCanceled(
   });
   if (!subscription) return { status: "not-applicable" };
 
-  const service = SUBSCRIPTION_SERVICE_NAMES[subscription.serviceType] ?? "service";
-  const covers = subscription.applicationSite?.name ?? subscription.project?.name ?? null;
-  const what = covers ? `${service} for ${covers}` : service;
+  const what = subscriptionLabel(subscription);
   const client = subscription.clientRelationship.name;
   const until = subscription.currentPeriodEndsAt
     ? `It runs until ${formatCalendarDate(subscription.currentPeriodEndsAt)}, the end of the paid period.`
