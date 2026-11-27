@@ -120,25 +120,15 @@
   margin-top: 6px;
 }
 
-.mw-car .mw-car__cta {
-  background: var(--d-blue);
-  color: var(--on-gold);
-}
-
-.mw-car .mw-car__cta:hover {
-  color: var(--on-gold);
-  filter: brightness(1.06);
-}
-
 .mw-car .mw-car__site {
   background: transparent;
   color: var(--d-ink);
-  border-color: var(--rule-strong);
+  border-color: var(--d-muted);
 }
 
 .mw-car .mw-car__site:hover {
   color: var(--d-ink);
-  border-color: var(--d-muted);
+  border-color: var(--d-ink);
 }
 
 .mw-car__ctrl {
@@ -172,10 +162,6 @@
   color: var(--d-ink);
   font-weight: 600;
   box-shadow: inset 0 -2px 0 var(--gold);
-}
-
-.mw-car__spacer {
-  flex: 1;
 }
 
 .mw-car__count {
@@ -220,10 +206,6 @@
 /* The pills sit in the bar's own flow so the count can share their last line. */
 .mw-filter .filter-pills {
   display: contents;
-}
-
-.mw-filter__spacer {
-  flex: 1;
 }
 
 .mw-list {
@@ -463,11 +445,6 @@
   border-radius: 12px;
 }
 
-.cs-changed {
-  font-size: 18px;
-  color: var(--ink-2);
-}
-
 .cs-result {
   padding: 20px;
   border: 1px dashed var(--muted);
@@ -523,11 +500,6 @@
   font-size: 44px;
   line-height: 1.05;
   color: var(--d-ink);
-}
-
-.cs-next .cs-next__btn {
-  background: var(--d-blue);
-  color: var(--on-gold);
 }
 
 .cs-next:hover .cs-next__btn {

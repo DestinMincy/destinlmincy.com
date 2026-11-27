@@ -137,18 +137,6 @@
   color: var(--ink-2);
 }
 
-.psub-dl {
-  display: grid;
-  grid-template-columns: 150px minmax(0, 1fr);
-  gap: 10px 16px;
-  margin: 0;
-  font-size: 15px;
-}
-
-.psub-dl dt {
-  color: var(--muted);
-}
-
 .psub-dl dd {
   margin: 0;
 }

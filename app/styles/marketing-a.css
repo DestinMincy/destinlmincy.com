@@ -75,6 +75,13 @@
   fill: var(--ink);
 }
 
+/* No script yet: the same dark fill while following the OS. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .mk-sec-hexicon--open path {
+    fill: var(--ink);
+  }
+}
+
 .mk-sec-hexicon--ok path {
   fill: var(--green-text);
   stroke: var(--green-text);
@@ -85,14 +92,14 @@
   flex: none;
   padding: 3px;
   background: var(--rule-strong);
-  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+  clip-path: var(--hex-clip);
 }
 
 .mk-sec-hexframe img {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+  clip-path: var(--hex-clip);
 }
 
 .mk-sec-hexframe--sm {
@@ -316,10 +323,6 @@
   padding: 22px 0;
 }
 
-.mh-chores__row p {
-  margin: 0;
-}
-
 .mh-chores__head {
   padding: 12px 0;
 }
@@ -420,10 +423,6 @@
   font-size: 15px;
 }
 
-.mh-portal__spacer {
-  flex: 1;
-}
-
 .mh-portal__actions {
   display: flex;
   gap: 10px;
@@ -444,10 +443,6 @@
 
 .mh-portal__row {
   display: contents;
-}
-
-.mh-portal__row p {
-  margin: 0;
 }
 
 /* ── M02 Services ─────────────────────────────────────────────────────── */
@@ -502,10 +497,6 @@
   padding-top: 20px;
 }
 
-.ms-price p {
-  margin: 0;
-}
-
 .ms-price__head {
   font-weight: 600;
   font-size: 17px;
@@ -552,10 +543,6 @@
   flex-direction: column;
   gap: 12px;
   padding-right: 16px;
-}
-
-.ms-step p {
-  margin: 0;
 }
 
 .ms-step__mark {
@@ -636,7 +623,6 @@
 }
 
 .mc-facts p {
-  margin: 0;
   padding: 12px 0;
   font-size: 15px;
 }

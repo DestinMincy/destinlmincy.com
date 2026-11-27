@@ -10,28 +10,10 @@
   gap: 16px;
 }
 
-/* Row name link in the first column. */
-.al-name {
-  font-weight: 600;
-  color: var(--ink);
-}
-
-.al-name:hover {
-  color: var(--ink);
-}
-
-.al-none {
-  color: var(--muted);
-}
-
 /* A25 Waiting: days, then the "Resent ..." line under it. */
 .al-wait {
   display: flex;
   flex-direction: column;
-}
-
-.al-late {
-  color: var(--red-ink);
 }
 
 /* A26 "Send reminder" (Unit 17 R9): the error line sits under the button. */
@@ -71,10 +53,6 @@
 .al-stat__value {
   font-weight: 600;
   font-size: 22px;
-}
-
-.al-stat__value--bad {
-  color: var(--red-ink);
 }
 
 @media (max-width: 767px) {

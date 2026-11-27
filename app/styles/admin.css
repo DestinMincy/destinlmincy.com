@@ -62,51 +62,15 @@
   margin-top: 18px;
 }
 
-/* Forms (A03, A05, A07, A09, A12, A14, A21, A23). */
-.ad-form {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-  max-width: 720px;
-}
-
-.ad-form__row {
+/* Form rows (A03, A05, A07, A09, A12, A14, A21, A23). */
+.ad-form__row,
+.aw-form__row {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
 }
 
-.ad-form__section {
-  margin: 8px 0 0;
-  font-weight: 600;
-  font-size: 15px;
-}
-
-.ad-form__actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  padding-top: 8px;
-}
-
-.ad-form__actions-spacer {
-  flex: 1;
-}
-
-/* Definition lists in side panels (A04, A10, A13). */
-.ad-dl {
-  display: grid;
-  grid-template-columns: 150px minmax(0, 1fr);
-  gap: 10px 16px;
-  margin: 0;
-  font-size: 15px;
-}
-
-.ad-dl dt {
-  color: var(--muted);
-}
-
+/* Definition lists in side panels (A04, A10, A13); the grid is in components.css. */
 .ad-dl dd {
   margin: 0;
   min-width: 0;
@@ -118,6 +82,71 @@
   text-align: center;
   color: var(--muted);
   font-size: 14px;
+}
+
+/* Shared by the admin page stylesheets (admin-a to admin-e). */
+
+/* Form panels (relationship forms, project and milestone forms). */
+.ar-form,
+.aw-form {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 28px;
+}
+
+.ar-form__actions,
+.aw-form__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding-top: 20px;
+}
+
+/* Stacked panels in a two-column page. */
+.ar-col,
+.aw-col {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  min-width: 0;
+}
+
+/* The name link in a list row: ink, not link blue. */
+.ar-name,
+.as-link,
+.aw-name,
+.ac-strong,
+.al-name,
+.an-title {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.ar-name:hover,
+.as-link:hover,
+.aw-name:hover,
+a.ac-strong:hover,
+.al-name:hover,
+.an-title:hover {
+  color: var(--ink);
+}
+
+/* "None" in a table cell. */
+.aw-none,
+.ac-none,
+.al-none {
+  color: var(--muted);
+}
+
+/* Late and overdue text (a wait turns red after 14 days: Unit 17 R6). */
+.at-row .at-late,
+.at-days--late,
+.aw-wait__text--late,
+.al-late,
+.al-stat__value--bad {
+  color: var(--red-ink);
 }
 
 @media (max-width: 767px) {

@@ -17,15 +17,6 @@
   opacity: 0.7;
 }
 
-.an-title {
-  font-weight: 600;
-  color: var(--ink);
-}
-
-.an-title:hover {
-  color: var(--ink);
-}
-
 /* A30/A31 editor: writing column, then a 340px side column. */
 .an-editor {
   display: grid;
@@ -64,7 +55,6 @@
   padding: 12px 14px;
   border: 0;
   background: none;
-  font-family: var(--font-body);
   font-size: 14px;
   color: var(--ink-2);
   cursor: pointer;
