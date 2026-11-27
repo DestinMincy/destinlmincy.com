@@ -53,6 +53,11 @@
   inset: 0;
 }
 
+/* Ends at the control bar (20px + 44px from the bottom). */
+.mw-car__art {
+  bottom: 64px;
+}
+
 .mw-car__art picture {
   display: block;
   height: 100%;
@@ -235,7 +240,8 @@
   display: grid;
   grid-template-columns: 320px minmax(0, 1fr) 220px 80px;
   gap: 32px;
-  align-items: center;
+  /* Title, tag and year share the thumbnail's top edge. */
+  align-items: start;
   padding: 28px 0;
   color: var(--ink);
   text-decoration: none;
@@ -272,10 +278,13 @@
 .mw-row__meta {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  align-items: flex-start;
+  gap: 8px;
+  padding-top: 6px;
 }
 
 .mw-row__year {
+  padding-top: 12px;
   text-align: right;
 }
 

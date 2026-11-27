@@ -227,10 +227,12 @@
 
 .mk-footer__legal a {
   color: var(--d-ink-2);
+  text-decoration: none;
 }
 
 .mk-footer__legal a:hover {
   color: var(--d-ink);
+  text-decoration: underline;
 }
 
 .mk-footer__spacer {

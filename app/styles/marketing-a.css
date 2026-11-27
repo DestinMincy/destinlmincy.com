@@ -334,9 +334,15 @@
   color: var(--ink-2);
 }
 
-.mh-chores__service,
+/* Fits its label instead of filling the grid cell. */
+.mh-chores__service {
+  justify-self: start;
+  width: fit-content;
+  align-self: start;
+}
+
 .mh-portal__link {
-  font-weight: 600;
+  align-self: flex-start;
 }
 
 

@@ -535,6 +535,47 @@ video {
   height: 1px;
 }
 
+/* ── Tags ───────────────────────────────────────────────────────────── */
+
+/* A category (AI agents, Websites and web apps...). Same square-cornered,
+   hairline-bordered shape as the filter chips, so categories read as one
+   thing across the site. As a link it carries an arrow and no underline. */
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--rule-strong);
+  background: var(--panel);
+  color: var(--ink-2);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+a.tag {
+  color: var(--ink);
+  transition: border-color var(--motion-fast) var(--ease-out);
+}
+
+a.tag:hover {
+  color: var(--ink);
+  border-color: var(--muted);
+}
+
+a.tag svg {
+  color: var(--ink-2);
+  transition: transform var(--motion-fast) var(--ease-out);
+}
+
+a.tag:hover svg {
+  transform: translateX(2px);
+}
+
 /* ── Theme control ────────────────────────────────────────────────────── */
 
 .theme-ctrl {

@@ -1,5 +1,7 @@
 import Link from "next/link";
 
+import { Icon } from "@/components/ui/Icon";
+
 import "@/app/styles/marketing-a.css";
 import { HeroVideo } from "@/components/marketing/HeroVideo";
 import "@/app/styles/marketing-b.css";
@@ -79,8 +81,9 @@ export default function HomePage() {
               <li key={row.service.href} className="hair mh-chores__row">
                 <p className="disp mh-chores__chore">{row.chore}</p>
                 <p className="mh-chores__build">{row.build}</p>
-                <Link className="mh-chores__service" href={row.service.href}>
+                <Link className="tag mh-chores__service" href={row.service.href}>
                   {row.service.label}
+                  <Icon name="arrow" size={14} />
                 </Link>
               </li>
             ))}
@@ -99,8 +102,9 @@ export default function HomePage() {
             Every client gets a portal. You sign the contract there, pay invoices there, and approve each milestone
             before I start the next one.
           </p>
-          <Link className="mh-portal__link" href="/services#how-a-project-runs">
+          <Link className="btn btn--secondary mh-portal__link" href="/services#how-a-project-runs">
             How a project runs
+            <Icon name="arrow" size={16} />
           </Link>
         </div>
         <figure className="panel mh-portal__demo" aria-label="Example of the client portal">

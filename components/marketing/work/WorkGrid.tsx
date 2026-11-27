@@ -75,7 +75,7 @@ export function WorkGrid({ projects }: { projects: WorkProject[] }) {
                 </div>
                 <div className="mw-row__meta">
                   {project.tags.map((tag) => (
-                    <span key={tag} className="pill pill--neutral">
+                    <span key={tag} className="tag">
                       {serviceLabel(tag)}
                     </span>
                   ))}
