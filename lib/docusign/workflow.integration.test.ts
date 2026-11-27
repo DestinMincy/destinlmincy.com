@@ -92,7 +92,40 @@ test("two concurrent sends of one contract create exactly one envelope", async (
   assert.ok(stored.sentAt, "the first send stamps sentAt");
 });
 
-test("a provider failure releases the claim so a later send succeeds", async () => {
+test("an unanswered send keeps its claim, so a second send cannot duplicate the envelope", async () => {
+  const { relationship, contract } = await generatedContract("unanswered");
+
+  await assert.rejects(
+    sendContractToDocuSign(
+      relationship.id,
+      contract.id,
+      dependencies(async () => {
+        throw new Error("timeout of 60000ms exceeded");
+      }),
+    ),
+    /timeout/,
+  );
+
+  const kept = await prisma.contract.findUniqueOrThrow({ where: { id: contract.id } });
+  assert.match(kept.docusignEnvelopeId ?? "", /^pending:/, "the claim must be kept");
+  // Cleared, so recovery treats the claim as abandoned straight away.
+  assert.equal(kept.docusignSendClaimedAt, null);
+  assert.equal(kept.sentAt, null);
+
+  let calls = 0;
+  const again = await sendContractToDocuSign(
+    relationship.id,
+    contract.id,
+    dependencies(async () => {
+      calls += 1;
+      return { envelopeId: "env-duplicate", status: "sent" };
+    }),
+  );
+  assert.deepEqual(again, { status: "already-sent" });
+  assert.equal(calls, 0);
+});
+
+test("a request DocuSign rejected releases the claim so a later send succeeds", async () => {
   const { relationship, contract } = await generatedContract("retry");
 
   await assert.rejects(
@@ -100,10 +133,12 @@ test("a provider failure releases the claim so a later send succeeds", async () 
       relationship.id,
       contract.id,
       dependencies(async () => {
-        throw new Error("DocuSign is down");
+        throw Object.assign(new Error("DocuSign rejected the envelope"), {
+          response: { status: 400 },
+        });
       }),
     ),
-    /DocuSign is down/,
+    /DocuSign rejected the envelope/,
   );
 
   const released = await prisma.contract.findUniqueOrThrow({ where: { id: contract.id } });

@@ -4,11 +4,10 @@ import { NextResponse } from "next/server";
 import { findClientMembershipByClerkUserId } from "@/lib/auth/client-membership";
 import { getAdminUser } from "@/lib/auth/require-admin";
 import {
-  isPrivateStorageConfigured,
   parseContractDocumentKind,
   resolveContractDownload,
 } from "@/lib/contracts/downloads";
-import { getPrivateDownloadUrl } from "@/lib/storage/s3";
+import { getPrivateDownloadUrl, isPrivateStorageConfigured } from "@/lib/storage/s3";
 
 /**
  * Issues a short-lived download for a contract PDF (Unit 07/08).
@@ -79,7 +78,11 @@ export async function GET(
 
   let url: string;
   try {
-    url = await getPrivateDownloadUrl(resolved.key, DOWNLOAD_URL_TTL_SECONDS);
+    url = await getPrivateDownloadUrl(
+      resolved.key,
+      kind === "signed" ? "contract-signed.pdf" : "contract.pdf",
+      DOWNLOAD_URL_TTL_SECONDS,
+    );
   } catch (error: unknown) {
     // Message only: SDK errors can carry request headers.
     console.error(

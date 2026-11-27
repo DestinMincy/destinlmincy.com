@@ -15,6 +15,13 @@
  *   envelope voided/declined                    -> VOIDED
  */
 
+/**
+ * A send that failed before DocuSign was asked to create the envelope (no
+ * token, no account), so no envelope can exist and the send claim is safe to
+ * release.
+ */
+export class EnvelopeNotAttemptedError extends Error {}
+
 /** The client signer's `recipientId` and routing order on every envelope. */
 export const CLIENT_SIGNER_RECIPIENT_ID = "1";
 

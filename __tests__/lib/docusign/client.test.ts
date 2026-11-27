@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  asSignedPdf,
   buildEnvelopeDefinition,
   CONTRACT_ID_CUSTOM_FIELD,
   resolveRestBasePath,
@@ -17,6 +18,16 @@ const OPTIONS = {
   webhookUrl: "https://destinlmincy.com/api/webhooks/docusign",
   contractId: "contract-1",
 };
+
+test("a signed document is accepted only when it is a PDF, and is not copied", () => {
+  const pdf = Buffer.from("%PDF-1.7 signed");
+  assert.equal(asSignedPdf(pdf), pdf);
+
+  // The SDK resolves an empty body as "".
+  for (const notPdf of ["", Buffer.alloc(0), Buffer.from("<html>error</html>"), "%PDF-1.7", null]) {
+    assert.throws(() => asSignedPdf(notPdf), /did not return a PDF/);
+  }
+});
 
 test("the envelope asks Connect to HMAC-sign every notification", () => {
   const notification = buildEnvelopeDefinition(OPTIONS).eventNotification;

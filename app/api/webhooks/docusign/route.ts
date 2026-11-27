@@ -14,6 +14,7 @@ import {
   applyInProgressEnvelope,
   applyUnmappedEnvelopeStatus,
   applyVoidedEnvelope,
+  isTerminalStatus,
 } from "@/lib/docusign/progress";
 import { recordIntegrationEvent } from "@/lib/integrations/events";
 
@@ -37,22 +38,12 @@ interface DocuSignConnectEvent {
  * Verify the DocuSign Connect HMAC-SHA256 signature. Fails closed: with no
  * key configured, or no signature on the request, nothing is accepted.
  */
-async function verifyHmac(rawBody: string, signature: string | null): Promise<boolean> {
+function verifyHmac(rawBody: string, signature: string | null): boolean {
   const key = process.env.DOCUSIGN_CONNECT_HMAC_KEY;
-  if (!key) return false;
-  if (!signature) return false;
-  const expected = crypto
-    .createHmac("sha256", key)
-    .update(rawBody)
-    .digest("base64");
-  const expectedBuf = Buffer.from(expected, "base64");
-  try {
-    const actualBuf = Buffer.from(signature, "base64");
-    if (expectedBuf.length !== actualBuf.length) return false;
-    return crypto.timingSafeEqual(expectedBuf, actualBuf);
-  } catch {
-    return false;
-  }
+  if (!key || !signature) return false;
+  const expected = crypto.createHmac("sha256", key).update(rawBody).digest();
+  const actual = Buffer.from(signature, "base64");
+  return actual.length === expected.length && crypto.timingSafeEqual(actual, expected);
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -173,9 +164,7 @@ export async function POST(req: NextRequest) {
   // Read the raw body first so we can verify the HMAC signature.
   const rawBody = await req.text();
 
-  const hmacSignature = req.headers.get("x-docusign-signature-1");
-  const hmacValid = await verifyHmac(rawBody, hmacSignature);
-  if (!hmacValid) {
+  if (!verifyHmac(rawBody, req.headers.get("x-docusign-signature-1"))) {
     return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
   }
   // Admin Today "Signals": last verified delivery.
@@ -210,7 +199,7 @@ export async function POST(req: NextRequest) {
   }
 
   // Monotonic status advancement: never regress from a terminal state.
-  if (contract.status === "COMPLETE" || contract.status === "VOIDED") {
+  if (isTerminalStatus(contract.status)) {
     return NextResponse.json({ ok: true });
   }
 

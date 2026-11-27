@@ -8,7 +8,7 @@ import { argsOf, prismaModel, resetModels } from "@/__tests__/helpers/prisma-moc
  * describes, and an archive failure stays visible only until that contract
  * archives.
  */
-const integrationEvent = prismaModel("create", "updateMany");
+const integrationEvent = prismaModel("create", "updateMany", "deleteMany");
 
 mock.module("@/lib/db/client", {
   namedExports: { prisma: { integrationEvent } },
@@ -33,6 +33,30 @@ test("a failed write is swallowed, never thrown", async () => {
   await assert.doesNotReject(
     recordIntegrationEvent({ source: "DOCUSIGN_WEBHOOK", ok: true }),
   );
+});
+
+test("old successful events are pruned on a successful write, at most once an hour", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-11-27T12:00:00.000Z") });
+
+  // A failure row never triggers a prune.
+  await recordIntegrationEvent({ source: "STRIPE_WEBHOOK", ok: false });
+  assert.equal(integrationEvent.deleteMany.mock.callCount(), 0);
+
+  await recordIntegrationEvent({ source: "DOCUSIGN_WEBHOOK", ok: true });
+  await recordIntegrationEvent({ source: "DOCUSIGN_WEBHOOK", ok: true });
+  assert.equal(integrationEvent.deleteMany.mock.callCount(), 1);
+  // Only successes older than 90 days: failures stay for Signals.
+  assert.deepEqual(argsOf(integrationEvent.deleteMany).where, {
+    ok: true,
+    createdAt: { lt: new Date("2026-08-29T12:00:00.000Z") },
+  });
+
+  t.mock.timers.tick(60 * 60 * 1000);
+  integrationEvent.deleteMany.mock.mockImplementation(async () => {
+    throw new Error("db down");
+  });
+  await assert.doesNotReject(recordIntegrationEvent({ source: "DOCUSIGN_WEBHOOK", ok: true }));
+  assert.equal(integrationEvent.deleteMany.mock.callCount(), 2);
 });
 
 test("long details are capped", async () => {

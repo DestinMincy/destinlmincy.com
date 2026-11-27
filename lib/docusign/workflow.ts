@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/db/client";
 import type { Prisma } from "@/lib/generated/prisma/client";
 import type { SendEnvelopeOptions } from "@/lib/docusign/client";
+import { EnvelopeNotAttemptedError } from "@/lib/docusign/envelope-state";
 import { queueNotification } from "@/lib/notifications/dispatch";
 import { notifyContractSent } from "@/lib/notifications/events";
 
@@ -79,13 +80,27 @@ export function isPendingEnvelopeId(envelopeId: string | null): boolean {
 }
 
 /**
+ * Whether a failed send proves DocuSign created no envelope: the request was
+ * never made, or DocuSign rejected it (4xx). A timeout, a network error or a
+ * 5xx proves nothing, because DocuSign may have created the envelope anyway.
+ */
+function isDefinitiveSendFailure(error: unknown): boolean {
+  if (error instanceof EnvelopeNotAttemptedError) return true;
+  const status = (error as { response?: { status?: unknown } } | null)?.response?.status;
+  return typeof status === "number" && status >= 400 && status < 500;
+}
+
+/**
  * Sends one contract to DocuSign at most once.
  *
  * The contract is claimed first by writing a pending marker into
  * `docusignEnvelopeId` with a conditional update, so two concurrent sends
- * cannot both reach the provider. If anything fails before DocuSign returns an
- * envelope, the claim is released and a later send can retry. If DocuSign did
- * create an envelope, its ID is kept so a retry cannot create a second one.
+ * cannot both reach the provider. If DocuSign did create an envelope, its ID
+ * is kept so a retry cannot create a second one. A failure that proves no
+ * envelope exists (see `isDefinitiveSendFailure`) releases the claim and a
+ * later send can retry. Any other failure keeps the claim, with its timestamp
+ * cleared so recovery treats it as abandoned at once: "Check status" then asks
+ * DocuSign whether an envelope exists before anything is sent again.
  */
 export async function sendContractToDocuSign(
   clientRelationshipId: string,
@@ -119,13 +134,18 @@ export async function sendContractToDocuSign(
   if (claimed.count === 0) return { status: "already-sent" };
 
   let providerEnvelopeId: string | undefined;
+  let attempted = false;
   try {
-    const pdfBuffer = await dependencies.getPdf(contract.s3Key);
+    const [pdfBuffer, signerName] = await Promise.all([
+      dependencies.getPdf(contract.s3Key),
+      resolveSignerName(clientRelationshipId, contract.signerEmail),
+    ]);
+    attempted = true;
     const envelope = await dependencies.createEnvelope({
       pdfBuffer,
       documentName: contract.title,
       signerEmail: contract.signerEmail ?? "",
-      signerName: await resolveSignerName(clientRelationshipId, contract.signerEmail),
+      signerName,
       adminEmail: dependencies.admin.email,
       adminName: dependencies.admin.name,
       webhookUrl: dependencies.webhookUrl,
@@ -170,10 +190,12 @@ export async function sendContractToDocuSign(
               docusignSendClaimedAt: null,
               ...firstSentAt(contract.sentAt),
             }
-          : { docusignEnvelopeId: null, docusignSendClaimedAt: null },
+          : !attempted || isDefinitiveSendFailure(error)
+            ? { docusignEnvelopeId: null, docusignSendClaimedAt: null }
+            : { docusignSendClaimedAt: null },
       })
       .catch((releaseError: unknown) => {
-        console.error("Failed to release the DocuSign send claim", releaseError);
+        console.error("Failed to update the DocuSign send claim", releaseError);
         return null;
       });
     // The envelope exists and this write recorded the send, so it is a first

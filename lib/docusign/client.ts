@@ -5,6 +5,7 @@ import type docusign from "docusign-esign";
 import {
   CLIENT_SIGNER_RECIPIENT_ID,
   type ClientSignerState,
+  EnvelopeNotAttemptedError,
   parseDocuSignTimestamp,
 } from "@/lib/docusign/envelope-state";
 
@@ -101,10 +102,39 @@ export function resolveRestBasePath(
   return `${match.baseUri.replace(/\/+$/, "")}/restapi`;
 }
 
-export async function getDocuSignApiClient(): Promise<{
+interface DocuSignSession {
   client: docusign.ApiClient;
   accountId: string;
-}> {
+}
+
+const TOKEN_LIFETIME_SECONDS = 3600;
+/** A cached client is replaced this long before its token expires. */
+const TOKEN_REFRESH_MARGIN_SECONDS = 300;
+
+let cachedSession: { session: Promise<DocuSignSession>; expiresAt: number } | undefined;
+
+/**
+ * The authenticated API client, shared across calls until five minutes
+ * before its token expires, so one operation is one token grant at most. The
+ * promise is what is cached, so concurrent callers share a single grant; a
+ * failed grant is dropped and the next call tries again.
+ */
+export function getDocuSignApiClient(): Promise<DocuSignSession> {
+  const now = Date.now();
+  if (cachedSession && now < cachedSession.expiresAt) return cachedSession.session;
+
+  const entry = {
+    session: createDocuSignApiClient(),
+    expiresAt: now + (TOKEN_LIFETIME_SECONDS - TOKEN_REFRESH_MARGIN_SECONDS) * 1000,
+  };
+  cachedSession = entry;
+  entry.session.catch(() => {
+    if (cachedSession === entry) cachedSession = undefined;
+  });
+  return entry.session;
+}
+
+async function createDocuSignApiClient(): Promise<DocuSignSession> {
   const config = getDocuSignConfig();
 
   const apiClient = new (loadDocuSign().ApiClient)();
@@ -117,7 +147,7 @@ export async function getDocuSignApiClient(): Promise<{
       config.impersonatedUserId,
       ["signature", "impersonation"],
       Buffer.from(config.privateKey),
-      3600,
+      TOKEN_LIFETIME_SECONDS,
     );
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
@@ -126,13 +156,17 @@ export async function getDocuSignApiClient(): Promise<{
     const bodyStr =
       typeof body === "string" ? body : body ? JSON.stringify(body) : "";
     if (msg.includes("consent_required") || bodyStr.includes("consent_required")) {
-      const appUrl =
-        process.env.NEXT_PUBLIC_APP_URL ?? "https://destinlmincy.com";
+      const appUrl = (
+        process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://destinlmincy.com"
+      ).replace(/\/+$/, "");
+      // DocuSign only needs somewhere to land after consent is granted; the
+      // code it appends is not used. The integration key's redirect URIs
+      // must list this exact URL.
       const consentUrl =
         `https://${config.oauthBasePath}/oauth/auth?response_type=code` +
         `&scope=signature%20impersonation` +
         `&client_id=${config.integrationKey}` +
-        `&redirect_uri=${encodeURIComponent(`${appUrl}/api/auth/callback`)}`;
+        `&redirect_uri=${encodeURIComponent(`${appUrl}/admin`)}`;
       throw new Error(
         `DocuSign JWT consent required. Visit: ${consentUrl}`,
       );
@@ -298,11 +332,18 @@ function isHttpsUrl(value: string): boolean {
 /**
  * Creates a DocuSign envelope from `buildEnvelopeDefinition`.
  * Returns the envelope ID and current status.
+ *
+ * A failure to authenticate throws `EnvelopeNotAttemptedError`: the create
+ * request was never made, so the caller can release its send claim.
  */
 export async function sendEnvelopeForSigning(
   options: SendEnvelopeOptions,
 ): Promise<{ envelopeId: string; status: string }> {
-  const { client, accountId } = await getDocuSignApiClient();
+  const { client, accountId } = await getDocuSignApiClient().catch(
+    (error: unknown) => {
+      throw new EnvelopeNotAttemptedError(describeDocuSignError(error));
+    },
+  );
   const envelopesApi = new (loadDocuSign().EnvelopesApi)(client);
 
   const result = await envelopesApi.createEnvelope(accountId, {
@@ -366,17 +407,24 @@ export async function downloadSignedPdf(
   const { client, accountId } = await getDocuSignApiClient();
   const envelopesApi = new (loadDocuSign().EnvelopesApi)(client);
 
-  const stream = await envelopesApi.getDocument(accountId, envelopeId, "combined", {});
-  if (Buffer.isBuffer(stream)) return Buffer.from(stream);
-  return Buffer.from(stream as unknown as ArrayBuffer);
+  return asSignedPdf(
+    await envelopesApi.getDocument(accountId, envelopeId, "combined", {}),
+  );
 }
 
 /**
- * How far back to search when looking for an envelope created by an
- * interrupted send. `listStatusChanges` requires a `from_date`; a month is
- * well beyond the window in which a crashed send would be recovered.
+ * The SDK resolves a PDF download as a Buffer, and an empty body as an empty
+ * string. Anything that is not a PDF throws, so an empty or error response is
+ * never archived as the signed contract.
  */
-const ENVELOPE_SEARCH_WINDOW_DAYS = 30;
+export function asSignedPdf(data: unknown): Buffer {
+  if (!Buffer.isBuffer(data) || data.subarray(0, 5).toString("latin1") !== "%PDF-") {
+    throw new Error("DocuSign did not return a PDF for the signed document.");
+  }
+  return data;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Finds the envelopes DocuSign holds for one of the app's contracts, matched
@@ -386,20 +434,20 @@ const ENVELOPE_SEARCH_WINDOW_DAYS = 30;
  * the app can ask DocuSign whether an envelope was actually created before it
  * releases a send claim. Errors propagate rather than resolving to an empty
  * list, because callers treat "empty" as proof no envelope exists.
+ *
+ * `listStatusChanges` requires a `from_date`. `claimedAt` is when the send
+ * was claimed (or, for a claim with no timestamp, when the contract was
+ * created), and the search starts a day before it to absorb clock skew.
  */
 export async function findEnvelopesForContract(
   contractId: string,
-  windowDays = ENVELOPE_SEARCH_WINDOW_DAYS,
+  claimedAt: Date,
 ): Promise<{ envelopeId: string; status: string }[]> {
   const { client, accountId } = await getDocuSignApiClient();
   const envelopesApi = new (loadDocuSign().EnvelopesApi)(client);
 
-  const fromDate = new Date(
-    Date.now() - windowDays * 24 * 60 * 60 * 1000,
-  ).toISOString();
-
   const result = await envelopesApi.listStatusChanges(accountId, {
-    fromDate,
+    fromDate: new Date(claimedAt.getTime() - DAY_MS).toISOString(),
     // DocuSign's filter syntax for a text custom field.
     customField: `${CONTRACT_ID_CUSTOM_FIELD}=${contractId}`,
   });

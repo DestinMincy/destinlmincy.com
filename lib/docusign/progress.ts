@@ -15,7 +15,12 @@ import {
  * or recipient-less "sent"/"delivered" notification.
  */
 
-const TERMINAL_STATUSES = ["COMPLETE", "VOIDED"] as const;
+/** Final contract statuses. No DocuSign notification or sync moves a contract out of them. */
+export const TERMINAL_STATUSES = ["COMPLETE", "VOIDED"] as const;
+
+export function isTerminalStatus(status: string): boolean {
+  return (TERMINAL_STATUSES as readonly string[]).includes(status);
+}
 
 export type InProgressOutcome =
   /** The status this call wrote. */

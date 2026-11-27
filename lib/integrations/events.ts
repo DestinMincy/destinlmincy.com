@@ -7,6 +7,11 @@ import type { IntegrationEventSource } from "@/lib/generated/prisma/enums";
  * never fail the webhook or the archival it describes.
  */
 
+/** Successful events are only read for "last delivery", so old ones are dropped. */
+const OK_EVENT_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
+const PRUNE_INTERVAL_MS = 60 * 60 * 1000;
+let lastPrunedAt = 0;
+
 export async function recordIntegrationEvent(event: {
   source: IntegrationEventSource;
   ok: boolean;
@@ -22,6 +27,15 @@ export async function recordIntegrationEvent(event: {
         contractId: event.contractId ?? null,
       },
     });
+    // Pruned at most once an hour per process, and only after a successful
+    // event was written, so the newest one always survives. Failures are kept.
+    const now = Date.now();
+    if (event.ok && now - lastPrunedAt >= PRUNE_INTERVAL_MS) {
+      lastPrunedAt = now;
+      await prisma.integrationEvent.deleteMany({
+        where: { ok: true, createdAt: { lt: new Date(now - OK_EVENT_RETENTION_MS) } },
+      });
+    }
   } catch (error: unknown) {
     console.error(
       "Failed to record integration event",
