@@ -3,14 +3,14 @@ import test, { before, beforeEach, mock } from "node:test";
 
 import { argsOf, prismaModel, resetModels } from "@/__tests__/helpers/prisma-mock";
 
-const milestone = prismaModel("findMany", "findFirst", "create", "updateMany");
+const milestone = prismaModel("findMany", "findFirst", "create", "updateMany", "deleteMany");
 const milestoneApproval = prismaModel("create");
-const deliverable = prismaModel("findMany", "create", "updateMany");
+const deliverable = prismaModel("findMany", "create", "updateMany", "deleteMany");
 const project = prismaModel("findFirst");
 const paymentGate = prismaModel("findFirst");
 
 /** Milestone writes run inside a transaction; the mock passes the same models. */
-const tx = { milestone, milestoneApproval, project, paymentGate };
+const tx = { milestone, milestoneApproval, deliverable, project, paymentGate };
 const $transaction = mock.fn<
   (run: (client: typeof tx) => Promise<unknown>) => Promise<unknown>
 >(async (run) => run(tx));
@@ -25,6 +25,7 @@ type Queries = typeof import("@/lib/milestones/queries");
 
 let createMilestone: Queries["createMilestone"];
 let updateMilestone: Queries["updateMilestone"];
+let deleteMilestone: Queries["deleteMilestone"];
 let listMilestones: Queries["listMilestones"];
 let addMilestoneApproval: Queries["addMilestoneApproval"];
 let listDeliverables: Queries["listDeliverables"];
@@ -34,6 +35,7 @@ before(async () => {
   ({
     createMilestone,
     updateMilestone,
+    deleteMilestone,
     listMilestones,
     addMilestoneApproval,
     listDeliverables,
@@ -268,6 +270,35 @@ test("updateMilestone reports nothing when the write lost to a newer edit", asyn
   const result = await updateMilestone("ms-1", "rel-1", { approvalRequired: true });
 
   assert.deepEqual(result, { status: "stale" });
+});
+
+test("updateMilestone retries a serialization conflict from a fresh read", async () => {
+  storedMilestone();
+  let calls = 0;
+  milestone.updateMany.mock.mockImplementation(async () => {
+    calls += 1;
+    if (calls === 1) throw Object.assign(new Error("write conflict"), { code: "P2034" });
+    return { count: 1 };
+  });
+
+  const result = await updateMilestone("ms-1", "rel-1", { title: "Retried" });
+
+  assert.deepEqual(result, { status: "saved", id: "ms-1" });
+  assert.equal($transaction.mock.callCount(), 2);
+  assert.equal(milestone.findFirst.mock.callCount(), 2);
+});
+
+test("deleteMilestone retries a serialization conflict and gives up after three attempts", async () => {
+  milestone.findFirst.mock.mockImplementation(async () => ({
+    id: "ms-1",
+    _count: { approvals: 0 },
+  }));
+  deliverable.deleteMany.mock.mockImplementation(async () => {
+    throw Object.assign(new Error("write conflict"), { code: "P2034" });
+  });
+
+  await assert.rejects(deleteMilestone("ms-1", "rel-1", "proj-1"), /write conflict/);
+  assert.equal($transaction.mock.callCount(), 3);
 });
 
 // ── Milestone approvals ──────────────────────────────────────────────────────

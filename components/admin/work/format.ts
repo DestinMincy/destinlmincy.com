@@ -1,4 +1,5 @@
 import { formatCalendarDate } from "@/lib/dates/calendar";
+import { formatPaymentGateAmount } from "@/lib/payment-gates/types";
 
 /** Display helpers for the work pages (A06 to A14). Dates are stored as UTC days. */
 
@@ -38,4 +39,29 @@ export function firstName(name: string | null | undefined): string | null {
 /** "Milestone 2, $2,400.00": a payment gate as the milestone pages name it. */
 export function gateWithAmount(label: string, amount: string | null): string {
   return amount ? `${label}, ${amount}` : label;
+}
+
+/**
+ * Payment-dependency options for a milestone form: the gates of this project
+ * and the relationship-level gates (no project). The server rejects any other.
+ */
+export function milestoneGateOptions(
+  gates: {
+    id: string;
+    label: string;
+    amount: Parameters<typeof formatPaymentGateAmount>[0];
+    currency: string;
+    projectId: string | null;
+  }[],
+  projectId: string,
+): { id: string; label: string }[] {
+  return gates
+    .filter((gate) => gate.projectId === null || gate.projectId === projectId)
+    .map((gate) => ({
+      id: gate.id,
+      label: gateWithAmount(
+        gate.label,
+        formatPaymentGateAmount(gate.amount, gate.currency),
+      ),
+    }));
 }

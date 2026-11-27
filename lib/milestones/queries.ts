@@ -4,6 +4,7 @@ import type {
   MilestoneApprovalAction,
   MilestoneStatus,
 } from "@/lib/generated/prisma/enums";
+import { retryWriteConflict } from "@/lib/client-work/retry";
 import { prisma } from "@/lib/db/client";
 import type { Prisma } from "@/lib/generated/prisma/client";
 
@@ -112,28 +113,13 @@ function enterReview(now: Date = new Date()) {
 }
 
 /**
- * Postgres aborts a serializable transaction that conflicts with another one
- * (P2034), and two creates can also collide on the unique (projectId, number)
- * index (P2002). Both mean "try again from a fresh read", so the create is
- * retried a few times before the error is surfaced.
+ * Retried on a write conflict: a serialization failure, or two creates
+ * colliding on the unique (projectId, number) index.
  */
-const CREATE_ATTEMPTS = 3;
-
-function isRetryableWriteConflict(error: unknown): boolean {
-  const code = (error as { code?: unknown } | null)?.code;
-  return code === "P2034" || code === "P2002";
-}
-
 export async function createMilestone(
   data: CreateMilestoneInput,
 ): Promise<MilestoneWriteResult> {
-  for (let attempt = 1; ; attempt += 1) {
-    try {
-      return await createMilestoneOnce(data);
-    } catch (error) {
-      if (attempt >= CREATE_ATTEMPTS || !isRetryableWriteConflict(error)) throw error;
-    }
-  }
+  return retryWriteConflict(() => createMilestoneOnce(data));
 }
 
 async function createMilestoneOnce(
@@ -205,6 +191,15 @@ export async function updateMilestone(
   relationshipId: string,
   data: UpdateMilestoneInput,
   options: UpdateMilestoneOptions = {},
+): Promise<MilestoneWriteResult> {
+  return retryWriteConflict(() => updateMilestoneOnce(id, relationshipId, data, options));
+}
+
+async function updateMilestoneOnce(
+  id: string,
+  relationshipId: string,
+  data: UpdateMilestoneInput,
+  options: UpdateMilestoneOptions,
 ): Promise<MilestoneWriteResult> {
   return prisma.$transaction(async (tx): Promise<MilestoneWriteResult> => {
     const current = await tx.milestone.findFirst({
@@ -306,6 +301,14 @@ export type MilestoneDeleteResult =
  * approvals, so a client decision recorded while this runs is not lost.
  */
 export async function deleteMilestone(
+  id: string,
+  relationshipId: string,
+  projectId: string,
+): Promise<MilestoneDeleteResult> {
+  return retryWriteConflict(() => deleteMilestoneOnce(id, relationshipId, projectId));
+}
+
+async function deleteMilestoneOnce(
   id: string,
   relationshipId: string,
   projectId: string,

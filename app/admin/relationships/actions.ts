@@ -5,8 +5,9 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { getAdminUser } from "@/lib/auth/require-admin";
+import { isPrismaError } from "@/lib/client-work/prisma-errors";
 import { prisma } from "@/lib/db/client";
-import { Prisma } from "@/lib/generated/prisma/client";
+import type { Prisma } from "@/lib/generated/prisma/client";
 import type {
   AttachClientUserFormState,
   RelationshipFormState,
@@ -55,34 +56,6 @@ function relationshipDataFromValues(
     primaryContactPhone: values.primaryContactPhone || null,
     summary: values.summary || null,
   };
-}
-
-function isUniqueConstraintError(
-  error: unknown,
-  ...fields: string[]
-): boolean {
-  if (
-    !(
-      error instanceof Prisma.PrismaClientKnownRequestError &&
-      error.code === "P2002"
-    )
-  ) {
-    return false;
-  }
-
-  if (fields.length === 0) {
-    return true;
-  }
-
-  const target = String(error.meta?.target ?? "");
-  return fields.some((field) => target.includes(field));
-}
-
-function isRecordNotFoundError(error: unknown): boolean {
-  return (
-    error instanceof Prisma.PrismaClientKnownRequestError &&
-    error.code === "P2025"
-  );
 }
 
 /**
@@ -157,8 +130,9 @@ export async function createRelationshipAction(
       // A concurrent create can claim the candidate slug between the
       // uniqueness read and this insert. Re-resolving against fresh
       // data on the next attempt absorbs the collision without making
-      // the user retry manually.
-      if (isUniqueConstraintError(error, "slug") && attempt < MAX_SLUG_ATTEMPTS) {
+      // the user retry manually. The slug is the only unique value this
+      // insert sets, so any unique violation is a slug collision.
+      if (isPrismaError(error, "P2002") && attempt < MAX_SLUG_ATTEMPTS) {
         continue;
       }
       console.error("Failed to create client relationship", error);
@@ -225,7 +199,7 @@ export async function updateRelationshipAction(
       select: { id: true },
     });
   } catch (error: unknown) {
-    if (isRecordNotFoundError(error)) {
+    if (isPrismaError(error, "P2025")) {
       return {
         status: "error",
         values,
@@ -272,7 +246,7 @@ export async function updateLifecycleAction(
       select: { id: true },
     });
   } catch (error: unknown) {
-    if (isRecordNotFoundError(error)) {
+    if (isPrismaError(error, "P2025")) {
       return {
         status: "error",
         lifecycle,
@@ -470,8 +444,9 @@ async function addClientUserByEmail(
   } catch (error: unknown) {
     // A concurrent attach can win the race between the findUnique check
     // and this create, so the compound unique violation means the person
-    // is already attached rather than a generic failure.
-    if (isUniqueConstraintError(error, "clerkUserId")) {
+    // is already attached rather than a generic failure. It is the only
+    // unique constraint these writes can hit.
+    if (isPrismaError(error, "P2002")) {
       return {
         status: "error",
         email,
@@ -504,9 +479,10 @@ async function inviteClientUser(
     return { status: "error", email, errors: { email: "That email already has an invitation." } };
   }
 
+  let client: Awaited<ReturnType<typeof clerkClient>>;
   let invitationId: string;
   try {
-    const client = await clerkClient();
+    client = await clerkClient();
     const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "";
     const invitation = await client.invitations.createInvitation({
       emailAddress: email,
@@ -541,6 +517,17 @@ async function inviteClientUser(
     });
   } catch (error: unknown) {
     console.error("Failed to record client user invitation", error);
+    // Clerk has already emailed the invitation and no row tracks it, so it
+    // is revoked (best effort): the link stops working and a retry sends a
+    // fresh one.
+    try {
+      await client.invitations.revokeInvitation(invitationId);
+    } catch (revokeError: unknown) {
+      console.error(
+        "Failed to revoke untracked Clerk invitation",
+        revokeError instanceof Error ? revokeError.message : String(revokeError),
+      );
+    }
     return {
       status: "error",
       email,

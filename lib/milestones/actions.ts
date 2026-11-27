@@ -5,6 +5,12 @@ import { redirect } from "next/navigation";
 
 import { getAdminUser } from "@/lib/auth/require-admin";
 import {
+  dateInputToDate,
+  isDateInput,
+  isHttpUrl,
+  readField,
+} from "@/lib/client-work/validation";
+import {
   createMilestone,
   createProjectDeliverable,
   deleteMilestone,
@@ -22,7 +28,6 @@ import type {
   DeliverableFormValues,
   MilestoneFormState,
   MilestoneFormValues,
-  MilestoneStatus,
 } from "@/lib/milestones/types";
 import {
   DELIVERABLE_TYPE_VALUES,
@@ -47,40 +52,41 @@ function deliverablesPath(
   return `/admin/relationships/${clientRelationshipId}/projects/${projectId}`;
 }
 
+const CLIENT_UPDATE_MAX_LENGTH = 4000;
+
 function parseMilestoneForm(formData: FormData): {
   values: MilestoneFormValues;
-  errors: Partial<Record<"title" | "status" | "targetDate", string>>;
+  errors: MilestoneFormState["errors"];
 } {
-  const title = String(formData.get("title") ?? "").trim();
-  const statusRaw = String(formData.get("status") ?? "PLANNED");
-  const targetDate = String(formData.get("targetDate") ?? "").trim();
-  const clientFacingUpdate = String(
-    formData.get("clientFacingUpdate") ?? "",
-  ).trim();
-  const paymentDependencyId = String(
-    formData.get("paymentDependencyId") ?? "",
-  ).trim();
-  const approvalRequired = formData.get("approvalRequired") === "true";
+  const title = readField(formData, "title");
+  // A form with no status field means the default; a value that is not a
+  // status is an error, never a silent PLANNED.
+  const statusRaw = readField(formData, "status") || "PLANNED";
+  const status = MILESTONE_STATUS_VALUES.find((value) => value === statusRaw);
+  const targetDate = readField(formData, "targetDate");
+  const clientFacingUpdate = readField(formData, "clientFacingUpdate");
 
-  const errors: Partial<Record<"title" | "status" | "targetDate", string>> =
-    {};
+  const errors: MilestoneFormState["errors"] = {};
 
   if (!title) errors.title = "Title is required.";
   if (title.length > 200)
     errors.title = "Title must be 200 characters or fewer.";
-
-  const status = MILESTONE_STATUS_VALUES.includes(statusRaw as MilestoneStatus)
-    ? (statusRaw as MilestoneStatus)
-    : "PLANNED";
+  if (!status) errors.status = "Pick a status from the list.";
+  if (targetDate && !isDateInput(targetDate)) {
+    errors.targetDate = "Enter a valid target date.";
+  }
+  if (clientFacingUpdate.length > CLIENT_UPDATE_MAX_LENGTH) {
+    errors.clientFacingUpdate = `Keep the client-facing update under ${CLIENT_UPDATE_MAX_LENGTH} characters.`;
+  }
 
   return {
     values: {
       title,
-      status,
+      status: status ?? "PLANNED",
       targetDate,
       clientFacingUpdate,
-      paymentDependencyId,
-      approvalRequired,
+      paymentDependencyId: readField(formData, "paymentDependencyId"),
+      approvalRequired: formData.get("approvalRequired") === "true",
     },
     errors,
   };
@@ -126,9 +132,7 @@ function milestoneData(values: MilestoneFormValues) {
   return {
     title: values.title,
     status: values.status,
-    targetDate: values.targetDate
-      ? new Date(values.targetDate + "T00:00:00Z")
-      : null,
+    targetDate: dateInputToDate(values.targetDate),
     clientFacingUpdate: values.clientFacingUpdate || null,
     paymentDependencyId: values.paymentDependencyId || null,
     approvalRequired: values.approvalRequired,
@@ -279,15 +283,6 @@ export async function deleteMilestoneAction(
 }
 
 const DELIVERABLE_URL_MAX_LENGTH = 2000;
-
-function isHttpUrl(value: string): boolean {
-  try {
-    const url = new URL(value);
-    return url.protocol === "http:" || url.protocol === "https:";
-  } catch {
-    return false;
-  }
-}
 
 /**
  * A14 fields: label, type, visible to, and an optional link. The link must be
