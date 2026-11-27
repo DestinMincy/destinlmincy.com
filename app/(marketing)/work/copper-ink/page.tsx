@@ -7,7 +7,6 @@ import {
   CaseLeadImage,
   CaseNext,
   CaseProse,
-  CaseResultPlaceholder,
   CaseSplit,
   CaseStack,
   CaseTaskForm,
@@ -97,13 +96,8 @@ export default function CopperInkPage() {
         />
       </section>
 
-      <CaseSplit title="What changed">
-        <CaseResultPlaceholder>
-          [RESULT] A sentence from Tina-Marie, or one true number: online orders since
-          launch, or what share of sales now happens online. Leave this section out until
-          you have one.
-        </CaseResultPlaceholder>
-      </CaseSplit>
+      {/* "What changed" is left out until there are real results (owner
+          decision 2026-11-27; see context/progress-tracker.md). */}
 
       <CaseStack
         items={[

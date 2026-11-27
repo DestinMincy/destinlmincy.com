@@ -7,7 +7,6 @@ import {
   CaseLeadImage,
   CaseNext,
   CaseProse,
-  CaseResultPlaceholder,
   CaseSplit,
   CaseStack,
   CaseTaskForm,
@@ -98,16 +97,8 @@ export default function ElatumPage() {
         />
       </section>
 
-      <CaseSplit title="What changed">
-        <p className="cs-changed">
-          Preparing for a first paid pilot with small property managers running roughly 3
-          to 25 doors.
-        </p>
-        <CaseResultPlaceholder>
-          [RESULT] Add pilot numbers once they{"’"}re real: share of guest questions
-          resolved without the host, or a quote from a pilot host.
-        </CaseResultPlaceholder>
-      </CaseSplit>
+      {/* "What changed" is left out until there are real results (owner
+          decision 2026-11-27; see context/progress-tracker.md). */}
 
       <CaseStack
         items={[

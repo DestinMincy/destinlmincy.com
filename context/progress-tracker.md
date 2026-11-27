@@ -218,6 +218,9 @@ Technical:
 
 ## Next Up
 
+- **Case study "What changed" sections (later; owner, 2026-11-27).** These were removed from `/work/copper-ink` and `/work/elatum` because there are no real results yet. Plan: make results editable from the admin dashboard, so the section shows only when filled in. A case-study results record per project (a quote and its attribution, or one number with its label), rendered only when present, would do it. Today the case studies are hand-written pages (`app/(marketing)/work/*/page.tsx`); `CaseResultPlaceholder` in `components/marketing/work/CaseStudy.tsx` is kept for this. The draft text removed:
+  - Copper & Ink: a sentence from Tina-Marie, or one true number, such as online orders since launch or the share of sales that now happens online.
+  - ELATUM: "Preparing for a first paid pilot with small property managers running roughly 3 to 25 doors." Then the pilot numbers once they're real (the share of guest questions resolved without the host), or a quote from a pilot host.
 - Decide the items under **Open Decisions Needing The Owner**. Decisions 1 and
   2 both imply a migration, so settling them before real data accumulates is
   cheaper than after.
