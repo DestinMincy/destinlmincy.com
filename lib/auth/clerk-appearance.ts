@@ -127,9 +127,13 @@ export const clerkAuthPageAppearance = {
     rootBox: {
       width: "100%",
     },
+    // With the padding gone, Clerk's own clipping cut off anything drawn past
+    // the edge: the code step's first box lost its border and focus ring.
+    // Nothing here needs clipping (no rounded frame), so it is turned off.
     cardBox: {
       width: "100%",
       maxWidth: "100%",
+      overflow: "visible",
       boxShadow: "none",
       border: "none",
       borderRadius: 0,
@@ -138,11 +142,16 @@ export const clerkAuthPageAppearance = {
     card: {
       width: "100%",
       padding: 0,
+      overflow: "visible",
       gap: "18px",
       boxShadow: "none",
       border: "none",
       borderRadius: 0,
       backgroundColor: "transparent",
+    },
+    // Room for the code boxes' focus ring on every side.
+    otpCodeFieldInputs: {
+      padding: "3px",
     },
     header: {
       display: "none",
