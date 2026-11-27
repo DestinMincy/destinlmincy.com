@@ -13,7 +13,7 @@ import {
   noteImageUrl,
   sniffNoteImageType,
 } from "@/lib/notes/images";
-import { uploadToPrivateS3 } from "@/lib/storage/s3";
+import { isPrivateStorageConfigured, uploadToPrivateS3 } from "@/lib/storage/s3";
 
 /**
  * Notes image upload (Unit 17). Admin only, checked here on the server
@@ -30,9 +30,6 @@ function fail(status: number, error: string): NoteImageUploadResult {
   return { ok: false, status, error };
 }
 
-export function isNoteImageStorageConfigured(): boolean {
-  return Boolean(process.env.AWS_REGION?.trim() && process.env.S3_PRIVATE_BUCKET?.trim());
-}
 
 /**
  * True when a POST's Origin header names the host it was sent to. Session
@@ -52,7 +49,7 @@ export async function uploadNoteImage(formData: FormData): Promise<NoteImageUplo
   const admin = await getAdminUser();
   if (!admin) return fail(403, NOTE_IMAGE_ERRORS.notAuthorized);
 
-  if (!isNoteImageStorageConfigured()) return fail(503, NOTE_IMAGE_ERRORS.notConfigured);
+  if (!isPrivateStorageConfigured()) return fail(503, NOTE_IMAGE_ERRORS.notConfigured);
 
   const file = formData.get("file");
   if (!(file instanceof File) || file.size === 0) return fail(400, NOTE_IMAGE_ERRORS.noFile);

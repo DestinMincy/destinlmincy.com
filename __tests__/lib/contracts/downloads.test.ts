@@ -19,13 +19,11 @@ type Downloads = typeof import("@/lib/contracts/downloads");
 
 let resolveContractDownload: Downloads["resolveContractDownload"];
 let parseContractDocumentKind: Downloads["parseContractDocumentKind"];
-let isPrivateStorageConfigured: Downloads["isPrivateStorageConfigured"];
 
 before(async () => {
   ({
     resolveContractDownload,
     parseContractDocumentKind,
-    isPrivateStorageConfigured,
   } = await import("@/lib/contracts/downloads"));
 });
 
@@ -247,27 +245,3 @@ test("a contract with no generated PDF yet is not-found", async () => {
 });
 
 // ── Storage configuration ───────────────────────────────────────────────────
-
-test("private storage counts as configured only when both variables are set", () => {
-  const original = {
-    region: process.env.AWS_REGION,
-    bucket: process.env.S3_PRIVATE_BUCKET,
-  };
-  try {
-    process.env.AWS_REGION = "us-east-1";
-    process.env.S3_PRIVATE_BUCKET = "contracts";
-    assert.equal(isPrivateStorageConfigured(), true);
-
-    delete process.env.S3_PRIVATE_BUCKET;
-    assert.equal(isPrivateStorageConfigured(), false);
-
-    process.env.S3_PRIVATE_BUCKET = "contracts";
-    delete process.env.AWS_REGION;
-    assert.equal(isPrivateStorageConfigured(), false);
-  } finally {
-    if (original.region === undefined) delete process.env.AWS_REGION;
-    else process.env.AWS_REGION = original.region;
-    if (original.bucket === undefined) delete process.env.S3_PRIVATE_BUCKET;
-    else process.env.S3_PRIVATE_BUCKET = original.bucket;
-  }
-});

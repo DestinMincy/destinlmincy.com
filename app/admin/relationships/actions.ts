@@ -497,7 +497,6 @@ async function inviteClientUser(
       select: { id: true },
     });
   } catch (error: unknown) {
-    console.error("Failed to record client user invitation", error);
     // Clerk has already emailed the invitation and no row tracks it, so it
     // is revoked (best effort): the link stops working and a retry sends a
     // fresh one.
@@ -509,6 +508,11 @@ async function inviteClientUser(
         revokeError instanceof Error ? revokeError.message : String(revokeError),
       );
     }
+    // The one-open-invite index: a concurrent invite for this email won.
+    if (isPrismaError(error, "P2002")) {
+      return { status: "error", email, errors: { email: "That email already has an invitation." } };
+    }
+    console.error("Failed to record client user invitation", error);
     return {
       status: "error",
       email,

@@ -1,4 +1,4 @@
-import { formatSubscriptionPrice } from "@/lib/billing/subscription-state";
+import { formatSubscriptionPrice, SERVICE_LABEL } from "@/lib/billing/subscription-state";
 import { formatCalendarDate } from "@/lib/dates/calendar";
 import { prisma } from "@/lib/db/client";
 import type { Prisma } from "@/lib/generated/prisma/client";
@@ -461,18 +461,13 @@ export async function notifyAdminOfMilestoneDecision(
 
 // ── Client: subscription ready to set up (Unit 18) ──────────────────────────
 
-const SUBSCRIPTION_SERVICE_NAMES: Record<string, string> = {
-  HOSTING: "hosting",
-  MAINTENANCE: "maintenance",
-};
-
 /** "hosting for Laurel Bakery site", or just "hosting". */
 function subscriptionLabel(subscription: {
   serviceType: string;
   applicationSite: { name: string } | null;
   project: { name: string } | null;
 }): string {
-  const service = SUBSCRIPTION_SERVICE_NAMES[subscription.serviceType] ?? "service";
+  const service = SERVICE_LABEL[subscription.serviceType]?.toLowerCase() ?? "service";
   const covers = subscription.applicationSite?.name ?? subscription.project?.name;
   return covers ? `${service} for ${covers}` : service;
 }

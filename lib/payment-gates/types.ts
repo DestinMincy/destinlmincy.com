@@ -10,13 +10,6 @@ export type { PaymentGateStatus, PaymentGateType };
 export const PAYMENT_GATE_STATUS_VALUES: PaymentGateStatus[] =
   Object.values(GateStatus);
 
-export const PAYMENT_GATE_STATUS_LABELS: Record<PaymentGateStatus, string> = {
-  PENDING: "Pending",
-  ATTACHED: "Attached",
-  PAID: "Paid",
-  WAIVED: "Waived",
-};
-
 export type StatusTone = "signal" | "success" | "muted" | "accent" | "neutral";
 
 export const PAYMENT_GATE_STATUS_TONE: Record<PaymentGateStatus, StatusTone> = {

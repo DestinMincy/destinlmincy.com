@@ -4,8 +4,8 @@ import { prisma } from "@/lib/db/client";
 /**
  * Authorized lookup of a contract PDF's private S3 key.
  *
- * The bucket stays private: callers never supply a key and never receive a
- * bucket name. A caller picks only *which document* they want ("generated" or
+ * The bucket stays private: callers never supply a key (the short-lived presigned
+ * URL they are redirected to does name the bucket). A caller picks only *which document* they want ("generated" or
  * "signed"), and the key itself is read from the contract row. Object-key
  * selection stays entirely server-side, so no caller can walk the bucket by
  * crafting a key.
@@ -88,13 +88,4 @@ export async function resolveContractDownload(
   }
 
   return { status: "ok", key };
-}
-
-/**
- * Whether the private storage needed to presign a download is configured.
- * Checked before presigning so an unconfigured environment answers "service
- * unavailable" instead of surfacing an SDK error.
- */
-export function isPrivateStorageConfigured(): boolean {
-  return Boolean(process.env.AWS_REGION && process.env.S3_PRIVATE_BUCKET);
 }

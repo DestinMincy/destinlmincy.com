@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 
 import { DocuSignRecoveryButton } from "@/components/admin/DocuSignRecoveryButton";
 import { RelationshipHeader } from "@/components/admin/RelationshipHeader";
-import { ResendContractButton } from "@/components/admin/ResendContractButton";
+import { ReminderButton } from "@/components/admin/ReminderButton";
 import { SendToDocuSignButton } from "@/components/admin/SendToDocuSignButton";
 import { contractStatusPill } from "@/components/admin/contracts/format";
 import { getRelationshipHead } from "@/components/admin/contracts/queries";
@@ -171,9 +171,11 @@ export default async function ContractsPage({ params }: ContractsPageProps) {
                           />
                         ) : null}
                         {canResend ? (
-                          <ResendContractButton
+                          <ReminderButton
+                            kind="contract"
                             clientRelationshipId={id}
-                            contractId={contract.id}
+                            itemId={contract.id}
+                            label="Resend"
                             resentRecently={reminderCoolingDown(contract.lastReminderAt, now)}
                           />
                         ) : null}

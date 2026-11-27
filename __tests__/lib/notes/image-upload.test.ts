@@ -15,7 +15,13 @@ const uploadToPrivateS3 = mock.fn<
 
 neutraliseServerOnly();
 mockPackage("@/lib/auth/require-admin", { getAdminUser });
-mock.module("@/lib/storage/s3", { namedExports: { uploadToPrivateS3 } });
+mock.module("@/lib/storage/s3", {
+  namedExports: {
+    uploadToPrivateS3,
+    isPrivateStorageConfigured: () =>
+      Boolean(process.env.AWS_REGION?.trim() && process.env.S3_PRIVATE_BUCKET?.trim()),
+  },
+});
 
 type Upload = typeof import("@/lib/notes/image-upload");
 type Route = typeof import("@/app/admin/notes/images/route");

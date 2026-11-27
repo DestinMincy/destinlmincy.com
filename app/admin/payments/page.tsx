@@ -6,7 +6,7 @@ import {
   GATE_STATUS_PILL,
 } from "@/components/admin/contracts/format";
 import { ReminderButton } from "@/components/admin/ReminderButton";
-import { listAllPayments } from "@/lib/admin/lists";
+import { listAllPayments, SETTLED_PAYMENT_LIST_DAYS } from "@/lib/admin/lists";
 import { requireAdminForPage } from "@/lib/auth/require-admin";
 import { formatCalendarDate } from "@/lib/dates/calendar";
 import { formatPaymentGateAmount } from "@/lib/payment-gates/types";
@@ -136,6 +136,10 @@ export default async function AllPaymentsPage() {
           </table>
         )}
       </section>
+      <p className="lbl">
+        Paid and waived payments older than {SETTLED_PAYMENT_LIST_DAYS} days are on each
+        client&rsquo;s Payments page.
+      </p>
     </div>
   );
 }
