@@ -1,3 +1,4 @@
+import { formatInstantDay } from "@/lib/dates/calendar";
 import type {
   SubscriptionInterval,
   SubscriptionReferenceStatus,
@@ -63,6 +64,30 @@ export function recordFieldsFromStripe(subscription: StripeSubscriptionLike) {
 /** A record with an amount was created for Stripe billing; one without is legacy. */
 export function isStripeBilled(record: { amountCents: number | null }): boolean {
   return record.amountCents != null;
+}
+
+/** The one name of each service, for the admin, the portal and Stripe. */
+export const SERVICE_LABEL: Record<string, string> = {
+  HOSTING: "Hosting",
+  MAINTENANCE: "Maintenance",
+};
+
+/**
+ * The admin Billing column for a record with a period end: "Renews Oct 4".
+ * The date is the day the period ends in the business zone. Null without a
+ * period end.
+ */
+export function subscriptionPeriodLine(sub: {
+  status: string;
+  currentPeriodEndsAt: Date | null;
+  cancelAtPeriodEnd: boolean;
+}): string | null {
+  if (!sub.currentPeriodEndsAt) return null;
+  const date = formatInstantDay(sub.currentPeriodEndsAt);
+  if (sub.status === "CANCELED") return `Ended ${date}`;
+  if (sub.cancelAtPeriodEnd) return `Ends ${date}`;
+  if (sub.status === "ACTIVE") return `Renews ${date}`;
+  return `Period ends ${date}`;
 }
 
 /** How a caught error is logged: its message, never the whole object. */

@@ -2,9 +2,8 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 
 import { PageHead } from "@/components/admin/contracts/PageHead";
-import { SERVICE_TYPE_LABEL } from "@/components/admin/contracts/format";
 import { requireAdminForPage } from "@/lib/auth/require-admin";
-import { isStripeBilled } from "@/lib/billing/subscription-state";
+import { isStripeBilled, SERVICE_LABEL } from "@/lib/billing/subscription-state";
 import { getRelationshipIdentity } from "@/lib/client-work/queries";
 import { prisma } from "@/lib/db/client";
 import { EditSubscriptionForm } from "./EditSubscriptionForm";
@@ -40,7 +39,7 @@ export default async function EditSubscriptionPage({
   const base = `/admin/relationships/${id}`;
   // Stripe-billed: its state comes from Stripe; the list has its actions.
   if (isStripeBilled(subscription)) redirect(`${base}/subscriptions`);
-  const service = SERVICE_TYPE_LABEL[subscription.serviceType] ?? subscription.serviceType;
+  const service = SERVICE_LABEL[subscription.serviceType] ?? subscription.serviceType;
 
   return (
     <div className="ad-page">

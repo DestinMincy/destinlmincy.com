@@ -14,6 +14,7 @@ import { argsOf, prismaModel, resetModels } from "@/__tests__/helpers/prisma-moc
  */
 const subscriptionReference = prismaModel(
   "findFirst",
+  "findMany",
   "findUnique",
   "updateMany",
   "updateManyAndReturn",
@@ -194,6 +195,40 @@ test("sync: a stale read is dropped but still reports the record as synced", asy
     recordId: REC,
   });
   assert.equal(subscriptionReference.updateMany.mock.callCount(), 0);
+});
+
+test("webhook: subscription events sync; invoice events are ignored without calling Stripe", async () => {
+  const fake = fakeStripe();
+  const synced = await billing.handleStripeEvent(fake.stripe, {
+    type: "customer.subscription.updated",
+    data: { object: { id: "sub_1" } },
+  });
+  assert.equal(synced.status, "synced");
+
+  fake.calls.length = 0;
+  for (const type of ["invoice.paid", "invoice.payment_failed"]) {
+    const result = await billing.handleStripeEvent(fake.stripe, {
+      type,
+      data: { object: { parent: { subscription_details: { subscription: "sub_1" } } } },
+    });
+    assert.equal(result.status, "ignored", type);
+  }
+  assert.deepEqual(fake.calls, []);
+});
+
+test("billing-portal return: live subscriptions are re-read, canceled ones are not", async () => {
+  subscriptionReference.findMany.mock.mockImplementation(async () => [
+    { stripeSubscriptionId: "sub_1" },
+    { stripeSubscriptionId: "sub_2" },
+  ]);
+  const fake = fakeStripe();
+  await billing.syncRelationshipSubscriptions(fake.stripe, REL);
+  assert.deepEqual(argsOf(subscriptionReference.findMany).where, {
+    clientRelationshipId: REL,
+    stripeSubscriptionId: { not: null },
+    status: { not: "CANCELED" },
+  });
+  assert.deepEqual(fake.calls, ["subscription retrieve", "subscription retrieve"]);
 });
 
 test("keep subscription: clears a cancel_at date, else unsets the period-end flag", async () => {

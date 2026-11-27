@@ -299,23 +299,26 @@ test("later states follow Stripe: past due, canceling, canceled", async () => {
   assert.equal((await row()).status, "CANCELED");
 });
 
-test("invoice events find their subscription through the invoice parent", async () => {
+test("a subscription event re-reads Stripe; invoice and other events are ignored", async () => {
   const fake = fakeStripe();
-  const id = `sub_${prefix}_inv`;
+  const id = `sub_${prefix}_evt`;
   fake.subscriptions.set(id, subscription(id, meta(), "past_due"));
 
+  // A failed payment arrives as the subscription's own update.
   const result = await handleStripeEvent(fake.stripe, {
-    type: "invoice.payment_failed",
-    data: { object: { parent: { subscription_details: { subscription: id } } } },
+    type: "customer.subscription.updated",
+    data: { object: { id } },
   });
   assert.equal(result.status, "synced");
   assert.equal((await row()).status, "PAST_DUE");
 
-  const ignored = await handleStripeEvent(fake.stripe, {
-    type: "customer.created",
-    data: { object: {} },
-  });
-  assert.equal(ignored.status, "ignored");
+  for (const type of ["invoice.payment_failed", "invoice.paid", "customer.created"]) {
+    const ignored = await handleStripeEvent(fake.stripe, {
+      type,
+      data: { object: { parent: { subscription_details: { subscription: id } } } },
+    });
+    assert.equal(ignored.status, "ignored", type);
+  }
 });
 
 test("delete expires the open session first, and refuses once the client has paid", async () => {

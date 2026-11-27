@@ -4,6 +4,7 @@ import {
   errorMessage,
   isStripeBilled,
   recordFieldsFromStripe,
+  SERVICE_LABEL,
   type StripeSubscriptionLike,
 } from "@/lib/billing/subscription-state";
 import { prisma } from "@/lib/db/client";
@@ -17,11 +18,6 @@ import { recordIntegrationEvent } from "@/lib/integrations/events";
  * said. Every function takes the Stripe client as its first argument so the
  * tests can pass a fake; callers use `getStripe()`.
  */
-
-const SERVICE_NAMES: Record<string, string> = {
-  HOSTING: "Hosting",
-  MAINTENANCE: "Maintenance",
-};
 
 /** The app's billing-portal configuration is found again by this metadata. */
 const PORTAL_CONFIG_METADATA = { app: "destinlmincy" } as const;
@@ -282,7 +278,7 @@ export async function startSubscriptionCheckout(
   const customer = await ensureStripeCustomer(stripe, input.clientRelationshipId, input.viewerEmail);
   if (!customer) return { status: "not-found" };
 
-  const service = SERVICE_NAMES[record.serviceType] ?? record.serviceType;
+  const service = SERVICE_LABEL[record.serviceType] ?? record.serviceType;
   const covers = record.applicationSite?.name ?? record.project?.name ?? null;
   const productName = covers ? `${service}: ${covers}` : service;
   const metadata = { subscriptionReferenceId: record.id, clientRelationshipId: input.clientRelationshipId };
@@ -384,21 +380,21 @@ export async function openBillingPortal(
   returnUrl: string,
   cancelRecordId?: string,
 ): Promise<string | null> {
-  const relationship = await prisma.clientRelationship.findUnique({
-    where: { id: clientRelationshipId },
-    select: { stripeCustomerId: true },
-  });
+  const [relationship, cancelRecord] = await Promise.all([
+    prisma.clientRelationship.findUnique({
+      where: { id: clientRelationshipId },
+      select: { stripeCustomerId: true },
+    }),
+    cancelRecordId
+      ? prisma.subscriptionReference.findFirst({
+          where: { id: cancelRecordId, clientRelationshipId },
+          select: { stripeSubscriptionId: true },
+        })
+      : null,
+  ]);
   if (!relationship?.stripeCustomerId) return null;
-
-  let cancelSubscriptionId: string | null = null;
-  if (cancelRecordId) {
-    const record = await prisma.subscriptionReference.findFirst({
-      where: { id: cancelRecordId, clientRelationshipId },
-      select: { stripeSubscriptionId: true },
-    });
-    cancelSubscriptionId = record?.stripeSubscriptionId ?? null;
-    if (!cancelSubscriptionId) return null;
-  }
+  const cancelSubscriptionId = cancelRecord?.stripeSubscriptionId ?? null;
+  if (cancelRecordId && !cancelSubscriptionId) return null;
 
   const session = await stripe.billingPortal.sessions.create({
     customer: relationship.stripeCustomerId,
@@ -418,21 +414,26 @@ export async function openBillingPortal(
 }
 
 /**
- * Re-reads every Stripe-billed subscription of a relationship. The portal
- * runs it on the return from Stripe's billing portal, where the client may
- * have just canceled, so the page is right before the webhook arrives.
+ * Re-reads a relationship's Stripe-billed subscriptions, except canceled
+ * ones (final in Stripe). The portal runs it on the return from Stripe's
+ * billing portal, where the client may have just canceled, so the page is
+ * right before the webhook arrives.
  */
 export async function syncRelationshipSubscriptions(
   stripe: Stripe,
   clientRelationshipId: string,
 ): Promise<void> {
   const records = await prisma.subscriptionReference.findMany({
-    where: { clientRelationshipId, stripeSubscriptionId: { not: null } },
+    where: {
+      clientRelationshipId,
+      stripeSubscriptionId: { not: null },
+      status: { not: "CANCELED" },
+    },
     select: { stripeSubscriptionId: true },
   });
-  for (const record of records) {
-    await syncStripeSubscription(stripe, record.stripeSubscriptionId!);
-  }
+  await Promise.all(
+    records.map((record) => syncStripeSubscription(stripe, record.stripeSubscriptionId!)),
+  );
 }
 
 // ── Admin changes ────────────────────────────────────────────────────────────
@@ -536,7 +537,9 @@ const SUBSCRIPTION_EVENTS = new Set([
 
 /**
  * Applies one verified Stripe event. The subscription is always re-read from
- * Stripe, so a late or out-of-order event cannot write stale state.
+ * Stripe, so a late or out-of-order event cannot write stale state. Invoice
+ * events are not handled: a paid or failed invoice changes the subscription,
+ * which arrives as `customer.subscription.updated`.
  */
 export async function handleStripeEvent(
   stripe: Stripe,
@@ -550,11 +553,6 @@ export async function handleStripeEvent(
     subscriptionId = idOf(object.subscription as string | { id: string } | null);
   } else if (SUBSCRIPTION_EVENTS.has(event.type)) {
     subscriptionId = typeof object.id === "string" ? object.id : null;
-  } else if (event.type === "invoice.paid" || event.type === "invoice.payment_failed") {
-    const parent = object.parent as { subscription_details?: { subscription?: unknown } | null } | null;
-    subscriptionId = idOf(
-      (parent?.subscription_details?.subscription ?? null) as string | { id: string } | null,
-    );
   } else {
     return { status: "ignored" };
   }

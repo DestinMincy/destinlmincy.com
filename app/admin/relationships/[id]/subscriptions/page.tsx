@@ -5,14 +5,17 @@ import { notFound } from "next/navigation";
 import { RelationshipHeader } from "@/components/admin/RelationshipHeader";
 import { SubscriptionRowActions } from "@/components/admin/billing/SubscriptionRowActions";
 import {
-  SERVICE_TYPE_LABEL,
   SUBSCRIPTION_STATUS_LABEL,
   SUBSCRIPTION_STATUS_PILL,
-  shortDate,
 } from "@/components/admin/contracts/format";
 import { getRelationshipHead } from "@/components/admin/contracts/queries";
 import { requireAdminForPage } from "@/lib/auth/require-admin";
-import { formatSubscriptionPrice, isStripeBilled } from "@/lib/billing/subscription-state";
+import {
+  formatSubscriptionPrice,
+  isStripeBilled,
+  SERVICE_LABEL,
+  subscriptionPeriodLine,
+} from "@/lib/billing/subscription-state";
 import { prisma } from "@/lib/db/client";
 
 import "@/app/styles/admin-c.css";
@@ -23,21 +26,6 @@ export const metadata: Metadata = {
 
 interface SubscriptionsPageProps {
   params: Promise<{ id: string }>;
-}
-
-/** What the date column says for a row, by its state. */
-function periodLine(sub: {
-  status: string;
-  currentPeriodEndsAt: Date | null;
-  cancelAtPeriodEnd: boolean;
-}): string | null {
-  if (sub.status === "AWAITING_PAYMENT") return "Waiting for the client to set up payment";
-  if (!sub.currentPeriodEndsAt) return null;
-  const date = shortDate.format(sub.currentPeriodEndsAt);
-  if (sub.status === "CANCELED") return `Ended ${date}`;
-  if (sub.cancelAtPeriodEnd) return `Ends ${date}`;
-  if (sub.status === "ACTIVE") return `Renews ${date}`;
-  return `Period ends ${date}`;
 }
 
 export default async function AdminSubscriptionsPage({ params }: SubscriptionsPageProps) {
@@ -96,10 +84,13 @@ export default async function AdminSubscriptionsPage({ params }: SubscriptionsPa
             </thead>
             <tbody>
               {subscriptions.map((sub) => {
-                const service = SERVICE_TYPE_LABEL[sub.serviceType] ?? sub.serviceType;
+                const service = SERVICE_LABEL[sub.serviceType] ?? sub.serviceType;
                 const linked = sub.applicationSite?.name ?? sub.project?.name ?? null;
                 const price = formatSubscriptionPrice(sub);
-                const line = periodLine(sub);
+                const line =
+                  sub.status === "AWAITING_PAYMENT"
+                    ? "Waiting for the client to set up payment"
+                    : subscriptionPeriodLine(sub);
                 const kind = !isStripeBilled(sub)
                   ? "legacy"
                   : sub.stripeSubscriptionId

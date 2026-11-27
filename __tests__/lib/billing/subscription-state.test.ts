@@ -9,8 +9,25 @@ import {
   recordFieldsFromStripe,
   recordStatusForStripe,
   resolveSubscriptionDisplay,
+  subscriptionPeriodLine,
   type StripeSubscriptionLike,
 } from "@/lib/billing/subscription-state";
+
+test("the admin period line names the state and the business-zone day", () => {
+  // 02:00 UTC on Nov 14 is still Nov 13 in New York.
+  const at = new Date("2026-11-14T02:00:00Z");
+  const line = (status: string, cancelAtPeriodEnd = false) =>
+    subscriptionPeriodLine({ status, cancelAtPeriodEnd, currentPeriodEndsAt: at });
+  assert.equal(line("ACTIVE"), "Renews Nov 13");
+  assert.equal(line("ACTIVE", true), "Ends Nov 13");
+  assert.equal(line("OVERRIDDEN", true), "Ends Nov 13");
+  assert.equal(line("CANCELED", true), "Ended Nov 13");
+  assert.equal(line("PAST_DUE"), "Period ends Nov 13");
+  assert.equal(
+    subscriptionPeriodLine({ status: "ACTIVE", cancelAtPeriodEnd: false, currentPeriodEndsAt: null }),
+    null,
+  );
+});
 
 const NOW = new Date("2026-11-26T12:00:00Z");
 const FUTURE = new Date("2026-12-26T12:00:00Z");

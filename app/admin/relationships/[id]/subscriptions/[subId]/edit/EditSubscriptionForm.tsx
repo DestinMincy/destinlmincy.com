@@ -3,10 +3,8 @@
 import Link from "next/link";
 import { useActionState } from "react";
 
-import {
-  SERVICE_TYPE_LABEL,
-  SUBSCRIPTION_STATUS_LABEL,
-} from "@/components/admin/contracts/format";
+import { SUBSCRIPTION_STATUS_LABEL } from "@/components/admin/contracts/format";
+import { SERVICE_LABEL } from "@/lib/billing/subscription-state";
 import { SubscriptionReferenceStatus } from "@/lib/generated/prisma/enums";
 
 import type { SubscriptionFormState } from "../../actions";
@@ -76,7 +74,7 @@ export function EditSubscriptionForm({
               defaultValue={serviceType}
             >
               <option value={serviceType}>
-                {SERVICE_TYPE_LABEL[serviceType] ?? serviceType}
+                {SERVICE_LABEL[serviceType] ?? serviceType}
               </option>
             </select>
           </div>
