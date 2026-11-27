@@ -436,7 +436,12 @@ export async function getPortalOverview(
       },
     }),
     prisma.milestoneApproval.findMany({
-      where: { clientRelationshipId, action: "APPROVED" },
+      // An archived project is hidden from the portal, and so is its activity.
+      where: {
+        clientRelationshipId,
+        action: "APPROVED",
+        milestone: { project: { status: { not: "ARCHIVED" } } },
+      },
       orderBy: { createdAt: "desc" },
       take: 10,
       select: {

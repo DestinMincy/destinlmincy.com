@@ -1,4 +1,4 @@
-import { formatShortDate } from "@/components/portal/project/format";
+import { formatInstantDay } from "@/lib/dates/calendar";
 import type { MilestoneStatus } from "@/lib/generated/prisma/enums";
 import { MILESTONE_STATUS_LABELS } from "@/lib/milestones/types";
 
@@ -31,7 +31,7 @@ export function MilestoneStatusBadge({
       : MILESTONE_PILL[status];
   const label =
     status === "APPROVED" && approvedAt
-      ? `Approved ${formatShortDate(approvedAt)}`
+      ? `Approved ${formatInstantDay(approvedAt)}`
       : MILESTONE_STATUS_LABELS[status];
   return <span className={`pill ${tone}`}>{label}</span>;
 }

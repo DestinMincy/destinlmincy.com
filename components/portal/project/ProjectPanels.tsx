@@ -1,9 +1,10 @@
 import { MilestoneStatusBadge } from "@/components/portal/MilestoneStatusBadge";
+import { formatInstantDay } from "@/lib/dates/calendar";
 import type { MilestoneStatus } from "@/lib/generated/prisma/enums";
 import type { PortalDeliverable, PortalMilestone } from "@/lib/portal/queries";
 
 import { HexMark } from "./HexMark";
-import { formatShortDate, milestoneHexTone } from "./format";
+import { milestoneHexTone } from "./format";
 
 /** Latest APPROVED decision on a milestone, if any. Approvals arrive newest first. */
 export function latestApprovalDate(milestone: PortalMilestone): Date | null {
@@ -85,7 +86,7 @@ export function DeliverablesPanel({ deliverables }: { deliverables: PortalDelive
                 <td data-label="Deliverable">{d.label}</td>
                 <td data-label="Type">{type.label}</td>
                 <td data-label="Added">
-                  <span className="tab">{formatShortDate(d.createdAt)}</span>
+                  <span className="tab">{formatInstantDay(d.createdAt)}</span>
                 </td>
                 <td data-label="">
                   {d.url ? (

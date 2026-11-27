@@ -5,7 +5,6 @@ import { MilestoneTrack } from "@/components/portal/project/MilestoneTrack";
 import {
   countApproved,
   formatMoney,
-  formatShortDate,
 } from "@/components/portal/project/format";
 import { formatCalendarDate, formatInstantDay } from "@/lib/dates/calendar";
 import type { PortalOverviewGate, PortalProjectSummary } from "@/lib/portal/queries";
@@ -30,7 +29,7 @@ export function YourMovePanel({ moves }: { moves: Move[] }) {
                 <p className="po-move__what">Review “{move.title}”</p>
                 <p className="po-move__why">
                   {move.projectName}, milestone {move.number}. Ready since{" "}
-                  {formatShortDate(move.readySince)}. Approve it or tell Destin what to change.
+                  {formatInstantDay(move.readySince)}. Approve it or tell Destin what to change.
                 </p>
               </div>
               <div className="po-move__actions">
@@ -233,7 +232,7 @@ export function ActivityPanel({ items }: { items: ActivityItem[] }) {
           {items.map((item) => (
             <li key={item.id} className="po-activity__item">
               <p className="lbl tab">
-                <time dateTime={item.at.toISOString()}>{formatShortDate(item.at)}</time>
+                <time dateTime={item.at.toISOString()}>{formatInstantDay(item.at)}</time>
               </p>
               <p>{item.text}</p>
             </li>

@@ -1,25 +1,15 @@
 import { APPLICATION_SITE_TYPE_LABELS } from "@/lib/client-work/types";
-import { formatCalendarDate } from "@/lib/dates/calendar";
+import { formatCalendarDate, formatInstantDay } from "@/lib/dates/calendar";
 import type { ApplicationSiteType } from "@/lib/generated/prisma/enums";
 
 /**
  * Formatting and milestone-state helpers shared by the portal overview (P01)
  * and project pages (P03, P04). Date-only values (target, start and due
- * dates) go through `formatCalendarDate`, so they never shift with the
- * server's time zone; `formatShortDate` is for timestamps only.
+ * dates) go through `formatCalendarDate` and timestamps (approved, created)
+ * through `formatInstantDay`, so neither shifts with the server's time zone.
  */
 
 export { formatCalendarDate };
-
-const shortDate = new Intl.DateTimeFormat("en-US", {
-  month: "short",
-  day: "numeric",
-});
-
-/** "Nov 13" for a timestamp (approved, created), in the server's zone. */
-export function formatShortDate(date: Date): string {
-  return shortDate.format(date);
-}
 
 /** "$2,400.00" */
 export function formatMoney(amount: string | null, currency: string): string | null {
@@ -80,7 +70,7 @@ export interface TrackMilestone {
 export function trackCaption(m: TrackMilestone): { text: string; strong: boolean } {
   if (m.status === "APPROVED") {
     return {
-      text: m.approvedAt ? `Approved ${formatShortDate(m.approvedAt)}` : "Approved",
+      text: m.approvedAt ? `Approved ${formatInstantDay(m.approvedAt)}` : "Approved",
       strong: false,
     };
   }

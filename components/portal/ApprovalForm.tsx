@@ -3,6 +3,7 @@
 import { useEffect, useEffectEvent, useState, type FormEvent } from "react";
 
 import { HexMark } from "@/components/portal/project/HexMark";
+import { formatInstantDay } from "@/lib/dates/calendar";
 import {
   approveMilestoneAction,
   requestMilestoneChangesAction,
@@ -21,7 +22,6 @@ export interface ReviewMilestone {
 }
 
 interface ApprovalFormProps {
-  clientRelationshipId: string;
   /** Milestones ready for review that need the client's approval. */
   milestones: ReviewMilestone[];
   /** Open the "What should change?" form for this milestone on load. */
@@ -32,19 +32,16 @@ type Outcome =
   | { kind: "approved"; at: Date; milestone: ReviewMilestone }
   | { kind: "changes"; milestone: ReviewMilestone };
 
-const dayFormat = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
-
 /**
  * Milestone review cards (P04 ready-for-review card, P05 review form).
  *
- * Approve shows an undo toast and only calls the approveMilestone server
+ * Approve shows an undo toast and only calls the approve server
  * action after 8 seconds. Undo inside the window, or leaving the page,
  * cancels it and nothing is sent. Request changes sends at once. The outcome
  * of a decision is kept here, so the card still reads "Approved by you" after
  * the server re-renders the page without this milestone up for review.
  */
 export function ApprovalForm({
-  clientRelationshipId,
   milestones,
   openChangesFor = null,
 }: ApprovalFormProps) {
@@ -57,7 +54,7 @@ export function ApprovalForm({
   const sendApproval = useEffectEvent(async (milestone: ReviewMilestone) => {
     setScheduled(null);
     setBusy(milestone.id);
-    const result = await approveMilestoneAction(milestone.id, clientRelationshipId);
+    const result = await approveMilestoneAction(milestone.id);
     setBusy(null);
     if (result.success) {
       setOutcomes((prev) => ({
@@ -101,11 +98,7 @@ export function ApprovalForm({
     const note = String(new FormData(event.currentTarget).get("note") ?? "");
     clearError(milestone.id);
     setBusy(milestone.id);
-    const result = await requestMilestoneChangesAction(
-      milestone.id,
-      clientRelationshipId,
-      note,
-    );
+    const result = await requestMilestoneChangesAction(milestone.id, note);
     setBusy(null);
     if (result.success) {
       setChangesOpen(null);
@@ -150,7 +143,7 @@ export function ApprovalForm({
               </div>
               <div className="pp-review__body">
                 <p className="pp-review__done" role="status">
-                  Approved by you, {dayFormat.format(outcome.at)}
+                  Approved by you, {formatInstantDay(outcome.at)}
                 </p>
               </div>
             </section>
@@ -217,6 +210,7 @@ export function ApprovalForm({
                     className="textarea"
                     rows={4}
                     required
+                    maxLength={4000}
                     autoFocus
                     disabled={isBusy}
                     aria-describedby={`${noteId}-help`}

@@ -111,12 +111,20 @@ export async function claimInvitedMemberships(clerkUserId: string): Promise<numb
     }
 
     // Invited again after the removal: reactivate the old row and retire the
-    // invite instead of duplicating the person.
-    await prisma.$transaction([
-      prisma.clientUser.update({ where: { id: prior.id }, data: { status: "ACTIVE" } }),
-      prisma.clientUser.update({ where: { id: invite.id }, data: { status: "REMOVED" } }),
-    ]);
-    claimed += 1;
+    // invite instead of duplicating the person. Both writes are conditional,
+    // so an invite the admin withdrew in the meantime reactivates nothing.
+    claimed += await prisma.$transaction(async (tx) => {
+      const retired = await tx.clientUser.updateMany({
+        where: { id: invite.id, status: "INVITED" },
+        data: { status: "REMOVED" },
+      });
+      if (retired.count === 0) return 0;
+      const reactivated = await tx.clientUser.updateMany({
+        where: { id: prior.id, status: "REMOVED" },
+        data: { status: "ACTIVE" },
+      });
+      return reactivated.count;
+    });
   }
   return claimed;
 }

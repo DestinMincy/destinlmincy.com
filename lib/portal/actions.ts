@@ -1,27 +1,32 @@
 "use server";
 
-import { auth, currentUser } from "@clerk/nextjs/server";
+import { currentUser } from "@clerk/nextjs/server";
 import { revalidatePath } from "next/cache";
 
-import { findClientMembershipByClerkUserId } from "@/lib/auth/client-membership";
 import type { MilestoneApprovalResult } from "@/lib/milestones/queries";
 import { addMilestoneApproval } from "@/lib/milestones/queries";
 import { queueNotification } from "@/lib/notifications/dispatch";
 import { notifyAdminOfMilestoneDecision } from "@/lib/notifications/events";
+import { getPortalMembership } from "@/lib/portal/membership";
 
-async function getAuthenticatedClientMembership(
-  clientRelationshipId: string,
-): Promise<
-  | { ok: true; clerkUserId: string; actorName: string | null }
+/** Longest change-request note accepted; the textarea carries the same limit. */
+const MAX_NOTE_LENGTH = 4000;
+
+type ActionResult = { success: boolean; error?: string };
+
+/**
+ * Who is acting, from the session alone: the relationship is the signed-in
+ * user's own membership, never a value the browser sent.
+ */
+async function getClientActor(): Promise<
+  | { ok: true; clerkUserId: string; clientRelationshipId: string; actorName: string | null }
   | { ok: false; error: string }
 > {
-  const { userId } = await auth();
+  const { userId, membership } = await getPortalMembership();
   if (!userId) {
     return { ok: false, error: "You must be signed in." };
   }
-
-  const membership = await findClientMembershipByClerkUserId(userId);
-  if (!membership || membership.clientRelationshipId !== clientRelationshipId) {
+  if (!membership) {
     return { ok: false, error: "You do not have access to this relationship." };
   }
 
@@ -31,7 +36,12 @@ async function getAuthenticatedClientMembership(
       ? [user.firstName, user.lastName].filter(Boolean).join(" ") || null
       : null;
 
-  return { ok: true, clerkUserId: userId, actorName };
+  return {
+    ok: true,
+    clerkUserId: userId,
+    clientRelationshipId: membership.clientRelationshipId,
+    actorName,
+  };
 }
 
 /**
@@ -63,156 +73,80 @@ function describeApprovalRejection(
   }
 }
 
-export interface MilestoneApprovalState {
-  status: "idle" | "error" | "success";
-  error?: string;
-}
-
-export interface MilestoneChangesRequestState {
-  status: "idle" | "error" | "success";
-  errors: Partial<Record<"note", string>>;
-  formError?: string;
-}
-
 /**
- * Approves a milestone on behalf of the authenticated client user.
- * The user must belong to the clientRelationshipId.
+ * Records the client's decision on a milestone of their own relationship and
+ * queues the admin email. Server Action arguments arrive unchecked, so the
+ * id's type is verified here.
  */
-export async function approveMilestone(
-  milestoneId: string,
-  clientRelationshipId: string,
-): Promise<MilestoneApprovalState> {
-  const auth = await getAuthenticatedClientMembership(clientRelationshipId);
-  if (!auth.ok) {
-    return { status: "error", error: auth.error };
+async function recordDecision(
+  milestoneId: unknown,
+  decision: { action: "APPROVED" } | { action: "CHANGES_REQUESTED"; note: string },
+): Promise<ActionResult> {
+  const actor = await getClientActor();
+  if (!actor.ok) {
+    return { success: false, error: actor.error };
   }
+  if (typeof milestoneId !== "string") {
+    return { success: false, error: "That milestone is no longer available." };
+  }
+  const { clientRelationshipId, actorName } = actor;
 
   let result: MilestoneApprovalResult;
   try {
     result = await addMilestoneApproval({
       milestoneId,
       clientRelationshipId,
-      actorClerkUserId: auth.clerkUserId,
-      actorName: auth.actorName,
-      action: "APPROVED",
+      actorClerkUserId: actor.clerkUserId,
+      actorName,
+      ...decision,
     });
   } catch (error: unknown) {
-    console.error("Failed to record milestone approval", error);
-    return { status: "error", error: "Something went wrong. Try again." };
+    console.error("Failed to record milestone decision", error);
+    return { success: false, error: "Something went wrong. Try again." };
   }
 
   if (result.status !== "recorded") {
     // The milestone was not eligible, so nothing was written.
-    return { status: "error", error: describeApprovalRejection(result) };
+    return { success: false, error: describeApprovalRejection(result) };
   }
 
-  // "Destin will be notified" (Unit 17 R9). After the response; never fails this.
-  queueNotification("milestone approved", () =>
-    notifyAdminOfMilestoneDecision(clientRelationshipId, milestoneId, {
-      action: "APPROVED",
-      actorName: auth.actorName,
-    }),
+  // "Destin will be notified" / "Destin sees this right away" (Unit 17 R9).
+  // After the response; never fails this.
+  queueNotification(
+    decision.action === "APPROVED" ? "milestone approved" : "changes requested",
+    () =>
+      notifyAdminOfMilestoneDecision(clientRelationshipId, milestoneId, {
+        ...decision,
+        actorName,
+      }),
   );
 
   revalidatePath(`/portal/projects`);
-  return { status: "success" };
+  return { success: true };
+}
+
+/** Approves a milestone on behalf of the signed-in client user. */
+export async function approveMilestoneAction(milestoneId: string): Promise<ActionResult> {
+  return recordDecision(milestoneId, { action: "APPROVED" });
 }
 
 /**
- * Records a changes-requested action on a milestone on behalf of the
- * authenticated client user. Requires a note explaining what changes
- * are needed.
+ * Sends a milestone back with the client's note on what should change. The
+ * note is required and capped.
  */
-export async function requestMilestoneChanges(
-  milestoneId: string,
-  clientRelationshipId: string,
-  _prevState: MilestoneChangesRequestState,
-  formData: FormData,
-): Promise<MilestoneChangesRequestState> {
-  const membership = await getAuthenticatedClientMembership(clientRelationshipId);
-  if (!membership.ok) {
-    return { status: "error", errors: {}, formError: membership.error };
-  }
-
-  const rawNote = formData.get("note");
-  const note = typeof rawNote === "string" ? rawNote.trim() : "";
-
-  if (!note) {
-    return {
-      status: "error",
-      errors: { note: "A note explaining the requested changes is required." },
-    };
-  }
-
-  let result: MilestoneApprovalResult;
-  try {
-    result = await addMilestoneApproval({
-      milestoneId,
-      clientRelationshipId,
-      actorClerkUserId: membership.clerkUserId,
-      actorName: membership.actorName,
-      action: "CHANGES_REQUESTED",
-      note,
-    });
-  } catch (error: unknown) {
-    console.error("Failed to record milestone changes request", error);
-    return {
-      status: "error",
-      errors: {},
-      formError: "Something went wrong. Try again.",
-    };
-  }
-
-  if (result.status !== "recorded") {
-    return {
-      status: "error",
-      errors: {},
-      formError: describeApprovalRejection(result),
-    };
-  }
-
-  // "Destin sees this right away" (Unit 17 R9), with the client's note.
-  queueNotification("changes requested", () =>
-    notifyAdminOfMilestoneDecision(clientRelationshipId, milestoneId, {
-      action: "CHANGES_REQUESTED",
-      actorName: membership.actorName,
-      note,
-    }),
-  );
-
-  revalidatePath(`/portal/projects`);
-  return { status: "success", errors: {} };
-}
-
-// ── Portal component action adapters ─────────────────────────────────────────
-// These wrappers expose the simple { success, error? } shape that
-// ApprovalForm.tsx calls from the client.
-
-export async function approveMilestoneAction(
-  milestoneId: string,
-  clientRelationshipId: string,
-): Promise<{ success: boolean; error?: string }> {
-  const result = await approveMilestone(milestoneId, clientRelationshipId);
-  if (result.status === "success") return { success: true };
-  return { success: false, error: result.error };
-}
-
 export async function requestMilestoneChangesAction(
   milestoneId: string,
-  clientRelationshipId: string,
-  notes: string,
-): Promise<{ success: boolean; error?: string }> {
-  const formData = new FormData();
-  formData.set("note", notes);
-  const result = await requestMilestoneChanges(
-    milestoneId,
-    clientRelationshipId,
-    { status: "idle", errors: {} },
-    formData,
-  );
-  if (result.status === "success") return { success: true };
-  return {
-    success: false,
-    error: result.formError ?? result.errors.note ?? "Something went wrong.",
-  };
+  rawNote: string,
+): Promise<ActionResult> {
+  const note = typeof rawNote === "string" ? rawNote.trim() : "";
+  if (!note) {
+    return {
+      success: false,
+      error: "A note explaining the requested changes is required.",
+    };
+  }
+  if (note.length > MAX_NOTE_LENGTH) {
+    return { success: false, error: "A note can be 4,000 characters at most." };
+  }
+  return recordDecision(milestoneId, { action: "CHANGES_REQUESTED", note });
 }

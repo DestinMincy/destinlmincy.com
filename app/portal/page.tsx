@@ -57,7 +57,7 @@ export default async function PortalPage() {
 
   const now = new Date();
   const firstName = user?.firstName?.trim();
-  const hello = firstName ? `${greeting(now.getHours())}, ${firstName}.` : `${greeting(now.getHours())}.`;
+  const hello = firstName ? `${greeting(now)}, ${firstName}.` : `${greeting(now)}.`;
 
   if (!overview) {
     return (

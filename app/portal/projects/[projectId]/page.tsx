@@ -69,7 +69,6 @@ export default async function PortalProjectDetailPage({
     notFound();
   }
 
-  const { clientRelationshipId } = membership;
   const query = (await searchParams) ?? {};
   const openChangesFor = typeof query.changes === "string" ? query.changes : null;
 
@@ -122,7 +121,6 @@ export default async function PortalProjectDetailPage({
           {/* The review cards appear only while a milestone is up for the
               client's review. The server enforces the same rule. */}
           <ApprovalForm
-            clientRelationshipId={clientRelationshipId}
             milestones={reviews}
             openChangesFor={openChangesFor}
           />

@@ -1,8 +1,11 @@
+import { formatMoney, isClientReview } from "@/components/portal/project/format";
 import {
-  formatMoney,
-  formatShortDate,
-  isClientReview,
-} from "@/components/portal/project/format";
+  BUSINESS_TIME_ZONE,
+  businessDayKey,
+  businessToday,
+  calendarDateKey,
+  formatInstantDay,
+} from "@/lib/dates/calendar";
 import type { PortalOverview, PortalProjectSummary } from "@/lib/portal/queries";
 
 /**
@@ -69,7 +72,15 @@ export function buildMoves(overview: PortalOverview): Move[] {
   return moves;
 }
 
-export function greeting(hour: number): string {
+const businessHour = new Intl.DateTimeFormat("en-US", {
+  hour: "numeric",
+  hourCycle: "h23",
+  timeZone: BUSINESS_TIME_ZONE,
+});
+
+/** The greeting for the time of day in the business zone, not the server's. */
+export function greeting(now: Date): string {
+  const hour = Number(businessHour.format(now));
   if (hour < 12) return "Good morning";
   if (hour < 18) return "Good afternoon";
   return "Good evening";
@@ -181,25 +192,26 @@ export function lastUpdateFromDestin(overview: PortalOverview): Date | null {
   return latest;
 }
 
-const clock = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" });
+const clock = new Intl.DateTimeFormat("en-US", {
+  hour: "numeric",
+  minute: "2-digit",
+  timeZone: BUSINESS_TIME_ZONE,
+});
 
-function sameDay(a: Date, b: Date): boolean {
-  return (
-    a.getFullYear() === b.getFullYear() &&
-    a.getMonth() === b.getMonth() &&
-    a.getDate() === b.getDate()
-  );
-}
+const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** "today, 2:14 p.m.", "yesterday, 9:05 a.m." or "Nov 13". */
+/**
+ * "today, 2:14 p.m.", "yesterday, 9:05 a.m." or "Nov 13", all read in the
+ * business zone.
+ */
 export function formatLastUpdate(at: Date, now: Date): string {
   const time = clock
     .format(at)
     .replace(/\s*AM$/u, " a.m.")
     .replace(/\s*PM$/u, " p.m.");
-  if (sameDay(at, now)) return `today, ${time}`;
-  const yesterday = new Date(now);
-  yesterday.setDate(now.getDate() - 1);
-  if (sameDay(at, yesterday)) return `yesterday, ${time}`;
-  return formatShortDate(at);
+  const day = businessDayKey(at);
+  if (day === businessDayKey(now)) return `today, ${time}`;
+  const yesterday = calendarDateKey(new Date(businessToday(now).getTime() - DAY_MS));
+  if (day === yesterday) return `yesterday, ${time}`;
+  return formatInstantDay(at);
 }
