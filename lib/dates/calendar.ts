@@ -67,6 +67,20 @@ export function businessToday(now: Date = new Date()): Date {
 }
 
 /**
+ * The day `count` working days (Monday to Friday) after the business-zone day
+ * at `now`, in date-only form. Format it with `timeZone: "UTC"`.
+ */
+export function addWorkingDays(count: number, now: Date = new Date()): Date {
+  const date = businessToday(now);
+  for (let added = 0; added < count; ) {
+    date.setUTCDate(date.getUTCDate() + 1);
+    const day = date.getUTCDay();
+    if (day !== 0 && day !== 6) added += 1;
+  }
+  return date;
+}
+
+/**
  * True once a date-only value's day has ended in the business zone. All
  * through the day itself this is false: something due today is not late.
  */

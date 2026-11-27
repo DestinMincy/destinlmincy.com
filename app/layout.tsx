@@ -1,5 +1,4 @@
 import type { Metadata, Viewport } from "next";
-import Script from "next/script";
 import type { ReactNode } from "react";
 
 import "@/app/styles/tokens.css";
@@ -50,9 +49,9 @@ export const viewport: Viewport = {
 };
 
 /**
- * Root document: theme bootstrap (no flash, System follows the OS live) and
- * Clerk (wording per boards M12 and M13: lib/auth/clerk-localization.ts).
- * Each surface (marketing, portal, admin) owns its own shell.
+ * Root document: theme bootstrap (no flash, System follows the OS live), the
+ * shared styles and the skip link. Each surface (marketing, portal, admin)
+ * owns its own shell, and Clerk loads only in the layouts that use it.
  */
 export default function RootLayout({
   children,
@@ -62,11 +61,9 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
-        <Script
-          id="theme-init"
-          strategy="beforeInteractive"
-          dangerouslySetInnerHTML={{ __html: THEME_BOOTSTRAP_SCRIPT }}
-        />
+        {/* A plain inline script runs while the HTML is parsed, before first
+            paint. next/script would queue it behind Next's own bundle. */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_BOOTSTRAP_SCRIPT }} />
       </head>
       <body>
         <a className="skip-link" href="#main">

@@ -3,20 +3,22 @@
 import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { HexIcon } from "@/components/marketing/home/HexIcon";
+import { addWorkingDays } from "@/lib/dates/calendar";
 import { site } from "@/lib/site";
 
 const FORMSPREE_ACTION = `https://formspree.io/f/${site.formspreeFormId}`;
 
-/** Two business days from now (weekends skipped), e.g. "Thursday, November 20". */
-function replyByDate(from = new Date()): string {
-  const date = new Date(from);
-  let added = 0;
-  while (added < 2) {
-    date.setDate(date.getDate() + 1);
-    const day = date.getDay();
-    if (day !== 0 && day !== 6) added += 1;
-  }
-  return date.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
+/**
+ * Two working days from now, e.g. "Thursday, November 20". Counted in the
+ * business zone, not the visitor's: the promise is about Destin's days.
+ */
+function replyByDate(): string {
+  return addWorkingDays(2).toLocaleDateString("en-US", {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+    timeZone: "UTC",
+  });
 }
 
 type FormspreeFormProps = {

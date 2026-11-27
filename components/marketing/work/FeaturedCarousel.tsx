@@ -38,7 +38,7 @@ function subscribeReducedMotion(onChange: () => void) {
 /**
  * Featured work carousel (M03, M01). Full-bleed slide art, one slide visible.
  * It moves to the next project every 5 seconds (owner decision). Rotation
- * pauses while the pointer is over it or focus is inside it, stops for good
+ * pauses while the pointer is over it or keyboard focus is inside it, stops for good
  * with the Pause button (WCAG 2.2.2), and never starts for visitors who
  * prefer reduced motion. Any manual change restarts the 5 seconds. Visitors
  * can also step with the prev/next buttons, or the project tabs (desktop)
@@ -76,13 +76,21 @@ export function FeaturedCarousel({
 
   useEffect(() => {
     if (!rotating) return;
-    // Keyed on `index`, so a manual change restarts the 5 seconds.
-    const timer = window.setTimeout(() => {
+    // Keyed on `index`, so a manual change restarts the 5 seconds. An interval,
+    // not a timeout: a tick skipped in a background tab leaves `index` as it
+    // was, so a timeout would never be set again.
+    const timer = window.setInterval(() => {
       // A background tab does not advance; the visitor sees each slide.
       if (document.visibilityState === "visible") setIndex((i) => (i + 1) % count);
     }, ADVANCE_MS);
-    return () => window.clearTimeout(timer);
+    return () => window.clearInterval(timer);
   }, [rotating, index, count]);
+
+  // Keyboard focus only: a mouse click leaves focus on the clicked control,
+  // which would otherwise pause rotation until the visitor clicks elsewhere.
+  function onFocus(event: FocusEvent<HTMLElement>) {
+    if (event.target.matches(":focus-visible")) setFocused(true);
+  }
 
   function onBlur(event: FocusEvent<HTMLElement>) {
     if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false);
@@ -109,7 +117,7 @@ export function FeaturedCarousel({
       aria-label={label}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
-      onFocus={() => setFocused(true)}
+      onFocus={onFocus}
       onBlur={onBlur}
     >
       {/* Announce slide changes only when the visitor makes them, not on

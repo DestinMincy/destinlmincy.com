@@ -74,6 +74,15 @@ test("the business day is the New York day", () => {
   assert.equal(calendar.businessToday(evening).toISOString(), "2026-11-18T00:00:00.000Z");
 });
 
+test("working days are counted from the New York day and skip weekends", () => {
+  const iso = (now: string) => calendar.addWorkingDays(2, utc(now)).toISOString().slice(0, 10);
+  // 8:00 p.m. Eastern on Thursday Nov 26 (already Friday in UTC): Friday, Monday.
+  assert.equal(iso("2026-11-27T01:00:00Z"), "2026-11-30");
+  // Friday and Saturday both land on Tuesday.
+  assert.equal(iso("2026-11-27T15:00:00Z"), "2026-12-01");
+  assert.equal(iso("2026-11-28T15:00:00Z"), "2026-12-01");
+});
+
 test("the business month starts at New York midnight on the first", () => {
   // EDT (UTC-4) on Oct 1, EST (UTC-5) on Dec 1.
   assert.equal(
