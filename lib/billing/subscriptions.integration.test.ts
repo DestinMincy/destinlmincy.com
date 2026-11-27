@@ -138,7 +138,7 @@ function input() {
   return {
     clientRelationshipId: relationshipId,
     recordId,
-    viewerEmail: "viewer@example.test",
+    viewerEmail: async () => "viewer@example.test",
     appUrl: "http://localhost:3000/",
   };
 }
@@ -342,6 +342,25 @@ test("delete expires the open session first, and refuses once the client has pai
   const result = await deleteAwaitingSubscription(fake.stripe, relationshipId, recordId);
   assert.equal(result.status, "billing-started");
   assert.equal((await row()).stripeSubscriptionId, `sub_${prefix}_late`);
+  // Once billing has started, the record itself refuses a delete.
+  assert.equal(
+    (await deleteAwaitingSubscription(fake.stripe, relationshipId, recordId)).status,
+    "not-awaiting",
+  );
+});
+
+test("a slower, older sync never overwrites a newer one", async () => {
+  const id = `sub_${prefix}_stale`;
+  const newer = new Date();
+  const older = new Date(newer.getTime() - 5_000);
+  await applyStripeSubscription(subscription(id, meta(), "past_due"), newer);
+
+  // The older read lands last: it is dropped, and still reports the record.
+  const result = await applyStripeSubscription(subscription(id, meta()), older);
+  assert.deepEqual(result, { status: "synced", recordId });
+  const saved = await row();
+  assert.equal(saved.status, "PAST_DUE");
+  assert.equal(saved.stripeSyncedAt?.getTime(), newer.getTime());
 });
 
 test("Cancel subscription opens Stripe's cancel step for this client's subscription only", async () => {

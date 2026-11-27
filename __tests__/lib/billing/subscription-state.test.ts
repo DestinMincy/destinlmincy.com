@@ -90,6 +90,35 @@ test("amount input accepts dollars and cents and refuses anything else", () => {
   }
 });
 
+test("amounts stop at Stripe's $999,999.99 maximum", () => {
+  assert.equal(parseSubscriptionAmount("999,999.99"), 99_999_999);
+  assert.equal(parseSubscriptionAmount("1000000"), null);
+  assert.equal(parseSubscriptionAmount("1,000,000.00"), null);
+});
+
+test("a legacy override canceled by the client reads as ending, then ended", () => {
+  const overridden = { status: "OVERRIDDEN", cancelAtPeriodEnd: true };
+  assert.deepEqual(resolveSubscriptionDisplay({ ...overridden, currentPeriodEndsAt: FUTURE }, NOW), {
+    active: true,
+    reason: "ENDING",
+  });
+  assert.deepEqual(resolveSubscriptionDisplay({ ...overridden, currentPeriodEndsAt: null }, NOW), {
+    active: true,
+    reason: "ENDING",
+  });
+  assert.deepEqual(resolveSubscriptionDisplay({ ...overridden, currentPeriodEndsAt: PAST }, NOW), {
+    active: false,
+    reason: "PAID_PERIOD_ENDED",
+  });
+  assert.deepEqual(
+    resolveSubscriptionDisplay(
+      { status: "OVERRIDDEN", cancelAtPeriodEnd: false, currentPeriodEndsAt: PAST },
+      NOW,
+    ),
+    { active: true, reason: "ADMIN_OVERRIDE" },
+  );
+});
+
 test("price reads as amount a month or a year, and is empty for a legacy record", () => {
   assert.equal(formatSubscriptionPrice({ amountCents: 4500, currency: "USD", billingInterval: "MONTH" }), "$45.00 a month");
   assert.equal(formatSubscriptionPrice({ amountCents: 120000, currency: "USD", billingInterval: "YEAR" }), "$1,200.00 a year");

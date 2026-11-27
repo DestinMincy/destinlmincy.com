@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { findClientMembershipByClerkUserId } from "@/lib/auth/client-membership";
-import { clientCancelRoute } from "@/lib/billing/subscription-state";
+import { clientCancelRoute, errorMessage } from "@/lib/billing/subscription-state";
 import {
   cancelLegacySubscription,
   getStripe,
@@ -38,10 +38,6 @@ async function clientMembership() {
   return membership;
 }
 
-function message(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
 /** "Set up payment": opens Stripe Checkout for one Awaiting payment subscription. */
 export async function startSubscriptionCheckoutAction(subscriptionId: string): Promise<void> {
   const membership = await clientMembership();
@@ -51,17 +47,16 @@ export async function startSubscriptionCheckoutAction(subscriptionId: string): P
   let url: string | null = null;
   let outcome = "error";
   try {
-    const viewerEmail = (await currentUser())?.primaryEmailAddress?.emailAddress ?? "";
     const result = await startSubscriptionCheckout(stripe, {
       clientRelationshipId: membership.clientRelationshipId,
       recordId: subscriptionId,
-      viewerEmail,
+      viewerEmail: async () => (await currentUser())?.primaryEmailAddress?.emailAddress ?? "",
       appUrl: appUrl(),
     });
     if (result.status === "redirect") url = result.url;
     else outcome = result.status;
   } catch (error: unknown) {
-    console.error("Failed to start subscription checkout", message(error));
+    console.error("Failed to start subscription checkout", errorMessage(error));
   }
   // redirect() throws, so it stays outside the try.
   redirect(url ?? `${PAGE}?billing=${outcome}`);
@@ -73,8 +68,10 @@ export async function startSubscriptionCheckoutAction(subscriptionId: string): P
  * cancelling that one. Either way the client comes back to
  * `?billing=updated`, which re-syncs the page.
  */
-async function openPortal(cancelRecordId?: string): Promise<void> {
-  const membership = await clientMembership();
+async function openPortal(
+  membership: { clientRelationshipId: string },
+  cancelRecordId?: string,
+): Promise<void> {
   const stripe = getStripe();
   if (!stripe) redirect(`${PAGE}?billing=unavailable`);
 
@@ -87,14 +84,14 @@ async function openPortal(cancelRecordId?: string): Promise<void> {
       cancelRecordId,
     );
   } catch (error: unknown) {
-    console.error("Failed to open the billing portal", message(error));
+    console.error("Failed to open the billing portal", errorMessage(error));
   }
   redirect(url ?? `${PAGE}?billing=error`);
 }
 
 /** "Manage billing" and "Update card". */
 export async function openBillingPortalAction(): Promise<void> {
-  await openPortal();
+  await openPortal(await clientMembership());
 }
 
 /**
@@ -117,7 +114,7 @@ export async function cancelSubscriptionAction(subscriptionId: string): Promise<
   const route = record ? clientCancelRoute(record) : null;
 
   if (route === "stripe") {
-    await openPortal(subscriptionId);
+    await openPortal(membership, subscriptionId);
     return;
   }
 
@@ -131,7 +128,7 @@ export async function cancelSubscriptionAction(subscriptionId: string): Promise<
       }
       outcome = "canceled";
     } catch (error: unknown) {
-      console.error("Failed to cancel the subscription", message(error));
+      console.error("Failed to cancel the subscription", errorMessage(error));
     }
   }
   revalidatePath(PAGE);

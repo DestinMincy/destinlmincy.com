@@ -18,13 +18,14 @@ const subscriptionReference = prismaModel("create", "updateMany");
 const clientRelationship = prismaModel("findUnique");
 
 const queueNotification = mock.fn<(what: string, send: () => Promise<unknown>) => void>();
+const deleteAwaitingSubscription = mock.fn<(...args: unknown[]) => Promise<{ status: string }>>();
 
 neutraliseServerOnly();
 mockPackage("@/lib/auth/require-admin", { getAdminUser });
 // The Stripe module and emails are covered by their own tests.
 mockPackage("@/lib/billing/subscriptions", {
   getStripe: () => null,
-  deleteAwaitingSubscription: async () => ({ status: "deleted" }),
+  deleteAwaitingSubscription,
   setCancelAtPeriodEnd: async () => ({ status: "synced", recordId: "sub-1" }),
   syncSubscriptionRecord: async () => ({ status: "synced", recordId: "sub-1" }),
 });
@@ -42,6 +43,7 @@ type Actions = typeof import(
 
 let createSubscriptionAction: Actions["createSubscriptionAction"];
 let updateSubscriptionAction: Actions["updateSubscriptionAction"];
+let deleteSubscriptionAction: Actions["deleteSubscriptionAction"];
 
 const IDLE_STATE = { status: "idle" as const, errors: {} };
 const REL_ID = "rel-1";
@@ -54,7 +56,7 @@ function makeForm(fields: Record<string, string>): FormData {
 }
 
 before(async () => {
-  ({ createSubscriptionAction, updateSubscriptionAction } = await import(
+  ({ createSubscriptionAction, updateSubscriptionAction, deleteSubscriptionAction } = await import(
     "@/app/admin/relationships/[id]/subscriptions/actions"
   ));
 });
@@ -294,4 +296,40 @@ test("update: returns formError when prisma throws", async () => {
   assert.equal(result.status, "error");
   assert.ok(result.formError);
   assert.equal(redirect.mock.calls.length, 0);
+});
+
+// ─── deleteSubscriptionAction ──────────────────────────────────────────────
+
+test("delete: one library call decides, and each outcome keeps its message", async () => {
+  const outcomes: [string, "done" | "error", RegExp][] = [
+    ["deleted", "done", /Deleted/],
+    ["not-awaiting", "error", /Billing has started/],
+    ["billing-started", "error", /just set up payment/],
+    ["not-found", "error", /no longer exists/],
+  ];
+  for (const [status, expected, text] of outcomes) {
+    deleteAwaitingSubscription.mock.resetCalls();
+    deleteAwaitingSubscription.mock.mockImplementation(async () => ({ status }));
+    const result = await deleteSubscriptionAction(REL_ID, SUB_ID, { status: "idle" });
+    assert.equal(result.status, expected, status);
+    assert.match(result.message ?? "", text);
+    assert.deepEqual(deleteAwaitingSubscription.mock.calls[0]!.arguments.slice(1), [REL_ID, SUB_ID]);
+  }
+});
+
+test("delete: a Stripe failure (an expire that did not go through) deletes nothing and says so", async () => {
+  deleteAwaitingSubscription.mock.mockImplementation(async () => {
+    throw new Error("expire failed");
+  });
+  const result = await deleteSubscriptionAction(REL_ID, SUB_ID, { status: "idle" });
+  assert.equal(result.status, "error");
+  assert.match(result.message ?? "", /Stripe/);
+});
+
+test("delete: refuses non-admins before anything is read", async () => {
+  getAdminUser.mock.mockImplementation(async () => null);
+  deleteAwaitingSubscription.mock.resetCalls();
+  const result = await deleteSubscriptionAction(REL_ID, SUB_ID, { status: "idle" });
+  assert.equal(result.status, "error");
+  assert.equal(deleteAwaitingSubscription.mock.callCount(), 0);
 });

@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { getAdminUser } from "@/lib/auth/require-admin";
-import { isStripeBilled, parseSubscriptionAmount } from "@/lib/billing/subscription-state";
+import { errorMessage, parseSubscriptionAmount } from "@/lib/billing/subscription-state";
 import {
   deleteAwaitingSubscription,
   getStripe,
@@ -28,10 +28,6 @@ function revalidateSubscriptions(clientRelationshipId: string) {
   revalidatePath(subPath(clientRelationshipId));
   revalidatePath("/admin/subscriptions");
   revalidatePath("/portal/subscriptions");
-}
-
-function message(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 export interface SubscriptionFormState {
@@ -145,7 +141,7 @@ export async function createSubscriptionAction(
     });
     createdId = created.id;
   } catch (error: unknown) {
-    console.error("Failed to create subscription", message(error));
+    console.error("Failed to create subscription", errorMessage(error));
     return { status: "error", errors: {}, formError: "Something went wrong. Try again.", values };
   }
 
@@ -205,7 +201,7 @@ export async function updateSubscriptionAction(
       };
     }
   } catch (error: unknown) {
-    console.error("Failed to update subscription", message(error));
+    console.error("Failed to update subscription", errorMessage(error));
     return { status: "error", errors: {}, formError: "Something went wrong. Try again." };
   }
 
@@ -240,7 +236,7 @@ export async function syncSubscriptionAction(
         return { status: "error", message: "Stripe has no subscription for this record." };
     }
   } catch (error: unknown) {
-    console.error("Failed to sync subscription", message(error));
+    console.error("Failed to sync subscription", errorMessage(error));
     return { status: "error", message: STRIPE_FAILED };
   }
 }
@@ -267,7 +263,7 @@ export async function setCancelAtPeriodEndAction(
     }
     return { status: "error", message: "This subscription isn’t billed through Stripe yet." };
   } catch (error: unknown) {
-    console.error("Failed to change subscription cancellation", message(error));
+    console.error("Failed to change subscription cancellation", errorMessage(error));
     return { status: "error", message: STRIPE_FAILED };
   }
 }
@@ -283,17 +279,11 @@ export async function deleteSubscriptionAction(
 ): Promise<SubscriptionRowState> {
   if (!(await getAdminUser())) return { status: "error", message: NOT_AUTHORIZED };
 
-  const record = await prisma.subscriptionReference.findFirst({
-    where: { id: subscriptionId, clientRelationshipId },
-    select: { amountCents: true, status: true },
-  });
-  if (!record) return { status: "error", message: "That subscription no longer exists." };
-  if (isStripeBilled(record) && record.status !== "AWAITING_PAYMENT") {
-    return { status: "error", message: "Billing has started. Cancel it instead." };
-  }
-
   try {
     const result = await deleteAwaitingSubscription(getStripe(), clientRelationshipId, subscriptionId);
+    if (result.status === "not-awaiting") {
+      return { status: "error", message: "Billing has started. Cancel it instead." };
+    }
     revalidateSubscriptions(clientRelationshipId);
     if (result.status === "deleted") return { status: "done", message: "Deleted." };
     if (result.status === "billing-started") {
@@ -301,7 +291,7 @@ export async function deleteSubscriptionAction(
     }
     return { status: "error", message: "That subscription no longer exists." };
   } catch (error: unknown) {
-    console.error("Failed to delete subscription", message(error));
+    console.error("Failed to delete subscription", errorMessage(error));
     return { status: "error", message: STRIPE_FAILED };
   }
 }
