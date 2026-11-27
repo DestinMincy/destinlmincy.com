@@ -22,6 +22,8 @@ Move `destinlmincy.com` from the current Eleventy static site to a Next.js clien
 14. `14-blog.md` - Add repo-managed blog content, rendering, RSS, sitemap, and metadata.
 15. `15-ec2-deployment.md` - Add EC2 production deployment documentation and scripts/config.
 16. `16-legacy-cleanup.md` - Remove or archive Eleventy-only code once the Next.js app is verified.
+17. `17-site-redesign.md` - Site and app redesign.
+18. `18-stripe-subscriptions.md` - Hosting and maintenance subscriptions billed through Stripe; replaces Clerk Billing.
 
 ## Ordering Rationale
 

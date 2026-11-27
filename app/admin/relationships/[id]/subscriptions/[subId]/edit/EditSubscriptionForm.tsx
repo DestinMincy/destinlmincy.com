@@ -18,17 +18,19 @@ interface EditSubscriptionFormProps {
   serviceType: string;
   defaultValues: {
     status: string;
-    clerkSubscriptionId: string;
-    entitlementKey: string;
     currentPeriodEndsAt: string;
   };
 }
 
 const EMPTY_STATE: SubscriptionFormState = { status: "idle", errors: {} };
-const STATUSES = Object.values(SubscriptionReferenceStatus);
+// Awaiting payment belongs to Stripe-billed records only.
+const STATUSES = Object.values(SubscriptionReferenceStatus).filter(
+  (status) => status !== "AWAITING_PAYMENT",
+);
 
 /**
- * A23 edit form. "Cancel subscription" submits a separate form through the
+ * A23 edit form, for legacy (hand-entered, pre-Unit 18) records only: a
+ * Stripe-billed record gets its state from Stripe. "Cancel subscription" submits a separate form through the
  * same update action with status CANCELED and the saved values, so unsaved
  * edits in the main form are not sent with it.
  */
@@ -104,32 +106,6 @@ export function EditSubscriptionForm({
         </div>
 
         <div className="field">
-          <label htmlFor="clerkSubscriptionId">
-            Clerk subscription ID (optional)
-          </label>
-          <input
-            id="clerkSubscriptionId"
-            name="clerkSubscriptionId"
-            className="input"
-            type="text"
-            defaultValue={defaultValues.clerkSubscriptionId}
-            placeholder="sub_xxxxxxxxxxxx"
-          />
-        </div>
-
-        <div className="field">
-          <label htmlFor="entitlementKey">Entitlement key (optional)</label>
-          <input
-            id="entitlementKey"
-            name="entitlementKey"
-            className="input"
-            type="text"
-            defaultValue={defaultValues.entitlementKey}
-            placeholder="e.g. hosting-basic"
-          />
-        </div>
-
-        <div className="field">
           <label htmlFor="currentPeriodEndsAt">Current period ends</label>
           <input
             id="currentPeriodEndsAt"
@@ -184,16 +160,6 @@ export function EditSubscriptionForm({
       {defaultValues.status !== "CANCELED" ? (
         <form id={cancelFormId} action={cancelAction} hidden>
           <input type="hidden" name="status" value="CANCELED" />
-          <input
-            type="hidden"
-            name="clerkSubscriptionId"
-            value={defaultValues.clerkSubscriptionId}
-          />
-          <input
-            type="hidden"
-            name="entitlementKey"
-            value={defaultValues.entitlementKey}
-          />
           <input
             type="hidden"
             name="currentPeriodEndsAt"

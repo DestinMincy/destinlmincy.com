@@ -187,6 +187,20 @@ Technical:
   - Creating a relationship with a primary contact email attaches or invites that contact straight away (owner decision), through the same `addClientUserByEmail` path as the Portal access form. A failed invite never fails the create: the Overview shows "didn’t go out" and the form can retry.
   - `parseTemplateSnapshot` reads a missing `variables` list as empty. Unit 06 shell drafts were stored as `{ note, blocks: [] }` and crashed the template editor, which now uses the parser and shows the parse error instead of opening on unreadable content.
   - The local `destinlmincy_dev` database was 12 migrations behind (it lacked `INVITED`). It was backed up and brought current with `prisma migrate deploy`. Run that after pulling schema changes.
+- 2026-11-26, **Unit 18: Stripe subscriptions** (`context/specs/18-stripe-subscriptions.md`). Owner decisions: the card is kept on file and charged automatically; each subscription has its own price; clients can update their card and see invoices but cannot cancel; Stripe replaces Clerk Billing.
+  - Admin creates a subscription with an amount and monthly or yearly billing. It saves as Awaiting payment, and the client is emailed.
+  - The client presses Set up payment, pays on Stripe Checkout, and the portal syncs on return. The webhook at `/api/webhooks/stripe` keeps the record current after that.
+  - Admin row actions: Sync from Stripe; Cancel at period end, or Keep subscription; Delete before billing starts.
+  - "Manage billing" opens Stripe's billing portal, using an app-created configuration with card and invoices only.
+  - Migration `20261126120000_stripe_subscriptions` adds the `AWAITING_PAYMENT` status and the `STRIPE_WEBHOOK` event source, `ClientRelationship.stripeCustomerId`, and the price and Stripe fields on `subscription_references`. It drops `clerkSubscriptionId` and `entitlementKey`.
+  - Records without an amount are legacy: they keep the hand edit form and show no billing buttons.
+  - Removed `lib/billing/entitlements.ts` and the Clerk `OpenBillingButton`.
+  - New subscription form: React resets a form after its action, so submitted values now come back with errors and the form remounts. Before this, a validation error cleared every field.
+  - Verified:
+    - 7 unit tests for the status and display rules and 6 for the webhook route;
+    - 10 database tests, with a fake Stripe client, for claiming, one-session-at-a-time, mismatch protection and delete;
+    - the e2e run with `E2E_STRIPE=1` against Stripe test mode: Checkout with card 4242, portal sync to Active, billing portal without cancel, admin cancel and keep.
+  - Not verified live: webhook delivery, which needs the deployed https URL and `STRIPE_WEBHOOK_SECRET`.
 
 ## In Progress
 

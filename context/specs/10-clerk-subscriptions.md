@@ -1,5 +1,7 @@
 # Unit 10: Clerk Subscriptions
 
+> **Superseded for billing by Unit 18** (`18-stripe-subscriptions.md`, owner decision 2026-11-26): subscriptions are billed through Stripe and the Clerk subscription id and entitlement key were removed. The display-only decision below still holds.
+
 ## Goal
 
 Add hosting and maintenance subscription visibility and entitlement modeling through Clerk.

@@ -296,6 +296,9 @@ async function main() {
         serviceType: "HOSTING",
         status: "ACTIVE",
         currentPeriodEndsAt: d("2026-12-01"),
+        amountCents: 4500,
+        billingInterval: "MONTH",
+        stripeSubscriptionId: "sub_visual_hosting",
       },
       {
         clientRelationshipId: laurel.id,
@@ -303,6 +306,9 @@ async function main() {
         serviceType: "MAINTENANCE",
         status: "PAST_DUE",
         currentPeriodEndsAt: d("2026-11-01"),
+        amountCents: 12000,
+        billingInterval: "MONTH",
+        stripeSubscriptionId: "sub_visual_maintenance",
       },
     ],
   });

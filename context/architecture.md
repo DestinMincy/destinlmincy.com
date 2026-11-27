@@ -2,7 +2,7 @@
 
 ## Current State
 
-The repo is a Next.js App Router application under `app/`, `components/`, and `lib/`, with Prisma over Postgres (Docker locally, RDS when justified), private S3 for contract PDFs, DocuSign for signatures, Clerk for auth and subscription entitlements, and Stripe invoice/payment-link metadata for project payment gates. The legacy Eleventy source was removed in Unit 16. Production runs on EC2 behind Nginx under PM2; see `docs/deployment.md`.
+The repo is a Next.js App Router application under `app/`, `components/`, and `lib/`, with Prisma over Postgres (Docker locally, RDS when justified), private S3 for contract PDFs, DocuSign for signatures, Clerk for auth, Stripe for subscription billing (Unit 18), and Stripe invoice/payment-link metadata for project payment gates. The legacy Eleventy source was removed in Unit 16. Production runs on EC2 behind Nginx under PM2; see `docs/deployment.md`.
 
 ## Target Stack
 
@@ -12,7 +12,7 @@ The repo is a Next.js App Router application under `app/`, `components/`, and `l
 | Runtime | Node.js on AWS EC2 | Server-rendered app runtime |
 | Auth | Clerk | Sign-in, sign-up, sessions, user profile, protected routes |
 | Admin Access | Email allowlist in env/config for v1 | Solo-admin authorization without Clerk org overhead |
-| Subscriptions | Clerk Billing/entitlements | Hosting and maintenance subscription access |
+| Subscriptions | Stripe Billing (Checkout, billing portal, webhooks) | Hosting and maintenance subscriptions, billed by card (Unit 18) |
 | Custom Payments | Stripe invoices/payment links | Contract-specific upfront payments and deposits |
 | Signatures | DocuSign API | Signature workflow after app-owned contract generation |
 | Styling | Tailwind CSS plus CSS custom properties | Application styling while preserving brand tokens |
@@ -33,7 +33,7 @@ The repo is a Next.js App Router application under `app/`, `components/`, and `l
 - `components/editor/` - Contract template editor blocks and controls when implemented.
 - `lib/notes/` - Notes (the public blog): admin queries, validation, status rules and server actions. `lib/blog.ts` renders the public reads with remark.
 - `lib/auth/` - Clerk helpers, admin allowlist checks, relationship access checks.
-- `lib/billing/` - Clerk subscription entitlement helpers and Stripe payment-link/invoice helpers.
+- `lib/billing/` - Stripe subscription billing (`subscriptions.ts`: Customers, Checkout, sync, billing portal, webhook events; `subscription-state.ts`: pure status and display rules) and the Today Stripe connection check.
 - `lib/contracts/` - Template versioning, contract generation, PDF rendering, DocuSign orchestration.
 - `lib/storage/` - S3 object storage and signed URL helpers.
 - `lib/notifications/` - Email notifications through Amazon SES (Unit 17): client emails when something needs them (milestone ready for review, invoice attached, contract sent), admin emails on client approvals and change requests, and the manual payment reminder and milestone nudge (one per 24 hours, server-enforced). Delivery never fails the action that triggered it.
@@ -64,11 +64,11 @@ Primary relational model:
 - Generated and signed contract PDFs are S3 objects referenced by database metadata.
 - Payment gates reference Stripe invoice/payment-link identifiers or URLs. A gate belongs to a relationship and may also name a project and the contract whose terms it comes from (`contractId`, relationship-scoped compound foreign key). `paidAt` records when it was marked paid. Overdue is derived: the due day has ended in `America/New_York`.
 - Date-only values (payment due dates, milestone and project target dates, project start dates) are stored at UTC midnight and are formatted and compared as calendar dates through `lib/dates/calendar.ts`, never in the server's time zone. "Today" and "this month" for the business are New York days.
-- Subscriptions reference Clerk subscription/customer/entitlement data and optionally attach to application/site or project records.
+- Subscriptions carry their price (`amountCents`, `billingInterval`) and their Stripe subscription id, and optionally attach to application/site or project records. A relationship has one Stripe Customer (`ClientRelationship.stripeCustomerId`). Records with no amount are legacy, hand-entered before Unit 18.
 
 ## Storage Model
 
-- **Clerk**: user identity, sessions, account profile, subscription primitives and entitlement state supported by Clerk Billing.
+- **Clerk**: user identity, sessions, account profile. Clerk Billing is not used.
 - **Stripe**: invoice/payment-link/payment state for contract-specific project payments.
 - **DocuSign**: envelope workflow, signer routing, signature status, and signature completion events.
 - **PostgreSQL**: app-owned domain data, relationships, contract metadata, template versions, payment gate records, milestones, deliverables, audit-friendly records.
@@ -111,12 +111,12 @@ Primary relational model:
 - Project payment gates are contract-specific and tracked through Stripe invoice/payment-link metadata.
 - V1 project payment records are manually attached by admin.
 - Later Stripe API automation can create invoices/payment links from app data.
-- Hosting and maintenance subscriptions are Clerk-managed recurring entitlements.
+- Hosting and maintenance subscriptions are Stripe subscriptions (Unit 18, `context/specs/18-stripe-subscriptions.md`): the admin sets the price, the client sets up payment on Stripe Checkout, the card is charged automatically, and the webhook keeps the record in sync. Stripe state is only written from data read back from Stripe.
 - Subscriptions may attach to a client relationship, application/site, or project.
 - Cancellation defaults to access through the paid billing period end.
 - Admin override can extend or cut off service access for edge cases; overrides must be visible and logged.
 - **Owner decision (Unit 17): subscriptions are display only; nothing is gated until the owner defines what a subscription unlocks.** No route, download or feature checks subscription state.
-- Clerk Billing here is per user, not per organization: the app uses no Clerk organizations, billing is managed from the user profile, and the session `has({ feature })` result belongs to the signed-in user alone. A relationship can have several client users and only one of them pays, so the portal does not consult the viewer's Clerk plan. `/portal/subscriptions` shows the relationship's own `SubscriptionReference` record (status and paid period end) through `resolveSubscriptionDisplay` in `lib/billing/entitlements.ts`, the same for every client user. `resolveSubscriptionAccess` (which takes a Clerk entitlement) is kept and tested but gates nothing, for when gating is defined; gating a shared relationship would need the payer's entitlement, not the viewer's.
+- `/portal/subscriptions` shows the relationship's own `SubscriptionReference` record through `resolveSubscriptionDisplay` in `lib/billing/subscription-state.ts`, the same for every client user of the relationship. Any of them can set up payment or open the billing portal; only the admin cancels.
 
 ## Deployment Model
 

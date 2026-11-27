@@ -60,6 +60,7 @@ export const GATE_STATUS_PILL: Record<PaymentGateStatus, string> = {
 };
 
 export const SUBSCRIPTION_STATUS_LABEL: Record<SubscriptionReferenceStatus, string> = {
+  AWAITING_PAYMENT: "Awaiting payment",
   ACTIVE: "Active",
   PAST_DUE: "Past due",
   CANCELED: "Canceled",
@@ -69,6 +70,7 @@ export const SUBSCRIPTION_STATUS_LABEL: Record<SubscriptionReferenceStatus, stri
 
 /** A22: Admin override is an outlined pill so it never reads as a payment state. */
 export const SUBSCRIPTION_STATUS_PILL: Record<SubscriptionReferenceStatus, string> = {
+  AWAITING_PAYMENT: "pill--gold",
   ACTIVE: "pill--ok",
   PAST_DUE: "pill--bad",
   CANCELED: "pill--neutral",

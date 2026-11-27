@@ -1,6 +1,7 @@
 import { CLIENT_VISIBLE_CONTRACT_STATUSES } from "@/lib/contracts/visibility";
 import { prisma } from "@/lib/db/client";
 import type { Prisma } from "@/lib/generated/prisma/client";
+import type { SubscriptionInterval } from "@/lib/generated/prisma/enums";
 
 // ------------------------------------------------------------------
 // Contracts
@@ -115,8 +116,25 @@ export interface PortalSubscription {
   serviceType: string;
   status: string;
   currentPeriodEndsAt: Date | null;
-  entitlementKey: string | null;
+  /** Unit 18 Stripe billing; amount null on a legacy record. */
+  description: string | null;
+  amountCents: number | null;
+  currency: string;
+  billingInterval: SubscriptionInterval | null;
+  cancelAtPeriodEnd: boolean;
 }
+
+const PORTAL_SUBSCRIPTION_SELECT = {
+  id: true,
+  serviceType: true,
+  status: true,
+  currentPeriodEndsAt: true,
+  description: true,
+  amountCents: true,
+  currency: true,
+  billingInterval: true,
+  cancelAtPeriodEnd: true,
+} as const;
 
 export async function listPortalSubscriptions(
   clientRelationshipId: string,
@@ -124,13 +142,7 @@ export async function listPortalSubscriptions(
   const rows = await prisma.subscriptionReference.findMany({
     where: { clientRelationshipId },
     orderBy: { createdAt: "asc" },
-    select: {
-      id: true,
-      serviceType: true,
-      status: true,
-      currentPeriodEndsAt: true,
-      entitlementKey: true,
-    },
+    select: PORTAL_SUBSCRIPTION_SELECT,
   });
   return rows;
 }
@@ -635,11 +647,7 @@ export async function listPortalSubscriptionRows(
     where: { clientRelationshipId },
     orderBy: { createdAt: "asc" },
     select: {
-      id: true,
-      serviceType: true,
-      status: true,
-      currentPeriodEndsAt: true,
-      entitlementKey: true,
+      ...PORTAL_SUBSCRIPTION_SELECT,
       applicationSite: { select: { name: true } },
       project: { select: { name: true } },
     },

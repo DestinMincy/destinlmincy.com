@@ -37,12 +37,21 @@ enum SubscriptionServiceType {
   MAINTENANCE
 }
 
+/// AWAITING_PAYMENT (Unit 18): created by the admin, the client has not set
+/// up payment on Stripe Checkout yet. The rest mirror Stripe's status, except
+/// OVERRIDDEN, which only hand-entered (legacy) records use.
 enum SubscriptionReferenceStatus {
+  AWAITING_PAYMENT
   ACTIVE
   PAST_DUE
   CANCELED
   PAUSED
   OVERRIDDEN
+}
+
+enum SubscriptionInterval {
+  MONTH
+  YEAR
 }
 
 /// Unit 11's status list. READY_FOR_REVIEW is the only state a client
@@ -76,6 +85,7 @@ enum NoteStatus {
 enum IntegrationEventSource {
   DOCUSIGN_WEBHOOK
   CONTRACT_PDF_ARCHIVE
+  STRIPE_WEBHOOK
 }
 
 enum ApplicationSiteType {
@@ -143,6 +153,9 @@ model ClientRelationship {
   primaryContactEmail String?
   primaryContactPhone String?
   summary             String?
+  /// Unit 18: the relationship's one Stripe Customer, shared by every
+  /// client user (subscriptions and the billing portal).
+  stripeCustomerId    String?                     @unique
   createdAt           DateTime                    @default(now())
   updatedAt           DateTime                    @updatedAt
 
@@ -306,9 +319,19 @@ model SubscriptionReference {
   projectId            String?
   serviceType          SubscriptionServiceType
   status               SubscriptionReferenceStatus @default(ACTIVE)
-  clerkSubscriptionId  String?
-  entitlementKey       String?
   currentPeriodEndsAt  DateTime?
+  /// Unit 18 Stripe billing. A record with no amount is a legacy,
+  /// hand-entered record: it has no Stripe side and no billing buttons.
+  description             String?
+  amountCents             Int?
+  currency                String                @default("USD")
+  billingInterval         SubscriptionInterval?
+  stripeSubscriptionId    String?               @unique
+  /// The latest Checkout Session opened to set up payment; at most one is
+  /// left open (lib/billing/subscriptions.ts).
+  stripeCheckoutSessionId String?
+  cancelAtPeriodEnd       Boolean               @default(false)
+  stripeSyncedAt          DateTime?
   createdAt            DateTime                    @default(now())
   updatedAt            DateTime                    @updatedAt
 
@@ -319,7 +342,6 @@ model SubscriptionReference {
   @@index([clientRelationshipId])
   @@index([applicationSiteId])
   @@index([projectId])
-  @@index([clerkSubscriptionId])
   @@map("subscription_references")
 }
 

@@ -5,124 +5,156 @@ import { useActionState } from "react";
 
 import type { SubscriptionFormState } from "@/app/admin/relationships/[id]/subscriptions/actions";
 import { createSubscriptionAction } from "@/app/admin/relationships/[id]/subscriptions/actions";
-import { SUBSCRIPTION_STATUS_LABEL } from "@/components/admin/contracts/format";
-import { SubscriptionReferenceStatus } from "@/lib/generated/prisma/enums";
 
 const EMPTY_STATE: SubscriptionFormState = { status: "idle", errors: {} };
-const STATUSES = Object.values(SubscriptionReferenceStatus);
 
-/** A23 layout for a new subscription; same fields as before the redesign. */
-export function NewSubscriptionForm({ clientRelationshipId }: { clientRelationshipId: string }) {
+export interface CoversOption {
+  /** "site:<id>" or "project:<id>". */
+  value: string;
+  label: string;
+}
+
+/**
+ * A23 new subscription, billed through Stripe (Unit 18). Saving it emails the
+ * client to set up payment; nothing is charged until they do.
+ */
+export function NewSubscriptionForm({
+  clientRelationshipId,
+  sites,
+  projects,
+}: {
+  clientRelationshipId: string;
+  sites: CoversOption[];
+  projects: CoversOption[];
+}) {
   const boundAction = createSubscriptionAction.bind(null, clientRelationshipId);
-  const [state, formAction, isPending] = useActionState<
-    SubscriptionFormState,
-    FormData
-  >(boundAction, EMPTY_STATE);
+  const [state, formAction, isPending] = useActionState<SubscriptionFormState, FormData>(
+    boundAction,
+    EMPTY_STATE,
+  );
+  const errors = state.errors;
+  // Submitted values come back with an error (React resets the form after
+  // its action); empty on first render.
+  const value = (name: string, fallback = "") => state.values?.[name] ?? fallback;
+
+  function described(name: keyof SubscriptionFormState["errors"]) {
+    return errors[name]
+      ? { "aria-invalid": true as const, "aria-describedby": `${name}-error` }
+      : {};
+  }
+
+  function fieldError(name: keyof SubscriptionFormState["errors"]) {
+    return errors[name] ? (
+      <p id={`${name}-error`} className="field-error" role="alert">
+        {errors[name]}
+      </p>
+    ) : null;
+  }
 
   return (
-    <form className="panel ac-formpanel" action={formAction} noValidate>
+    // Remounted when an error returns, so every field, selects included,
+    // shows the submitted values (a select ignores a changed default).
+    <form
+      key={JSON.stringify([state.values, state.errors, state.formError])}
+      className="panel ac-formpanel"
+      action={formAction}
+      noValidate
+    >
       {state.formError ? (
         <p className="notice notice--bad" role="alert">
           {state.formError}
         </p>
       ) : null}
 
+      <div className="field">
+        <label htmlFor="serviceType">Service</label>
+        <select id="serviceType" name="serviceType" className="select" required defaultValue={value("serviceType")} {...described("serviceType")}>
+          <option value="">Select</option>
+          <option value="HOSTING">Hosting</option>
+          <option value="MAINTENANCE">Maintenance</option>
+        </select>
+        {fieldError("serviceType")}
+      </div>
+
       <div className="ad-form__row">
         <div className="field">
-          <label htmlFor="serviceType">Service type</label>
-          <select
-            id="serviceType"
-            name="serviceType"
-            className="select"
+          <label htmlFor="amount">Amount (USD)</label>
+          <input
+            id="amount"
+            name="amount"
+            className="input"
+            type="text"
+            inputMode="decimal"
+            placeholder="45.00"
+            defaultValue={value("amount")}
             required
-            defaultValue=""
-            aria-invalid={state.errors.serviceType ? true : undefined}
-            aria-describedby={state.errors.serviceType ? "serviceType-error" : undefined}
-          >
-            <option value="">Select</option>
-            <option value="HOSTING">Hosting</option>
-            <option value="MAINTENANCE">Maintenance</option>
-          </select>
-          {state.errors.serviceType ? (
-            <p id="serviceType-error" className="field-error" role="alert">
-              {state.errors.serviceType}
-            </p>
-          ) : null}
+            {...described("amount")}
+          />
+          {fieldError("amount")}
         </div>
-
         <div className="field">
-          <label htmlFor="status">Status</label>
-          <select
-            id="status"
-            name="status"
-            className="select"
-            defaultValue="ACTIVE"
-            aria-invalid={state.errors.status ? true : undefined}
-            aria-describedby={state.errors.status ? "status-error" : undefined}
-          >
-            {STATUSES.map((status) => (
-              <option key={status} value={status}>
-                {SUBSCRIPTION_STATUS_LABEL[status]}
-              </option>
-            ))}
+          <label htmlFor="billingInterval">Billed</label>
+          <select id="billingInterval" name="billingInterval" className="select" defaultValue={value("billingInterval", "MONTH")} {...described("billingInterval")}>
+            <option value="MONTH">Monthly</option>
+            <option value="YEAR">Yearly</option>
           </select>
-          {state.errors.status ? (
-            <p id="status-error" className="field-error" role="alert">
-              {state.errors.status}
-            </p>
-          ) : null}
+          {fieldError("billingInterval")}
         </div>
       </div>
 
-      <div className="field">
-        <label htmlFor="clerkSubscriptionId">Clerk subscription ID (optional)</label>
-        <input
-          id="clerkSubscriptionId"
-          name="clerkSubscriptionId"
-          className="input"
-          type="text"
-          placeholder="sub_xxxxxxxxxxxx"
-        />
-      </div>
+      {sites.length + projects.length > 0 ? (
+        <div className="field">
+          <label htmlFor="covers">Covers (optional)</label>
+          <select id="covers" name="covers" className="select" defaultValue={value("covers")} {...described("link")}>
+            <option value="">Nothing specific</option>
+            {sites.length ? (
+              <optgroup label="Sites and apps">
+                {sites.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </optgroup>
+            ) : null}
+            {projects.length ? (
+              <optgroup label="Projects">
+                {projects.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </optgroup>
+            ) : null}
+          </select>
+          {fieldError("link")}
+        </div>
+      ) : null}
 
       <div className="field">
-        <label htmlFor="entitlementKey">Entitlement key (optional)</label>
+        <label htmlFor="description">Description (optional)</label>
         <input
-          id="entitlementKey"
-          name="entitlementKey"
+          id="description"
+          name="description"
           className="input"
           type="text"
-          placeholder="e.g. hosting-basic"
+          maxLength={200}
+          placeholder="Shown on the client’s Stripe receipts"
+          defaultValue={value("description")}
+          {...described("description")}
         />
+        {fieldError("description")}
       </div>
 
-      <div className="field">
-        <label htmlFor="currentPeriodEndsAt">Current period ends</label>
-        <input
-          id="currentPeriodEndsAt"
-          name="currentPeriodEndsAt"
-          className="input"
-          type="date"
-          aria-invalid={state.errors.currentPeriodEndsAt ? true : undefined}
-          aria-describedby={
-            state.errors.currentPeriodEndsAt ? "currentPeriodEndsAt-error" : undefined
-          }
-        />
-        {state.errors.currentPeriodEndsAt ? (
-          <p id="currentPeriodEndsAt-error" className="field-error" role="alert">
-            {state.errors.currentPeriodEndsAt}
-          </p>
-        ) : null}
-      </div>
+      <p className="lbl">
+        Saving emails the client to set up payment. Their card is charged when they do, then
+        automatically each period.
+      </p>
 
       <div className="ac-actions">
         <button className="btn btn--sm btn--primary" type="submit" disabled={isPending}>
           {isPending ? "Saving" : "Create subscription"}
         </button>
-        <Link
-          className="btn btn--sm btn--secondary"
-          href={`/admin/relationships/${clientRelationshipId}/subscriptions`}
-        >
+        <Link className="btn btn--sm btn--secondary" href={`/admin/relationships/${clientRelationshipId}/subscriptions`}>
           Cancel
         </Link>
       </div>

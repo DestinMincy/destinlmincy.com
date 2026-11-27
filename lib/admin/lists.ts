@@ -7,6 +7,7 @@ import type {
   PaymentGateStatus,
   ProjectStatus,
   SubscriptionReferenceStatus,
+  SubscriptionInterval,
 } from "@/lib/generated/prisma/enums";
 import { isPaymentGateOverdue } from "@/lib/payment-gates/types";
 
@@ -252,10 +253,11 @@ export async function listAllPayments(
 
 const SUBSCRIPTION_RANK: Record<SubscriptionReferenceStatus, number> = {
   PAST_DUE: 0,
-  ACTIVE: 1,
-  PAUSED: 2,
-  OVERRIDDEN: 3,
-  CANCELED: 4,
+  AWAITING_PAYMENT: 1,
+  ACTIVE: 2,
+  PAUSED: 3,
+  OVERRIDDEN: 4,
+  CANCELED: 5,
 };
 
 export interface SubscriptionListRow {
@@ -263,6 +265,11 @@ export interface SubscriptionListRow {
   serviceType: string;
   status: SubscriptionReferenceStatus;
   currentPeriodEndsAt: Date | null;
+  /** Unit 18 Stripe billing; null on a legacy record. */
+  amountCents: number | null;
+  currency: string;
+  billingInterval: SubscriptionInterval | null;
+  cancelAtPeriodEnd: boolean;
   relationship: { id: string; name: string; primaryContactEmail: string | null };
 }
 
@@ -273,6 +280,10 @@ export async function listAllSubscriptions(): Promise<SubscriptionListRow[]> {
       serviceType: true,
       status: true,
       currentPeriodEndsAt: true,
+      amountCents: true,
+      currency: true,
+      billingInterval: true,
+      cancelAtPeriodEnd: true,
       clientRelationship: { select: { id: true, name: true, primaryContactEmail: true } },
     },
   });
@@ -283,6 +294,10 @@ export async function listAllSubscriptions(): Promise<SubscriptionListRow[]> {
       serviceType: s.serviceType,
       status: s.status,
       currentPeriodEndsAt: s.currentPeriodEndsAt,
+      amountCents: s.amountCents,
+      currency: s.currency,
+      billingInterval: s.billingInterval,
+      cancelAtPeriodEnd: s.cancelAtPeriodEnd,
       relationship: s.clientRelationship,
     }))
     .sort(

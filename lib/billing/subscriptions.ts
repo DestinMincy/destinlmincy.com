@@ -1,0 +1,467 @@
+import Stripe from "stripe";
+
+import {
+  isStripeBilled,
+  recordFieldsFromStripe,
+  type StripeSubscriptionLike,
+} from "@/lib/billing/subscription-state";
+import { prisma } from "@/lib/db/client";
+import { recordIntegrationEvent } from "@/lib/integrations/events";
+
+/**
+ * Stripe subscription billing (Unit 18, `context/specs/18-stripe-subscriptions.md`).
+ *
+ * Stripe is the source of truth for a Stripe-backed record. Everything here
+ * writes only what it has just read back from Stripe, never what a browser
+ * said. Every function takes the Stripe client as its first argument so the
+ * tests can pass a fake; callers use `getStripe()`.
+ */
+
+const SERVICE_NAMES: Record<string, string> = {
+  HOSTING: "Hosting",
+  MAINTENANCE: "Maintenance",
+};
+
+/** The app's billing-portal configuration is found again by this metadata. */
+const PORTAL_CONFIG_METADATA = { app: "destinlmincy" } as const;
+
+let cachedClient: { key: string; stripe: Stripe } | null = null;
+let cachedPortalConfigurationId: string | null = null;
+
+/** The shared Stripe client, or null when STRIPE_SECRET_KEY is not set. */
+export function getStripe(): Stripe | null {
+  const key = process.env.STRIPE_SECRET_KEY?.trim();
+  if (!key) return null;
+  if (cachedClient?.key !== key) {
+    cachedClient = { key, stripe: new Stripe(key, { maxNetworkRetries: 2, timeout: 20_000 }) };
+    cachedPortalConfigurationId = null;
+  }
+  return cachedClient.stripe;
+}
+
+function idOf(value: string | { id: string } | null | undefined): string | null {
+  if (!value) return null;
+  return typeof value === "string" ? value : value.id;
+}
+
+function message(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+// ── Sync ─────────────────────────────────────────────────────────────────────
+
+export type SyncResult =
+  | { status: "synced"; recordId: string }
+  /** No record claims this subscription (not created by this app). */
+  | { status: "no-record" }
+  /** The named record already holds a different Stripe subscription. */
+  | { status: "mismatch"; recordId: string };
+
+/**
+ * Writes a Stripe subscription onto its record. The record is the one that
+ * already holds this subscription id, else the one its metadata names, and
+ * only when the metadata relationship matches. A record holding a different
+ * subscription is never overwritten.
+ */
+export async function applyStripeSubscription(
+  subscription: StripeSubscriptionLike,
+  now: Date = new Date(),
+): Promise<SyncResult> {
+  const fields = { ...recordFieldsFromStripe(subscription), stripeSyncedAt: now };
+
+  const held = await prisma.subscriptionReference.updateMany({
+    where: { stripeSubscriptionId: subscription.id },
+    data: fields,
+  });
+  if (held.count > 0) {
+    const row = await prisma.subscriptionReference.findUnique({
+      where: { stripeSubscriptionId: subscription.id },
+      select: { id: true },
+    });
+    return { status: "synced", recordId: row?.id ?? "" };
+  }
+
+  const recordId = subscription.metadata?.subscriptionReferenceId;
+  const clientRelationshipId = subscription.metadata?.clientRelationshipId;
+  if (!recordId || !clientRelationshipId) return { status: "no-record" };
+
+  // First sight of this subscription: claim the record only while it holds
+  // none, so a second subscription can never replace the first.
+  const claimed = await prisma.subscriptionReference.updateMany({
+    where: { id: recordId, clientRelationshipId, stripeSubscriptionId: null },
+    data: { ...fields, stripeSubscriptionId: subscription.id, stripeCheckoutSessionId: null },
+  });
+  if (claimed.count === 1) return { status: "synced", recordId };
+
+  const record = await prisma.subscriptionReference.findFirst({
+    where: { id: recordId, clientRelationshipId },
+    select: { stripeSubscriptionId: true },
+  });
+  if (!record) return { status: "no-record" };
+  if (record.stripeSubscriptionId === subscription.id) {
+    // A concurrent sync claimed it between the two writes above.
+    await prisma.subscriptionReference.update({ where: { id: recordId }, data: fields });
+    return { status: "synced", recordId };
+  }
+
+  const detail = `Subscription ${subscription.id} names record ${recordId}, which holds ${record.stripeSubscriptionId}. Not applied.`;
+  console.error("Stripe subscription mismatch", detail);
+  await recordIntegrationEvent({ source: "STRIPE_WEBHOOK", ok: false, detail });
+  return { status: "mismatch", recordId };
+}
+
+/** Re-reads one subscription from Stripe and applies it. */
+export async function syncStripeSubscription(
+  stripe: Stripe,
+  stripeSubscriptionId: string,
+): Promise<SyncResult> {
+  const subscription = await stripe.subscriptions.retrieve(stripeSubscriptionId);
+  return applyStripeSubscription(subscription as unknown as StripeSubscriptionLike);
+}
+
+/** Admin "Sync from Stripe" for one record. */
+export async function syncSubscriptionRecord(
+  stripe: Stripe,
+  clientRelationshipId: string,
+  recordId: string,
+): Promise<SyncResult | { status: "not-linked" }> {
+  const record = await prisma.subscriptionReference.findFirst({
+    where: { id: recordId, clientRelationshipId },
+    select: { stripeSubscriptionId: true, stripeCheckoutSessionId: true },
+  });
+  if (!record) return { status: "no-record" };
+  if (record.stripeSubscriptionId) {
+    return syncStripeSubscription(stripe, record.stripeSubscriptionId);
+  }
+  // Paid on Checkout but not synced yet (the webhook has not arrived).
+  if (record.stripeCheckoutSessionId) {
+    const session = await stripe.checkout.sessions.retrieve(record.stripeCheckoutSessionId);
+    const subscriptionId = session.status === "complete" ? idOf(session.subscription) : null;
+    if (subscriptionId) return syncStripeSubscription(stripe, subscriptionId);
+  }
+  return { status: "not-linked" };
+}
+
+const CHECKOUT_SESSION_ID = /^cs_[A-Za-z0-9_]{1,200}$/;
+
+/**
+ * The portal's return from Checkout (`?checkout=<session id>`): syncs the
+ * session's subscription so the page is right before the webhook arrives.
+ * Only a session made for this relationship is read.
+ */
+export async function syncCheckoutReturn(
+  stripe: Stripe,
+  sessionId: string,
+  clientRelationshipId: string,
+): Promise<SyncResult | { status: "open" } | { status: "invalid" }> {
+  if (!CHECKOUT_SESSION_ID.test(sessionId)) return { status: "invalid" };
+  const session = await stripe.checkout.sessions.retrieve(sessionId);
+  if (session.metadata?.clientRelationshipId !== clientRelationshipId) {
+    return { status: "invalid" };
+  }
+  const subscriptionId = idOf(session.subscription);
+  if (session.status !== "complete" || !subscriptionId) return { status: "open" };
+  return syncStripeSubscription(stripe, subscriptionId);
+}
+
+// ── Checkout ─────────────────────────────────────────────────────────────────
+
+/**
+ * The relationship's one Stripe Customer, created on first use. The
+ * idempotency key and the conditional write make concurrent setups share one
+ * Customer.
+ */
+export async function ensureStripeCustomer(
+  stripe: Stripe,
+  clientRelationshipId: string,
+  fallbackEmail: string,
+): Promise<string | null> {
+  const relationship = await prisma.clientRelationship.findUnique({
+    where: { id: clientRelationshipId },
+    select: { stripeCustomerId: true, name: true, legalName: true, primaryContactEmail: true },
+  });
+  if (!relationship) return null;
+  if (relationship.stripeCustomerId) return relationship.stripeCustomerId;
+
+  const email = relationship.primaryContactEmail?.trim() || fallbackEmail.trim() || undefined;
+  const customer = await stripe.customers.create(
+    {
+      name: relationship.legalName?.trim() || relationship.name,
+      email,
+      metadata: { clientRelationshipId },
+    },
+    { idempotencyKey: `customer-${clientRelationshipId}-${email ?? "none"}` },
+  );
+  await prisma.clientRelationship.updateMany({
+    where: { id: clientRelationshipId, stripeCustomerId: null },
+    data: { stripeCustomerId: customer.id },
+  });
+  const saved = await prisma.clientRelationship.findUnique({
+    where: { id: clientRelationshipId },
+    select: { stripeCustomerId: true },
+  });
+  return saved?.stripeCustomerId ?? null;
+}
+
+async function expireQuietly(stripe: Stripe, sessionId: string): Promise<void> {
+  try {
+    await stripe.checkout.sessions.expire(sessionId);
+  } catch {
+    // Only open sessions can be expired; a completed or expired one is fine.
+  }
+}
+
+export type CheckoutResult =
+  | { status: "redirect"; url: string }
+  /** Payment is already set up (or was just completed elsewhere). */
+  | { status: "already-set-up" }
+  | { status: "not-found" }
+  /** Another setup started at the same moment; the client can try again. */
+  | { status: "busy" };
+
+/**
+ * Opens a Stripe Checkout Session to set up payment for an Awaiting payment
+ * record. At most one session is left open per record: a completed previous
+ * session is synced instead of opening another, an open one is expired, and
+ * the new session id is claimed with a conditional update.
+ */
+export async function startSubscriptionCheckout(
+  stripe: Stripe,
+  input: {
+    clientRelationshipId: string;
+    recordId: string;
+    viewerEmail: string;
+    appUrl: string;
+  },
+): Promise<CheckoutResult> {
+  const record = await prisma.subscriptionReference.findFirst({
+    where: { id: input.recordId, clientRelationshipId: input.clientRelationshipId },
+    select: {
+      id: true,
+      status: true,
+      serviceType: true,
+      description: true,
+      amountCents: true,
+      currency: true,
+      billingInterval: true,
+      stripeSubscriptionId: true,
+      stripeCheckoutSessionId: true,
+      applicationSite: { select: { name: true } },
+      project: { select: { name: true } },
+    },
+  });
+  if (!record || !isStripeBilled(record) || !record.billingInterval) {
+    return { status: "not-found" };
+  }
+  if (record.stripeSubscriptionId || record.status !== "AWAITING_PAYMENT") {
+    return { status: "already-set-up" };
+  }
+
+  const previous = record.stripeCheckoutSessionId;
+  if (previous) {
+    const session = await stripe.checkout.sessions.retrieve(previous);
+    const subscriptionId = session.status === "complete" ? idOf(session.subscription) : null;
+    if (subscriptionId) {
+      await syncStripeSubscription(stripe, subscriptionId);
+      return { status: "already-set-up" };
+    }
+  }
+
+  const customer = await ensureStripeCustomer(stripe, input.clientRelationshipId, input.viewerEmail);
+  if (!customer) return { status: "not-found" };
+
+  const service = SERVICE_NAMES[record.serviceType] ?? record.serviceType;
+  const covers = record.applicationSite?.name ?? record.project?.name ?? null;
+  const productName = covers ? `${service}: ${covers}` : service;
+  const metadata = { subscriptionReferenceId: record.id, clientRelationshipId: input.clientRelationshipId };
+  const base = input.appUrl.replace(/\/+$/, "");
+
+  const session = await stripe.checkout.sessions.create({
+    mode: "subscription",
+    customer,
+    client_reference_id: record.id,
+    line_items: [
+      {
+        quantity: 1,
+        price_data: {
+          currency: record.currency.toLowerCase(),
+          unit_amount: record.amountCents!,
+          recurring: { interval: record.billingInterval === "YEAR" ? "year" : "month" },
+          product_data: { name: productName },
+        },
+      },
+    ],
+    subscription_data: {
+      metadata,
+      ...(record.description ? { description: record.description } : {}),
+    },
+    metadata,
+    success_url: `${base}/portal/subscriptions?checkout={CHECKOUT_SESSION_ID}`,
+    cancel_url: `${base}/portal/subscriptions`,
+  });
+
+  const claimed = await prisma.subscriptionReference.updateMany({
+    where: { id: record.id, stripeSubscriptionId: null, stripeCheckoutSessionId: previous },
+    data: { stripeCheckoutSessionId: session.id },
+  });
+  if (claimed.count === 0) {
+    await expireQuietly(stripe, session.id);
+    return { status: "busy" };
+  }
+  if (previous) await expireQuietly(stripe, previous);
+  if (!session.url) return { status: "busy" };
+  return { status: "redirect", url: session.url };
+}
+
+// ── Billing portal ───────────────────────────────────────────────────────────
+
+/**
+ * The app's billing-portal configuration: update the card and see invoices,
+ * nothing else (owner decision: only the admin cancels). Found by metadata,
+ * else created once.
+ */
+export async function ensurePortalConfiguration(stripe: Stripe): Promise<string> {
+  if (cachedPortalConfigurationId) return cachedPortalConfigurationId;
+  const existing = await stripe.billingPortal.configurations.list({ active: true, limit: 100 });
+  const found = existing.data.find((config) => config.metadata?.app === PORTAL_CONFIG_METADATA.app);
+  const id =
+    found?.id ??
+    (
+      await stripe.billingPortal.configurations.create({
+        business_profile: { headline: "Destin L Mincy billing" },
+        features: {
+          payment_method_update: { enabled: true },
+          invoice_history: { enabled: true },
+          subscription_cancel: { enabled: false },
+          subscription_update: { enabled: false },
+          customer_update: { enabled: false },
+        },
+        metadata: { ...PORTAL_CONFIG_METADATA },
+      })
+    ).id;
+  cachedPortalConfigurationId = id;
+  return id;
+}
+
+/** A billing-portal URL for the relationship's Customer, or null without one. */
+export async function openBillingPortal(
+  stripe: Stripe,
+  clientRelationshipId: string,
+  returnUrl: string,
+): Promise<string | null> {
+  const relationship = await prisma.clientRelationship.findUnique({
+    where: { id: clientRelationshipId },
+    select: { stripeCustomerId: true },
+  });
+  if (!relationship?.stripeCustomerId) return null;
+  const session = await stripe.billingPortal.sessions.create({
+    customer: relationship.stripeCustomerId,
+    return_url: returnUrl,
+    configuration: await ensurePortalConfiguration(stripe),
+  });
+  return session.url;
+}
+
+// ── Admin changes ────────────────────────────────────────────────────────────
+
+/** Cancel at period end, or undo it ("Keep subscription"). */
+export async function setCancelAtPeriodEnd(
+  stripe: Stripe,
+  clientRelationshipId: string,
+  recordId: string,
+  cancel: boolean,
+): Promise<SyncResult | { status: "not-linked" }> {
+  const record = await prisma.subscriptionReference.findFirst({
+    where: { id: recordId, clientRelationshipId },
+    select: { stripeSubscriptionId: true },
+  });
+  if (!record) return { status: "no-record" };
+  if (!record.stripeSubscriptionId) return { status: "not-linked" };
+  const subscription = await stripe.subscriptions.update(record.stripeSubscriptionId, {
+    cancel_at_period_end: cancel,
+  });
+  return applyStripeSubscription(subscription as unknown as StripeSubscriptionLike);
+}
+
+export type DeleteResult =
+  | { status: "deleted" }
+  | { status: "not-found" }
+  /** It has a Stripe subscription (or one was just paid for): cancel it instead. */
+  | { status: "billing-started" };
+
+/**
+ * Deletes a record the client has not paid for yet, expiring its open
+ * Checkout Session first so it can no longer be paid.
+ */
+export async function deleteAwaitingSubscription(
+  stripe: Stripe | null,
+  clientRelationshipId: string,
+  recordId: string,
+): Promise<DeleteResult> {
+  const record = await prisma.subscriptionReference.findFirst({
+    where: { id: recordId, clientRelationshipId },
+    select: { stripeSubscriptionId: true, stripeCheckoutSessionId: true },
+  });
+  if (!record) return { status: "not-found" };
+  if (record.stripeSubscriptionId) return { status: "billing-started" };
+
+  if (record.stripeCheckoutSessionId) {
+    if (!stripe) return { status: "billing-started" };
+    const session = await stripe.checkout.sessions.retrieve(record.stripeCheckoutSessionId);
+    const subscriptionId = session.status === "complete" ? idOf(session.subscription) : null;
+    if (subscriptionId) {
+      await syncStripeSubscription(stripe, subscriptionId);
+      return { status: "billing-started" };
+    }
+    await expireQuietly(stripe, record.stripeCheckoutSessionId);
+  }
+
+  const deleted = await prisma.subscriptionReference.deleteMany({
+    where: { id: recordId, clientRelationshipId, stripeSubscriptionId: null },
+  });
+  return deleted.count === 1 ? { status: "deleted" } : { status: "billing-started" };
+}
+
+// ── Webhook ──────────────────────────────────────────────────────────────────
+
+const SUBSCRIPTION_EVENTS = new Set([
+  "customer.subscription.created",
+  "customer.subscription.updated",
+  "customer.subscription.deleted",
+  "customer.subscription.paused",
+  "customer.subscription.resumed",
+]);
+
+/**
+ * Applies one verified Stripe event. The subscription is always re-read from
+ * Stripe, so a late or out-of-order event cannot write stale state.
+ */
+export async function handleStripeEvent(
+  stripe: Stripe,
+  event: { type: string; data: { object: unknown } },
+): Promise<SyncResult | { status: "ignored" }> {
+  const object = event.data.object as Record<string, unknown>;
+  let subscriptionId: string | null = null;
+
+  if (event.type === "checkout.session.completed") {
+    if (object.mode !== "subscription") return { status: "ignored" };
+    subscriptionId = idOf(object.subscription as string | { id: string } | null);
+  } else if (SUBSCRIPTION_EVENTS.has(event.type)) {
+    subscriptionId = typeof object.id === "string" ? object.id : null;
+  } else if (event.type === "invoice.paid" || event.type === "invoice.payment_failed") {
+    const parent = object.parent as { subscription_details?: { subscription?: unknown } | null } | null;
+    subscriptionId = idOf(
+      (parent?.subscription_details?.subscription ?? null) as string | { id: string } | null,
+    );
+  } else {
+    return { status: "ignored" };
+  }
+
+  if (!subscriptionId) return { status: "ignored" };
+  try {
+    return await syncStripeSubscription(stripe, subscriptionId);
+  } catch (error: unknown) {
+    console.error("Failed to sync Stripe subscription", subscriptionId, message(error));
+    throw error;
+  }
+}

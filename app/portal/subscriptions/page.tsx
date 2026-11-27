@@ -2,11 +2,17 @@ import { auth } from "@clerk/nextjs/server";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
-import { OpenBillingButton } from "@/components/portal/billing/OpenBillingButton";
 import { findClientMembershipByClerkUserId } from "@/lib/auth/client-membership";
-import { resolveSubscriptionDisplay } from "@/lib/billing/entitlements";
+import {
+  formatSubscriptionPrice,
+  isStripeBilled,
+  resolveSubscriptionDisplay,
+} from "@/lib/billing/subscription-state";
+import { getStripe, syncCheckoutReturn } from "@/lib/billing/subscriptions";
 import { listPortalSubscriptionRows } from "@/lib/portal/queries";
 import { site } from "@/lib/site";
+
+import { openBillingPortalAction, startSubscriptionCheckoutAction } from "./actions";
 
 import "@/app/styles/portal-b.css";
 
@@ -30,6 +36,7 @@ function serviceDescription(serviceType: string, coversName: string | null) {
 }
 
 const SUBSCRIPTION_STATUS_LABELS: Record<string, string> = {
+  AWAITING_PAYMENT: "Set up payment",
   ACTIVE: "Active",
   PAST_DUE: "Past due",
   CANCELED: "Canceled",
@@ -38,6 +45,7 @@ const SUBSCRIPTION_STATUS_LABELS: Record<string, string> = {
 };
 
 const SUBSCRIPTION_STATUS_PILL: Record<string, string> = {
+  AWAITING_PAYMENT: "pill--gold",
   ACTIVE: "pill--ok",
   PAST_DUE: "pill--bad",
   CANCELED: "pill--neutral",
@@ -45,11 +53,25 @@ const SUBSCRIPTION_STATUS_PILL: Record<string, string> = {
   OVERRIDDEN: "pill--blue",
 };
 
-// Shown only when access is not active, so the card never reads as live
+const INTERVAL_BILLED: Record<string, string> = {
+  MONTH: "Monthly",
+  YEAR: "Yearly",
+};
+
+// Shown only when the service is not running, so a card never reads as live
 // service without saying why.
-const ACCESS_ENDED_NOTES: Record<string, string> = {
+const NOT_RUNNING_NOTES: Record<string, string> = {
   PAID_PERIOD_ENDED: "Access has ended.",
   STATUS_INACTIVE: "This service is not active.",
+};
+
+/** The one-line result of a billing redirect (`?billing=`). */
+const BILLING_NOTICES: Record<string, { tone: "info" | "bad"; text: string }> = {
+  "already-set-up": { tone: "info", text: "Payment is already set up for that subscription." },
+  "not-found": { tone: "bad", text: "That subscription can’t be set up. Ask Destin." },
+  busy: { tone: "info", text: "Another setup just started. Try again in a moment." },
+  unavailable: { tone: "bad", text: "Online payment isn’t available right now. Ask Destin." },
+  error: { tone: "bad", text: "Stripe didn’t respond. Try again in a moment." },
 };
 
 const periodDateFormatter = new Intl.DateTimeFormat("en-US", {
@@ -58,28 +80,64 @@ const periodDateFormatter = new Intl.DateTimeFormat("en-US", {
   year: "numeric",
 });
 
-export default async function PortalSubscriptionsPage() {
+interface PortalSubscriptionsPageProps {
+  searchParams: Promise<{ checkout?: string | string[]; billing?: string | string[] }>;
+}
+
+export default async function PortalSubscriptionsPage({
+  searchParams,
+}: PortalSubscriptionsPageProps) {
   const { userId } = await auth();
   if (!userId) redirect("/sign-in?redirect_url=/portal");
 
   const membership = await findClientMembershipByClerkUserId(userId);
   if (!membership) return null;
 
-  const subscriptions = await listPortalSubscriptionRows(
-    membership.clientRelationshipId,
-  );
+  const params = await searchParams;
+  const checkout = typeof params.checkout === "string" ? params.checkout : null;
+  const billing =
+    typeof params.billing === "string" ? BILLING_NOTICES[params.billing] : undefined;
+
+  // Back from Stripe Checkout: sync now so the page is right before the
+  // webhook arrives. A failure here only delays it; the webhook still syncs.
+  let justSetUp = false;
+  const stripe = getStripe();
+  if (checkout && stripe) {
+    try {
+      const result = await syncCheckoutReturn(stripe, checkout, membership.clientRelationshipId);
+      justSetUp = result.status === "synced";
+    } catch (error: unknown) {
+      console.error(
+        "Failed to sync the Checkout return",
+        error instanceof Error ? error.message : String(error),
+      );
+    }
+  }
+
+  const subscriptions = await listPortalSubscriptionRows(membership.clientRelationshipId);
 
   return (
     <div className="psub-page">
       <header>
         <h1 className="disp psub-title">Subscriptions</h1>
-        <p className="psub-intro">Monthly services for what Destin built you.</p>
+        <p className="psub-intro">Ongoing services for what Destin built you.</p>
       </header>
+
+      {justSetUp ? (
+        <p className="notice notice--ok" role="status">
+          Payment is set up. Thank you. Your card is charged automatically each period.
+        </p>
+      ) : null}
+      {billing ? (
+        <p className={`notice notice--${billing.tone}`} role="status">
+          {billing.text}
+        </p>
+      ) : null}
 
       {subscriptions.length === 0 ? (
         <div className="panel psub-empty">
           <p>
-            You don’t have any monthly services. If you’d like hosting or care
+            You don’t have any ongoing services. If you’d like hosting or care
             for something Destin built,{" "}
             <a href={`mailto:${site.email}`}>ask about a plan</a>.
           </p>
@@ -87,20 +145,21 @@ export default async function PortalSubscriptionsPage() {
       ) : (
         <div className="psub-grid">
           {subscriptions.map((sub) => {
-            // The relationship's record decides what is shown, the same
-            // for every client user. The viewer's own Clerk plan is not
-            // consulted: Clerk Billing is per user here, so it would read
-            // differently for anyone who is not the payer.
-            const access = resolveSubscriptionDisplay(sub);
+            // The relationship's record decides what is shown, the same for
+            // every client user of the relationship.
+            const display = resolveSubscriptionDisplay(sub);
             const pill = SUBSCRIPTION_STATUS_PILL[sub.status] ?? "pill--neutral";
-            const label = SUBSCRIPTION_STATUS_LABELS[sub.status] ?? sub.status;
-            const serviceLabel =
-              SERVICE_TYPE_LABELS[sub.serviceType] ?? sub.serviceType;
-            const description = serviceDescription(
-              sub.serviceType,
-              sub.coversName,
-            );
-            const pastDue = sub.status === "PAST_DUE";
+            const label =
+              display.reason === "ENDING"
+                ? "Ending"
+                : (SUBSCRIPTION_STATUS_LABELS[sub.status] ?? sub.status);
+            const serviceLabel = SERVICE_TYPE_LABELS[sub.serviceType] ?? sub.serviceType;
+            const description = serviceDescription(sub.serviceType, sub.coversName);
+            const stripeBilled = isStripeBilled(sub);
+            const price = formatSubscriptionPrice(sub);
+            const periodEnd = sub.currentPeriodEndsAt
+              ? periodDateFormatter.format(sub.currentPeriodEndsAt)
+              : null;
 
             return (
               <section
@@ -114,51 +173,74 @@ export default async function PortalSubscriptionsPage() {
                   </h2>
                   <span className={`pill ${pill}`}>{label}</span>
                 </div>
-                {description ? (
-                  <p className="psub-card__desc">{description}</p>
-                ) : null}
+                {description ? <p className="psub-card__desc">{description}</p> : null}
+                {sub.description ? <p className="psub-card__desc">{sub.description}</p> : null}
 
-                {pastDue ? (
+                {sub.status === "AWAITING_PAYMENT" ? (
                   <>
-                    {/* The decline date is not stored, so the board's
-                        "on <date>" clause is left out. */}
+                    <dl className="psub-dl">
+                      <dt>Price</dt>
+                      <dd className="tab">{price}</dd>
+                      <dt>Billed</dt>
+                      <dd>
+                        {INTERVAL_BILLED[sub.billingInterval ?? "MONTH"]}, to your card automatically
+                      </dd>
+                    </dl>
+                    <form action={startSubscriptionCheckoutAction.bind(null, sub.id)}>
+                      <button className="btn btn--sm btn--primary" type="submit">
+                        Set up payment
+                      </button>
+                    </form>
+                    <p className="psub-card__desc">
+                      You’ll enter your card on Stripe’s secure page.
+                    </p>
+                  </>
+                ) : sub.status === "PAST_DUE" ? (
+                  <>
                     <p className="psub-alert">
                       Your card was declined. Update it to keep{" "}
                       {serviceLabel.toLowerCase()} running.
                     </p>
-                    <OpenBillingButton className="btn btn--sm btn--primary">
-                      Update card
-                    </OpenBillingButton>
+                    {stripeBilled ? (
+                      <form action={openBillingPortalAction}>
+                        <button className="btn btn--sm btn--primary" type="submit">
+                          Update card
+                        </button>
+                      </form>
+                    ) : null}
                   </>
                 ) : (
                   <>
                     <dl className="psub-dl">
-                      {sub.currentPeriodEndsAt ? (
+                      {periodEnd ? (
                         <>
                           <dt>
                             {sub.status === "CANCELED"
                               ? "Access until"
-                              : "Renews"}
+                              : display.reason === "ENDING"
+                                ? "Ends"
+                                : "Renews"}
                           </dt>
-                          <dd className="tab">
-                            {periodDateFormatter.format(
-                              sub.currentPeriodEndsAt,
-                            )}
-                          </dd>
+                          <dd className="tab">{periodEnd}</dd>
                         </>
                       ) : null}
                       <dt>Billed</dt>
-                      <dd>Monthly, through Clerk Billing</dd>
+                      <dd>
+                        {price && stripeBilled ? `${price}, by card` : "As arranged with Destin"}
+                      </dd>
                     </dl>
-                    {access.active ? null : (
+                    {display.active ? null : (
                       <p className="notice notice--info">
-                        {ACCESS_ENDED_NOTES[access.reason] ??
-                          "This service is not active."}
+                        {NOT_RUNNING_NOTES[display.reason] ?? "This service is not active."}
                       </p>
                     )}
-                    <OpenBillingButton className="btn btn--sm btn--secondary">
-                      Manage billing
-                    </OpenBillingButton>
+                    {stripeBilled && sub.status !== "CANCELED" ? (
+                      <form action={openBillingPortalAction}>
+                        <button className="btn btn--sm btn--secondary" type="submit">
+                          Manage billing
+                        </button>
+                      </form>
+                    ) : null}
                   </>
                 )}
               </section>

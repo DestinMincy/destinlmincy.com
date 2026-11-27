@@ -114,7 +114,10 @@ async function main() {
     data: {
       applicationSiteId: application.id,
       clientRelationshipId: relationship.id,
-      entitlementKey: "hosting",
+      // Unit 18: billed through Stripe once the client sets up payment.
+      status: "AWAITING_PAYMENT",
+      amountCents: 4500,
+      billingInterval: "MONTH",
       serviceType: "HOSTING",
     },
   });

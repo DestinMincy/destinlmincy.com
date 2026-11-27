@@ -517,20 +517,93 @@ test("admin writes a note with an uploaded image and publishes it", async ({ pag
   expect(await feed.text()).toContain(`E2E note ${RUN}`);
 });
 
-test("admin records a hosting subscription; the client sees it", async ({ page, context }) => {
+test("admin creates a Stripe-billed hosting subscription; the client is asked to set up payment", async ({ page, context }) => {
   await as(context, "admin");
   await page.goto(`${state.relationshipPath}/subscriptions/new`);
-  await page.getByLabel("Service type").selectOption({ label: "Hosting" });
-  await page.getByRole("combobox", { name: "Status", exact: true }).selectOption({ label: "Active" });
-  await page.getByLabel("Current period ends").fill("2026-12-31");
+  await page.getByLabel("Service").selectOption({ label: "Hosting" });
+  await page.getByLabel("Amount (USD)").fill("forty-five");
+  await page.getByRole("button", { name: "Create subscription" }).click();
+  await expect(page.getByText("Enter an amount over zero")).toBeVisible();
+
+  await page.getByLabel("Amount (USD)").fill("45");
+  await page.getByLabel("Billed").selectOption({ label: "Monthly" });
+  await page.getByLabel("Description (optional)").fill("Hosting, backups and updates");
   await page.getByRole("button", { name: "Create subscription" }).click();
   await page.waitForURL(/\/subscriptions$/);
-  await expect(page.getByRole("region", { name: "Subscriptions" })).toContainText("Hosting");
+  const list = page.getByRole("region", { name: "Subscriptions" });
+  await expect(list).toContainText("$45.00 a month");
+  await expect(list).toContainText("Awaiting payment");
+  await expect(list).toContainText("Waiting for the client to set up payment");
 
   await as(context, "client");
   await page.goto("/portal/subscriptions");
-  await expect(page.locator("main")).toContainText("Hosting");
-  await expect(page.locator("main")).not.toContainText("Not entitled");
+  await expect(page.locator("main")).toContainText("$45.00 a month");
+  await expect(page.getByRole("button", { name: "Set up payment" })).toBeVisible();
+});
+
+test("client sets up payment on Stripe Checkout; admin cancels and keeps it", async ({ page, context }) => {
+  test.skip(process.env.E2E_STRIPE !== "1", "Set E2E_STRIPE=1 to pay with a Stripe test card in test mode.");
+  test.setTimeout(240_000);
+
+  await as(context, "client");
+  await page.goto("/portal/subscriptions");
+  await page.getByRole("button", { name: "Set up payment" }).click();
+  await page.waitForURL(/checkout\.stripe\.com/, { timeout: 60_000 });
+
+  // Stripe's published test card, in test mode only. Checkout's form lives
+  // in a Stripe Elements iframe: pick Card in the payment accordion first.
+  const form = page.frameLocator('iframe[src*="elements-inner-habanero"]');
+  await form
+    .locator("[data-testid=payment-accordion-wrapper]")
+    .getByText("Card", { exact: true })
+    .first()
+    .click();
+  await form.locator("#payment-numberInput").fill("4242 4242 4242 4242");
+  await form.locator("#payment-expiryInput").fill("12 / 34");
+  await form.locator("#payment-cvcInput").fill("123");
+  await form.locator("#payment-nameInput").fill("Destin Test Client");
+  const zip = form.locator("#payment-postalCodeInput");
+  if (await zip.isVisible().catch(() => false)) await zip.fill("37862");
+  // Do not sign the test customer up for Link.
+  const linkOptIn = form.locator("#payment-linkOptInInput");
+  if (await linkOptIn.isChecked().catch(() => false)) await linkOptIn.uncheck({ force: true });
+  await form.locator("[data-testid=payment-form-submit-button]").click();
+
+  await page.waitForURL(/\/portal\/subscriptions\?checkout=cs_/, { timeout: 90_000 });
+  await expect(page.locator("main")).toContainText("Payment is set up");
+  await expect(page.locator("main")).toContainText("Active");
+  await expect(page.locator("main")).toContainText("Renews");
+  await expect(page.locator("main")).toContainText("$45.00 a month, by card");
+
+  // Manage billing opens Stripe's portal: card and invoices, no cancel.
+  await page.getByRole("button", { name: "Manage billing" }).click();
+  await page.waitForURL(/billing\.stripe\.com/, { timeout: 60_000 });
+  await expect(page.locator("body")).toContainText(/Invoice history|Payment method/i, { timeout: 60_000 });
+  await expect(page.locator("body")).not.toContainText(/Cancel subscription/i);
+
+  await as(context, "admin");
+  await page.goto(`${state.relationshipPath}/subscriptions`);
+  const list = page.getByRole("region", { name: "Subscriptions" });
+  await expect(list).toContainText("Active");
+  await expect(list).toContainText("Renews");
+
+  await list.getByRole("button", { name: "Cancel at period end" }).click();
+  await expect(list).toContainText("It ends when the paid period ends.");
+  await expect(list).toContainText("Ends");
+
+  await as(context, "client");
+  await page.goto("/portal/subscriptions");
+  await expect(page.locator("main")).toContainText("Ending");
+
+  await as(context, "admin");
+  await page.goto(`${state.relationshipPath}/subscriptions`);
+  await list.getByRole("button", { name: "Keep subscription" }).click();
+  await expect(list).toContainText("It renews as before.");
+  await expect(list).toContainText("Renews");
+
+  // Leave the test-mode subscription set to end, so it never renews.
+  await list.getByRole("button", { name: "Cancel at period end" }).click();
+  await expect(list).toContainText("Ends");
 });
 
 test("the contact form sends a message", async ({ page, context }) => {

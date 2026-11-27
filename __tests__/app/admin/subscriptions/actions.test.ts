@@ -17,8 +17,19 @@ const redirect = mock.fn<(url: string) => never>();
 const subscriptionReference = prismaModel("create", "updateMany");
 const clientRelationship = prismaModel("findUnique");
 
+const queueNotification = mock.fn<(what: string, send: () => Promise<unknown>) => void>();
+
 neutraliseServerOnly();
 mockPackage("@/lib/auth/require-admin", { getAdminUser });
+// The Stripe module and emails are covered by their own tests.
+mockPackage("@/lib/billing/subscriptions", {
+  getStripe: () => null,
+  deleteAwaitingSubscription: async () => ({ status: "deleted" }),
+  setCancelAtPeriodEnd: async () => ({ status: "synced", recordId: "sub-1" }),
+  syncSubscriptionRecord: async () => ({ status: "synced", recordId: "sub-1" }),
+});
+mockPackage("@/lib/notifications/dispatch", { queueNotification });
+mockPackage("@/lib/notifications/events", { notifySubscriptionReady: async () => ({ status: "skipped" }) });
 mockPackage("next/cache", { revalidatePath });
 mockPackage("next/navigation", { redirect });
 mock.module("@/lib/db/client", {
@@ -52,6 +63,7 @@ beforeEach(() => {
   resetModels(subscriptionReference, clientRelationship);
   revalidatePath.mock.resetCalls();
   redirect.mock.resetCalls();
+  queueNotification.mock.resetCalls();
   getAdminUser.mock.resetCalls();
 
   getAdminUser.mock.mockImplementation(async () => ({ id: "admin-1" }));
@@ -98,39 +110,39 @@ test("create: returns error for empty serviceType", async () => {
   assert.ok(result.errors.serviceType);
 });
 
-test("create: returns error for invalid status enum value", async () => {
-  const result = await createSubscriptionAction(
-    REL_ID,
-    IDLE_STATE,
-    makeForm({ serviceType: "HOSTING", status: "BOGUS_STATUS" }),
-  );
-  assert.equal(result.status, "error");
-  assert.ok(result.errors.status);
+const BILLED = { serviceType: "HOSTING", amount: "45", billingInterval: "MONTH" };
+
+test("create: returns an error for a missing or invalid amount", async () => {
+  for (const amount of ["", "0", "-4", "4.555", "forty"]) {
+    const result = await createSubscriptionAction(
+      REL_ID,
+      IDLE_STATE,
+      makeForm({ ...BILLED, amount }),
+    );
+    assert.equal(result.status, "error", amount);
+    assert.ok(result.errors.amount, amount);
+  }
   assert.equal(subscriptionReference.create.mock.calls.length, 0);
 });
 
-test("create: returns error for unparseable date", async () => {
+test("create: returns an error for an interval other than monthly or yearly", async () => {
   const result = await createSubscriptionAction(
     REL_ID,
     IDLE_STATE,
-    makeForm({
-      serviceType: "HOSTING",
-      status: "ACTIVE",
-      currentPeriodEndsAt: "not-a-date",
-    }),
+    makeForm({ ...BILLED, billingInterval: "WEEK" }),
   );
   assert.equal(result.status, "error");
-  assert.ok(result.errors.currentPeriodEndsAt);
+  assert.ok(result.errors.billingInterval);
   assert.equal(subscriptionReference.create.mock.calls.length, 0);
 });
 
-test("create: succeeds for HOSTING/ACTIVE with no optional fields", async () => {
+test("create: saves Awaiting payment with the amount in cents and emails the client", async () => {
   await assert.rejects(
     () =>
       createSubscriptionAction(
         REL_ID,
         IDLE_STATE,
-        makeForm({ serviceType: "HOSTING", status: "ACTIVE" }),
+        makeForm({ ...BILLED, amount: "$1,200.50", billingInterval: "YEAR", description: " Care plan " }),
       ),
     /REDIRECT/,
   );
@@ -139,42 +151,30 @@ test("create: succeeds for HOSTING/ACTIVE with no optional fields", async () => 
     data: Record<string, unknown>;
   };
   assert.equal(args.data.serviceType, "HOSTING");
-  assert.equal(args.data.status, "ACTIVE");
+  assert.equal(args.data.status, "AWAITING_PAYMENT");
+  assert.equal(args.data.amountCents, 120050);
+  assert.equal(args.data.currency, "USD");
+  assert.equal(args.data.billingInterval, "YEAR");
+  assert.equal(args.data.description, "Care plan");
   assert.equal(args.data.clientRelationshipId, REL_ID);
-  assert.equal(args.data.currentPeriodEndsAt, null);
+  assert.equal(queueNotification.mock.calls.length, 1);
 });
 
-test("create: succeeds for MAINTENANCE/CANCELED with a valid date", async () => {
-  const isoDate = "2027-01-15";
+test("create: ignores any status the form sends; Stripe decides it", async () => {
   await assert.rejects(
     () =>
-      createSubscriptionAction(
-        REL_ID,
-        IDLE_STATE,
-        makeForm({
-          serviceType: "MAINTENANCE",
-          status: "CANCELED",
-          currentPeriodEndsAt: isoDate,
-        }),
-      ),
+      createSubscriptionAction(REL_ID, IDLE_STATE, makeForm({ ...BILLED, status: "ACTIVE" })),
     /REDIRECT/,
   );
-  assert.equal(subscriptionReference.create.mock.calls.length, 1);
   const args = subscriptionReference.create.mock.calls[0].arguments[0] as {
     data: Record<string, unknown>;
   };
-  assert.equal(args.data.serviceType, "MAINTENANCE");
-  assert.equal(args.data.status, "CANCELED");
-  assert.ok(args.data.currentPeriodEndsAt instanceof Date);
+  assert.equal(args.data.status, "AWAITING_PAYMENT");
 });
 
 test("create: returns formError when relationship no longer exists", async () => {
   clientRelationship.findUnique.mock.mockImplementation(async () => null);
-  const result = await createSubscriptionAction(
-    REL_ID,
-    IDLE_STATE,
-    makeForm({ serviceType: "HOSTING", status: "ACTIVE" }),
-  );
+  const result = await createSubscriptionAction(REL_ID, IDLE_STATE, makeForm(BILLED));
   assert.equal(result.status, "error");
   assert.ok(result.formError?.includes("relationship"));
   assert.equal(subscriptionReference.create.mock.calls.length, 0);
@@ -184,14 +184,11 @@ test("create: returns formError when prisma throws", async () => {
   subscriptionReference.create.mock.mockImplementation(async () => {
     throw new Error("DB error");
   });
-  const result = await createSubscriptionAction(
-    REL_ID,
-    IDLE_STATE,
-    makeForm({ serviceType: "HOSTING", status: "ACTIVE" }),
-  );
+  const result = await createSubscriptionAction(REL_ID, IDLE_STATE, makeForm(BILLED));
   assert.equal(result.status, "error");
   assert.ok(result.formError);
   assert.equal(redirect.mock.calls.length, 0);
+  assert.equal(queueNotification.mock.calls.length, 0);
 });
 
 // ─── updateSubscriptionAction ──────────────────────────────────────────────
@@ -232,7 +229,7 @@ test("update: returns error for unparseable date", async () => {
   assert.ok(result.errors.currentPeriodEndsAt);
 });
 
-test("update: returns formError when subscription not found (count 0)", async () => {
+test("update: refuses a Stripe-billed or missing subscription (count 0)", async () => {
   subscriptionReference.updateMany.mock.mockImplementation(async () => ({
     count: 0,
   }));
@@ -243,7 +240,24 @@ test("update: returns formError when subscription not found (count 0)", async ()
     makeForm({ status: "ACTIVE" }),
   );
   assert.equal(result.status, "error");
-  assert.ok(result.formError?.toLowerCase().includes("not found"));
+  assert.ok(result.formError?.includes("Stripe"));
+  const args = subscriptionReference.updateMany.mock.calls[0].arguments[0] as {
+    where: Record<string, unknown>;
+  };
+  // Only legacy records (no amount) can be edited by hand.
+  assert.equal(args.where.amountCents, null);
+});
+
+test("update: Awaiting payment cannot be set by hand", async () => {
+  const result = await updateSubscriptionAction(
+    REL_ID,
+    SUB_ID,
+    IDLE_STATE,
+    makeForm({ status: "AWAITING_PAYMENT" }),
+  );
+  assert.equal(result.status, "error");
+  assert.ok(result.errors.status);
+  assert.equal(subscriptionReference.updateMany.mock.calls.length, 0);
 });
 
 test("update: succeeds with ACTIVE status and redirects", async () => {

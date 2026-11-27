@@ -5,6 +5,7 @@ import { NewSubscriptionForm } from "@/components/admin/billing/NewSubscriptionF
 import { PageHead } from "@/components/admin/contracts/PageHead";
 import { requireAdminForPage } from "@/lib/auth/require-admin";
 import { getRelationshipIdentity } from "@/lib/client-work/queries";
+import { prisma } from "@/lib/db/client";
 
 import "@/app/styles/admin-c.css";
 
@@ -20,7 +21,19 @@ export default async function NewSubscriptionPage({ params }: NewSubscriptionPag
   await requireAdminForPage();
 
   const { id } = await params;
-  const relationship = await getRelationshipIdentity(id);
+  const [relationship, sites, projects] = await Promise.all([
+    getRelationshipIdentity(id),
+    prisma.applicationSite.findMany({
+      where: { clientRelationshipId: id },
+      orderBy: { name: "asc" },
+      select: { id: true, name: true },
+    }),
+    prisma.project.findMany({
+      where: { clientRelationshipId: id },
+      orderBy: { createdAt: "desc" },
+      select: { id: true, name: true },
+    }),
+  ]);
 
   if (!relationship) {
     notFound();
@@ -42,7 +55,11 @@ export default async function NewSubscriptionPage({ params }: NewSubscriptionPag
       />
 
       <div className="ac-formcol">
-        <NewSubscriptionForm clientRelationshipId={id} />
+        <NewSubscriptionForm
+          clientRelationshipId={id}
+          sites={sites.map((site) => ({ value: `site:${site.id}`, label: site.name }))}
+          projects={projects.map((project) => ({ value: `project:${project.id}`, label: project.name }))}
+        />
       </div>
     </div>
   );

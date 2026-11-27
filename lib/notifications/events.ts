@@ -463,3 +463,66 @@ export async function notifyAdminOfMilestoneDecision(
   };
   return deliver([{ email: to, name: null }], () => message);
 }
+
+// ── Client: subscription ready to set up (Unit 18) ──────────────────────────
+
+const SUBSCRIPTION_SERVICE_NAMES: Record<string, string> = {
+  HOSTING: "hosting",
+  MAINTENANCE: "maintenance",
+};
+
+/**
+ * The admin created a Stripe-billed subscription: the client users are asked
+ * to set up payment in the portal. Sent only while it is still Awaiting
+ * payment.
+ */
+export async function notifySubscriptionReady(
+  clientRelationshipId: string,
+  subscriptionId: string,
+): Promise<DeliveryResult> {
+  const off = skippedUnlessConfigured("subscription ready to set up");
+  if (off) return off;
+
+  const subscription = await prisma.subscriptionReference.findFirst({
+    where: {
+      id: subscriptionId,
+      clientRelationshipId,
+      status: "AWAITING_PAYMENT",
+      amountCents: { not: null },
+    },
+    select: {
+      serviceType: true,
+      amountCents: true,
+      currency: true,
+      billingInterval: true,
+      applicationSite: { select: { name: true } },
+      project: { select: { name: true } },
+    },
+  });
+  if (!subscription?.amountCents || !subscription.billingInterval) {
+    return { status: "not-applicable" };
+  }
+
+  const service = SUBSCRIPTION_SERVICE_NAMES[subscription.serviceType] ?? "service";
+  const covers = subscription.applicationSite?.name ?? subscription.project?.name ?? null;
+  const amount = new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: subscription.currency || "USD",
+  }).format(subscription.amountCents / 100);
+  const per = subscription.billingInterval === "YEAR" ? "year" : "month";
+  const what = covers ? `${service} for ${covers}` : service;
+
+  return deliverToClients(clientRelationshipId, (recipient) => ({
+    subject: `Set up payment for ${what}`,
+    ...composeEmail({
+      greeting: greet(recipient),
+      paragraphs: [
+        `Your ${what} is ready: ${amount} a ${per}, charged to your card automatically.`,
+        "Set up payment from your portal. You enter your card on Stripe's secure page, and you can update it or see invoices there any time.",
+      ],
+      link: { label: "Set up payment", url: appUrl("/portal/subscriptions") },
+      signOff: "Destin",
+    }),
+    replyTo: adminEmail(),
+  }));
+}

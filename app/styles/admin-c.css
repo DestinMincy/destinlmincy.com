@@ -608,6 +608,25 @@ a.ac-strong:hover {
   margin-top: 2px;
 }
 
+/* Unit 18 row actions: Sync, Cancel or Keep, Delete, then the result line. */
+.asub-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.asub-actions > p {
+  flex-basis: 100%;
+  margin: 0;
+  text-align: right;
+}
+
+.asub-price {
+  white-space: nowrap;
+}
+
 /* ── Phone layer ──────────────────────────────────────────────────────── */
 
 @media (max-width: 767px) {

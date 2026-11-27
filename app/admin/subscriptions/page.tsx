@@ -9,6 +9,7 @@ import {
 } from "@/components/admin/contracts/format";
 import { listAllSubscriptions } from "@/lib/admin/lists";
 import { requireAdminForPage } from "@/lib/auth/require-admin";
+import { formatSubscriptionPrice } from "@/lib/billing/subscription-state";
 
 import "@/app/styles/admin-d.css";
 
@@ -40,8 +41,9 @@ export default async function AllSubscriptionsPage() {
               <tr>
                 <th scope="col">Service</th>
                 <th scope="col">Client</th>
+                <th scope="col">Price</th>
                 <th scope="col">Status</th>
-                <th scope="col">Period ends</th>
+                <th scope="col">Billing</th>
                 <th scope="col">
                   <span className="sr-only">Actions</span>
                 </th>
@@ -55,20 +57,34 @@ export default async function AllSubscriptionsPage() {
                     <td data-label="Service">
                       <Link
                         className="al-name"
-                        href={`/admin/relationships/${sub.relationship.id}/subscriptions/${sub.id}/edit`}
+                        href={`/admin/relationships/${sub.relationship.id}/subscriptions`}
                       >
                         {SERVICE_TYPE_LABEL[sub.serviceType] ?? sub.serviceType}
                       </Link>
                     </td>
                     <td data-label="Client">{sub.relationship.name}</td>
+                    <td data-label="Price">
+                      {formatSubscriptionPrice(sub) ?? <span className="al-none">Not billed here</span>}
+                    </td>
                     <td data-label="Status">
                       <span className={`pill ${SUBSCRIPTION_STATUS_PILL[sub.status]}`}>
                         {SUBSCRIPTION_STATUS_LABEL[sub.status]}
                       </span>
                     </td>
-                    <td data-label="Period ends">
-                      {sub.currentPeriodEndsAt ? (
-                        <span className="tab">{shortDate.format(sub.currentPeriodEndsAt)}</span>
+                    <td data-label="Billing">
+                      {sub.status === "AWAITING_PAYMENT" ? (
+                        <span className="al-none">Waiting for the client</span>
+                      ) : sub.currentPeriodEndsAt ? (
+                        <span className="tab">
+                          {sub.status === "CANCELED"
+                            ? "Ended"
+                            : sub.cancelAtPeriodEnd
+                              ? "Ends"
+                              : sub.status === "ACTIVE"
+                                ? "Renews"
+                                : "Period ends"}{" "}
+                          {shortDate.format(sub.currentPeriodEndsAt)}
+                        </span>
                       ) : (
                         <span className="al-none">Not set</span>
                       )}
