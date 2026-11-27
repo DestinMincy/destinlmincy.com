@@ -11,8 +11,12 @@ import { mockPackage } from "@/__tests__/helpers/mock-package";
 type Input = Record<string, unknown>;
 const send = mock.fn<(command: { kind: string; input: Input }) => Promise<unknown>>();
 
+let clientsCreated = 0;
 class S3Client {
   send = send;
+  constructor() {
+    clientsCreated += 1;
+  }
 }
 function command(kind: string) {
   return class {
@@ -36,6 +40,7 @@ type S3 = typeof import("@/lib/storage/s3");
 let uploadToPrivateS3: S3["uploadToPrivateS3"];
 let openPrivateS3Object: S3["openPrivateS3Object"];
 let getPrivateDownloadUrl: S3["getPrivateDownloadUrl"];
+let isPrivateStorageConfigured: S3["isPrivateStorageConfigured"];
 
 const ENV_KEYS = ["AWS_REGION", "S3_PRIVATE_BUCKET"] as const;
 const savedEnv: Record<string, string | undefined> = {};
@@ -43,9 +48,8 @@ const KEY = "notes/0123456789abcdef0123456789abcdef.png";
 
 before(async () => {
   for (const key of ENV_KEYS) savedEnv[key] = process.env[key];
-  ({ uploadToPrivateS3, openPrivateS3Object, getPrivateDownloadUrl } = await import(
-    "@/lib/storage/s3"
-  ));
+  ({ uploadToPrivateS3, openPrivateS3Object, getPrivateDownloadUrl, isPrivateStorageConfigured } =
+    await import("@/lib/storage/s3"));
 });
 
 after(() => {
@@ -114,7 +118,6 @@ test("openPrivateS3Object returns the stream and the stored metadata", async () 
   });
   assert.ok(object);
   assert.equal(object.body, web);
-  assert.equal(object.contentType, "image/png");
   assert.equal(object.contentLength, 11);
   assert.equal(object.etag, '"abc"');
 });
@@ -135,6 +138,22 @@ test("openPrivateS3Object rethrows other failures", async () => {
     throw sdkError("TimeoutError");
   });
   await assert.rejects(() => openPrivateS3Object(KEY), { name: "TimeoutError" });
+});
+
+test("one S3 client serves every call", async () => {
+  await uploadToPrivateS3(KEY, Buffer.from("x"), "image/png");
+  await openPrivateS3Object(KEY);
+  await getPrivateDownloadUrl(KEY, "contract.pdf");
+  assert.equal(clientsCreated, 1);
+});
+
+test("storage is configured only with both a region and a bucket", () => {
+  assert.equal(isPrivateStorageConfigured(), true);
+  process.env.S3_PRIVATE_BUCKET = "  ";
+  assert.equal(isPrivateStorageConfigured(), false);
+  process.env.S3_PRIVATE_BUCKET = "unit-test-bucket";
+  delete process.env.AWS_REGION;
+  assert.equal(isPrivateStorageConfigured(), false);
 });
 
 test("without a bucket nothing is sent", async () => {

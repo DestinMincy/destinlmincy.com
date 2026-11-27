@@ -9,7 +9,6 @@ import { mockPackage, neutraliseServerOnly } from "@/__tests__/helpers/mock-pack
  */
 interface Opened {
   body: ReadableStream<Uint8Array>;
-  contentType?: string;
   contentLength?: number;
   etag?: string;
 }
@@ -19,8 +18,10 @@ const getAdminUser = mock.fn<() => Promise<null>>(async () => null);
 
 neutraliseServerOnly();
 mockPackage("@/lib/auth/require-admin", { getAdminUser });
+const isPrivateStorageConfigured = () =>
+  Boolean(process.env.AWS_REGION?.trim() && process.env.S3_PRIVATE_BUCKET?.trim());
 mock.module("@/lib/storage/s3", {
-  namedExports: { openPrivateS3Object, uploadToPrivateS3: mock.fn() },
+  namedExports: { openPrivateS3Object, isPrivateStorageConfigured, uploadToPrivateS3: mock.fn() },
 });
 
 type Route = typeof import("@/app/media/notes/[name]/route");
@@ -65,7 +66,6 @@ beforeEach(() => {
   openPrivateS3Object.mock.resetCalls();
   openPrivateS3Object.mock.mockImplementation(async () => ({
     body: stream(BYTES),
-    contentType: "image/png",
     contentLength: BYTES.length,
     etag: '"abc123"',
   }));
@@ -84,11 +84,8 @@ test("a stored image streams with its type and long immutable caching", async ()
   assert.deepEqual(new Uint8Array(await response.arrayBuffer()), BYTES);
 });
 
-test("a stored type that disagrees with the name is not served", async () => {
-  openPrivateS3Object.mock.mockImplementation(async () => ({
-    body: stream(BYTES),
-    contentType: "text/html",
-  }));
+test("the content type comes from the validated name, never from the stored object", async () => {
+  openPrivateS3Object.mock.mockImplementation(async () => ({ body: stream(BYTES) }));
   const response = await get(`${HEX}.webp`);
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("content-type"), "image/webp");

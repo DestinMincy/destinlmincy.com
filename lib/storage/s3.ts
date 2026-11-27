@@ -6,10 +6,24 @@ import {
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
-function getS3Client() {
-  const region = process.env.AWS_REGION;
-  if (!region) throw new Error("AWS_REGION is not set");
-  return new S3Client({ region });
+let s3Client: S3Client | undefined;
+
+/** One client per process: it holds the connection pool and the credentials. */
+function getS3Client(): S3Client {
+  if (!s3Client) {
+    const region = process.env.AWS_REGION;
+    if (!region) throw new Error("AWS_REGION is not set");
+    s3Client = new S3Client({ region });
+  }
+  return s3Client;
+}
+
+/**
+ * Whether private storage is configured. Checked before storage is used so an
+ * unconfigured environment gets a clear answer instead of an SDK error.
+ */
+export function isPrivateStorageConfigured(): boolean {
+  return Boolean(process.env.AWS_REGION?.trim() && process.env.S3_PRIVATE_BUCKET?.trim());
 }
 
 function getPrivateBucket(): string {
@@ -105,7 +119,6 @@ export async function downloadFromPrivateS3(key: string): Promise<Buffer> {
 
 export interface PrivateS3ObjectStream {
   body: ReadableStream<Uint8Array>;
-  contentType?: string;
   contentLength?: number;
   etag?: string;
 }
@@ -129,7 +142,6 @@ export async function openPrivateS3Object(
     if (!response.Body) return null;
     return {
       body: response.Body.transformToWebStream() as ReadableStream<Uint8Array>,
-      contentType: response.ContentType,
       contentLength: response.ContentLength,
       etag: response.ETag,
     };

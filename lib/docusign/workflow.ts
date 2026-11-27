@@ -136,8 +136,10 @@ export async function sendContractToDocuSign(
   let providerEnvelopeId: string | undefined;
   let attempted = false;
   try {
-    const pdfBuffer = await dependencies.getPdf(contract.s3Key);
-    const signerName = await resolveSignerName(clientRelationshipId, contract.signerEmail);
+    const [pdfBuffer, signerName] = await Promise.all([
+      dependencies.getPdf(contract.s3Key),
+      resolveSignerName(clientRelationshipId, contract.signerEmail),
+    ]);
     attempted = true;
     const envelope = await dependencies.createEnvelope({
       pdfBuffer,

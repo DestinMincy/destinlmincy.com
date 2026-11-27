@@ -1,7 +1,8 @@
 import { prisma } from "@/lib/db/client";
 import { recordIntegrationEvent, resolveArchiveFailures } from "@/lib/integrations/events";
 import { downloadSignedPdf } from "@/lib/docusign/client";
-import { uploadToPrivateS3 } from "@/lib/storage/s3";
+import { TERMINAL_STATUSES } from "@/lib/docusign/progress";
+import { isPrivateStorageConfigured, uploadToPrivateS3 } from "@/lib/storage/s3";
 
 /**
  * How long one webhook delivery may hold the archive claim. A claim older than
@@ -63,7 +64,7 @@ export async function completeSignedContract(
   dependencies: CompletionDependencies = defaultDependencies,
   now: Date = new Date(),
 ): Promise<CompletionResult> {
-  if (!process.env.AWS_REGION?.trim() || !process.env.S3_PRIVATE_BUCKET?.trim()) {
+  if (!isPrivateStorageConfigured()) {
     return { status: "storage-not-configured" };
   }
 
@@ -71,7 +72,7 @@ export async function completeSignedContract(
     where: {
       id: envelope.contractId,
       docusignEnvelopeId: envelope.envelopeId,
-      status: { notIn: ["COMPLETE", "VOIDED"] },
+      status: { notIn: [...TERMINAL_STATUSES] },
       OR: [
         { signedPdfArchiveClaimedAt: null },
         {
@@ -122,22 +123,22 @@ export async function completeSignedContract(
       return { status: "in-progress" };
     }
 
-    if (envelope.clientSignedAt) {
-      // Best effort: the contract is complete either way.
-      await prisma.contract
-        .updateMany({
-          where: { id: envelope.contractId, clientSignedAt: null },
-          data: { clientSignedAt: envelope.clientSignedAt },
-        })
-        .catch((error: unknown) => {
-          console.error(
-            "Failed to store the client signed date",
-            error instanceof Error ? error.message : String(error),
-          );
-        });
-    }
-
-    await resolveArchiveFailures(envelope.contractId);
+    // Best effort, both: the contract is complete either way.
+    await Promise.all([
+      envelope.clientSignedAt &&
+        prisma.contract
+          .updateMany({
+            where: { id: envelope.contractId, clientSignedAt: null },
+            data: { clientSignedAt: envelope.clientSignedAt },
+          })
+          .catch((error: unknown) => {
+            console.error(
+              "Failed to store the client signed date",
+              error instanceof Error ? error.message : String(error),
+            );
+          }),
+      resolveArchiveFailures(envelope.contractId),
+    ]);
     return { status: "completed", s3Key: stored.key };
   } catch (error: unknown) {
     // Message only: SDK errors can carry request headers (bearer tokens).
@@ -145,21 +146,23 @@ export async function completeSignedContract(
       "Failed to archive signed PDF",
       error instanceof Error ? error.message : String(error),
     );
-    await prisma.contract
-      .updateMany({
-        where: { id: envelope.contractId, signedPdfArchiveClaimedAt: now },
-        data: { signedPdfArchiveClaimedAt: null },
-      })
-      .catch((releaseError: unknown) => {
-        console.error("Failed to release the signed PDF archive claim", releaseError);
-      });
-    // Shown on admin Today (Signals) until this contract archives.
-    await recordIntegrationEvent({
-      source: "CONTRACT_PDF_ARCHIVE",
-      ok: false,
-      contractId: envelope.contractId,
-      detail: error instanceof Error ? error.message : String(error),
-    });
+    await Promise.all([
+      prisma.contract
+        .updateMany({
+          where: { id: envelope.contractId, signedPdfArchiveClaimedAt: now },
+          data: { signedPdfArchiveClaimedAt: null },
+        })
+        .catch((releaseError: unknown) => {
+          console.error("Failed to release the signed PDF archive claim", releaseError);
+        }),
+      // Shown on admin Today (Signals) until this contract archives.
+      recordIntegrationEvent({
+        source: "CONTRACT_PDF_ARCHIVE",
+        ok: false,
+        contractId: envelope.contractId,
+        detail: error instanceof Error ? error.message : String(error),
+      }),
+    ]);
     return { status: "archive-failed" };
   }
 }

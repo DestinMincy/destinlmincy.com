@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test, { before, beforeEach, mock } from "node:test";
 
 import { argsOf, prismaModel, resetModels } from "@/__tests__/helpers/prisma-mock";
+import { mapEnvelopeStatus } from "@/lib/docusign/envelope-state";
 
 /**
  * Recovery for interrupted DocuSign sends and lost Connect notifications.
@@ -37,7 +38,6 @@ type Recovery = typeof import("@/lib/docusign/recovery");
 
 let recoverInterruptedSend: Recovery["recoverInterruptedSend"];
 let reconcileContractStatus: Recovery["reconcileContractStatus"];
-let mapEnvelopeStatus: Recovery["mapEnvelopeStatus"];
 let checkSendStatus: Recovery["checkSendStatus"];
 let SEND_CLAIM_STALE_AFTER_MS: Recovery["SEND_CLAIM_STALE_AFTER_MS"];
 
@@ -45,7 +45,6 @@ before(async () => {
   ({
     recoverInterruptedSend,
     reconcileContractStatus,
-    mapEnvelopeStatus,
     checkSendStatus,
     SEND_CLAIM_STALE_AFTER_MS,
   } = await import("@/lib/docusign/recovery"));

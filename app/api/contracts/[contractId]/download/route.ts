@@ -4,11 +4,10 @@ import { NextResponse } from "next/server";
 import { findClientMembershipByClerkUserId } from "@/lib/auth/client-membership";
 import { getAdminUser } from "@/lib/auth/require-admin";
 import {
-  isPrivateStorageConfigured,
   parseContractDocumentKind,
   resolveContractDownload,
 } from "@/lib/contracts/downloads";
-import { getPrivateDownloadUrl } from "@/lib/storage/s3";
+import { getPrivateDownloadUrl, isPrivateStorageConfigured } from "@/lib/storage/s3";
 
 /**
  * Issues a short-lived download for a contract PDF (Unit 07/08).

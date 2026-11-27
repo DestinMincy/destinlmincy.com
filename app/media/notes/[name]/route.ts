@@ -1,6 +1,5 @@
-import { isNoteImageStorageConfigured } from "@/lib/notes/image-upload";
 import { noteImageContentType, noteImageKeyFromName } from "@/lib/notes/images";
-import { openPrivateS3Object } from "@/lib/storage/s3";
+import { isPrivateStorageConfigured, openPrivateS3Object } from "@/lib/storage/s3";
 
 /**
  * `GET /media/notes/<name>`: a Notes image, streamed from the private bucket.
@@ -27,7 +26,7 @@ export async function GET(
 
   const key = noteImageKeyFromName(name);
   const contentType = noteImageContentType(name);
-  if (!key || !contentType || !isNoteImageStorageConfigured()) {
+  if (!key || !contentType || !isPrivateStorageConfigured()) {
     return plain(404, "Not found");
   }
 
@@ -45,9 +44,8 @@ export async function GET(
   if (!object) return plain(404, "Not found");
 
   const headers = new Headers({
-    // The stored type was set from the sniffed bytes at upload. It is used
-    // only when it agrees with the name; otherwise the name decides.
-    "Content-Type": object.contentType === contentType ? object.contentType : contentType,
+    // The validated name decides the type, never the object's stored header.
+    "Content-Type": contentType,
     "Cache-Control": "public, max-age=31536000, immutable",
     "X-Content-Type-Options": "nosniff",
     "Content-Security-Policy": "default-src 'none'; sandbox",

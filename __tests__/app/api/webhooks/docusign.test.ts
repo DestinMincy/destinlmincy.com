@@ -26,7 +26,11 @@ const uploadToPrivateS3 = mock.fn<
 
 mock.module("@/lib/db/client", { namedExports: { prisma: { contract } } });
 mock.module("@/lib/docusign/client", { namedExports: { downloadSignedPdf } });
-mock.module("@/lib/storage/s3", { namedExports: { uploadToPrivateS3 } });
+const isPrivateStorageConfigured = () =>
+  Boolean(process.env.AWS_REGION?.trim() && process.env.S3_PRIVATE_BUCKET?.trim());
+mock.module("@/lib/storage/s3", {
+  namedExports: { uploadToPrivateS3, isPrivateStorageConfigured },
+});
 
 type Route = typeof import("@/app/api/webhooks/docusign/route");
 

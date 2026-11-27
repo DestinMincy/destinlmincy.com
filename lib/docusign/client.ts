@@ -102,10 +102,39 @@ export function resolveRestBasePath(
   return `${match.baseUri.replace(/\/+$/, "")}/restapi`;
 }
 
-export async function getDocuSignApiClient(): Promise<{
+interface DocuSignSession {
   client: docusign.ApiClient;
   accountId: string;
-}> {
+}
+
+const TOKEN_LIFETIME_SECONDS = 3600;
+/** A cached client is replaced this long before its token expires. */
+const TOKEN_REFRESH_MARGIN_SECONDS = 300;
+
+let cachedSession: { session: Promise<DocuSignSession>; expiresAt: number } | undefined;
+
+/**
+ * The authenticated API client, shared across calls until five minutes
+ * before its token expires, so one operation is one token grant at most. The
+ * promise is what is cached, so concurrent callers share a single grant; a
+ * failed grant is dropped and the next call tries again.
+ */
+export function getDocuSignApiClient(): Promise<DocuSignSession> {
+  const now = Date.now();
+  if (cachedSession && now < cachedSession.expiresAt) return cachedSession.session;
+
+  const entry = {
+    session: createDocuSignApiClient(),
+    expiresAt: now + (TOKEN_LIFETIME_SECONDS - TOKEN_REFRESH_MARGIN_SECONDS) * 1000,
+  };
+  cachedSession = entry;
+  entry.session.catch(() => {
+    if (cachedSession === entry) cachedSession = undefined;
+  });
+  return entry.session;
+}
+
+async function createDocuSignApiClient(): Promise<DocuSignSession> {
   const config = getDocuSignConfig();
 
   const apiClient = new (loadDocuSign().ApiClient)();
@@ -118,7 +147,7 @@ export async function getDocuSignApiClient(): Promise<{
       config.impersonatedUserId,
       ["signature", "impersonation"],
       Buffer.from(config.privateKey),
-      3600,
+      TOKEN_LIFETIME_SECONDS,
     );
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
