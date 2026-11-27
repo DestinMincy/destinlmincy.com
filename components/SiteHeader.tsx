@@ -13,7 +13,7 @@ export function SiteHeader() {
     <header className="mk-header">
       <div className="mk-header__bar">
         <Link href="/" className="mk-brand">
-          <img src="/img/brand/dlm-logo--hex.png" alt="" width="30" height="30" />
+          <img src="/img/brand/dlm-logo--hex-112.png" alt="" width="30" height="30" />
           <span className="disp mk-brand__name">Destin L Mincy</span>
         </Link>
 

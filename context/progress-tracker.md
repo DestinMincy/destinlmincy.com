@@ -203,6 +203,12 @@ Technical:
     - the e2e run with `E2E_STRIPE=1` against Stripe test mode: Checkout with card 4242, portal sync to Active, client cancel through the Stripe portal (Ending, continues until), admin keep and cancel.
   - Not verified live: webhook delivery, which needs the deployed https URL and `STRIPE_WEBHOOK_SECRET`.
 
+- 2026-11-27, **first-visit page weight.** Public pages downloaded about 3 MB and the home page about 4 MB:
+  - The logo PNG was 1080 px and 670 KB, shown at 22 to 56 px; it is replaced by `dlm-logo--hex-112.png` (4.6 KB).
+  - The favicon SVG embedded rasters and was 887 KB; it is replaced by `dlm-icon-48.png` (2 KB).
+  - Clerk (about 1.2 MB of scripts) loaded on every page from the root layout. `AppClerkProvider` now wraps only `/admin`, `/portal`, `/sign-in` and `/sign-up`; server auth is unchanged, because it runs in the middleware.
+  - Measured unpacked with a fresh browser: home is 1.6 MB, mostly the hero video, and Services, Work and Blog are about 0.9 MB. Sign-in still renders the Clerk form.
+  - For walkthroughs, run the production build locally (`npm run build; npm run start`). `next dev` compiles each route on first visit, taking 2 to 40 s.
 ## In Progress
 
 - Nothing in code. The acceptance-testing stabilization pass closed on

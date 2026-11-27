@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { AdminSidebar, AdminTabBar } from "@/components/admin/AdminNav";
+import { AppClerkProvider } from "@/components/auth/AppClerkProvider";
 import { AccountMenu } from "@/components/portal/AccountMenu";
 import { Icon } from "@/components/ui/Icon";
 import { requireAdminForPage } from "@/lib/auth/require-admin";
@@ -18,12 +19,13 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   const name = [user.firstName, user.lastName].filter(Boolean).join(" ") || email || "Account";
 
   return (
+    <AppClerkProvider>
     <div className="admin-shell">
       <AdminSidebar />
       <div className="ad-main">
         <div className="ad-phone-bar">
           <div className="ad-brand">
-            <img src="/img/brand/dlm-logo--hex.png" alt="Destin L Mincy" width="22" height="22" />
+            <img src="/img/brand/dlm-logo--hex-112.png" alt="Destin L Mincy" width="22" height="22" />
             <span>Operator</span>
           </div>
           <Link href="/admin/search" className="btn btn--sm btn--secondary btn--icon ad-phone-bar__search" aria-label="Search">
@@ -58,5 +60,6 @@ export default async function AdminLayout({ children }: { children: ReactNode })
         <AdminTabBar />
       </div>
     </div>
+    </AppClerkProvider>
   );
 }

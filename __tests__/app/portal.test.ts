@@ -136,9 +136,11 @@ const countPortalPaymentsDue = mock.fn(async () => 0);
 neutraliseServerOnly();
 mockPackage("@clerk/nextjs/server", { auth, currentUser });
 mockPackage("next/navigation", { redirect, usePathname: () => "/portal" });
-// The portal layout imports SignOutButton from Clerk's client entry.
+// The portal layout imports SignOutButton from Clerk's client entry, and
+// wraps the portal in Clerk's provider (loaded only in signed-in areas).
 mockPackage("@clerk/nextjs", {
   SignOutButton: ({ children }: { children?: unknown }) => children ?? null,
+  ClerkProvider: ({ children }: { children?: unknown }) => children ?? null,
 });
 // Node cannot load stylesheets; the pages import theirs for Next to bundle.
 mock.module("@/app/styles/portal-a.css", { namedExports: {} });

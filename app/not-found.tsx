@@ -42,7 +42,7 @@ export default function NotFound() {
           </div>
           <img
             className="m404__mark"
-            src="/img/brand/dlm-logo--hex.png"
+            src="/img/brand/dlm-logo--hex-112.png"
             alt=""
             aria-hidden="true"
             width="360"

@@ -5,7 +5,6 @@ import type { ReactNode } from "react";
 import "@/app/styles/tokens.css";
 import "@/app/styles/components.css";
 import "@/app/styles/shells.css";
-import { AppClerkProvider } from "@/components/auth/AppClerkProvider";
 import { site } from "@/lib/site";
 import { THEME_BOOTSTRAP_SCRIPT } from "@/lib/theme";
 
@@ -39,7 +38,7 @@ export const metadata: Metadata = {
     images: ["/img/og-home.png"],
   },
   icons: {
-    icon: "/img/dlm-logo--hex.svg",
+    icon: "/img/brand/dlm-icon-48.png",
     apple: "/img/brand/apple-touch-icon.png",
   },
 };
@@ -73,7 +72,10 @@ export default function RootLayout({
         <a className="skip-link" href="#main">
           Skip to content
         </a>
-        <AppClerkProvider>{children}</AppClerkProvider>
+        {/* Clerk loads only where it is used (sign-in, sign-up, admin,
+            portal), so public pages do not download its ~1.2 MB of scripts.
+            Server-side auth runs in the middleware, which covers every route. */}
+        {children}
       </body>
     </html>
   );

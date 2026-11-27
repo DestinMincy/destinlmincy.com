@@ -43,7 +43,7 @@ export function AdminSidebar() {
     <div className="ad-side-col">
     <aside className="ad-side">
       <div className="ad-brand">
-        <img src="/img/brand/dlm-logo--hex.png" alt="Destin L Mincy" width="24" height="24" />
+        <img src="/img/brand/dlm-logo--hex-112.png" alt="Destin L Mincy" width="24" height="24" />
         <span>Operator</span>
       </div>
       <nav aria-label="Admin" className="ad-side__nav">

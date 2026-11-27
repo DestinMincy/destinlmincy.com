@@ -35,7 +35,7 @@ export function AuthFrame({
         />
         <div className="mau-aside__inner">
           <Link href="/" className="mau-brand">
-            <img src="/img/brand/dlm-logo--hex.png" alt="" width="30" height="30" />
+            <img src="/img/brand/dlm-logo--hex-112.png" alt="" width="30" height="30" />
             <span className="disp mau-brand__name">Destin L Mincy</span>
           </Link>
           <p className="disp mau-aside__line">

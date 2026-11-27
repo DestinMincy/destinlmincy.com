@@ -13,7 +13,7 @@ export function SiteFooter() {
       <div className="mk-footer__inner">
         <div className="mk-footer__top">
           <div className="mk-footer__brand">
-            <img src="/img/brand/dlm-logo--hex.png" alt="Destin L Mincy" width="56" height="56" />
+            <img src="/img/brand/dlm-logo--hex-112.png" alt="Destin L Mincy" width="56" height="56" />
             <div>
               <p className="disp mk-footer__name">Destin L Mincy</p>
               <p className="mk-footer__tag">software &amp; AI agency, Maryville, Tennessee</p>

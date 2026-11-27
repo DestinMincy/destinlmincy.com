@@ -4,6 +4,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 
+import { AppClerkProvider } from "@/components/auth/AppClerkProvider";
 import { AccountMenu } from "@/components/portal/AccountMenu";
 import { PortalNav } from "@/components/portal/PortalNav";
 import { findClientMembershipByClerkUserId } from "@/lib/auth/client-membership";
@@ -17,7 +18,7 @@ import "@/app/styles/portal-a.css";
 function PortalNotice({ title, children }: { title: string; children: ReactNode }) {
   return (
     <main id="main" className="po-nolink">
-      <img src="/img/brand/dlm-logo--hex.png" alt="Destin L Mincy" width="40" height="40" />
+      <img src="/img/brand/dlm-logo--hex-112.png" alt="Destin L Mincy" width="40" height="40" />
       <section className="panel po-state po-state--stack" aria-labelledby="po-nolink-title">
         <h1 className="po-state__title" id="po-nolink-title">
           {title}
@@ -28,11 +29,18 @@ function PortalNotice({ title, children }: { title: string; children: ReactNode 
   );
 }
 
-export default async function PortalLayout({
-  children,
-}: {
-  children: ReactNode;
-}) {
+/**
+ * Clerk's client side (Sign out, the account menu) is loaded here and in the
+ * other signed-in areas only, not for the public site. It wraps every portal
+ * state, including the no-account screen with its Sign out button.
+ */
+export default async function PortalLayout({ children }: { children: ReactNode }) {
+  // Auth and the membership check run first (they may redirect), exactly as
+  // before; only what they render is wrapped.
+  return <AppClerkProvider>{await portalContent(children)}</AppClerkProvider>;
+}
+
+async function portalContent(children: ReactNode) {
   const { userId } = await auth();
 
   if (!userId) {
@@ -105,7 +113,7 @@ export default async function PortalLayout({
       <header className="pt-header">
         <div className="pt-header__brand">
           <Link href="/portal" aria-label="Portal overview">
-            <img src="/img/brand/dlm-logo--hex.png" alt="Destin L Mincy" width="24" height="24" />
+            <img src="/img/brand/dlm-logo--hex-112.png" alt="Destin L Mincy" width="24" height="24" />
           </Link>
           <span className="pt-header__divider" aria-hidden="true" />
           <span className="pt-header__client">{membership.clientRelationshipName}</span>
