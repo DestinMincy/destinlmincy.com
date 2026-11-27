@@ -51,6 +51,7 @@ export async function getTodayData(now: Date = new Date()): Promise<TodayData> {
   const monthStart = businessMonthStart(now);
   // Target dates are date-only values stored at UTC midnight.
   const today = businessToday(now);
+  // Seven days starting today: the end is exclusive.
   const weekEnd = new Date(today.getTime() + 7 * DAY_MS);
 
   const [relationships, lifecycleGroups, attached, paid, pastDue, due, signals, stripe] =
@@ -74,7 +75,7 @@ export async function getTodayData(now: Date = new Date()): Promise<TodayData> {
       }),
       prisma.milestone.findMany({
         where: {
-          targetDate: { gte: today, lte: weekEnd },
+          targetDate: { gte: today, lt: weekEnd },
           status: { notIn: ["APPROVED", "COMPLETE"] },
           clientRelationship: { lifecycle: { not: "ARCHIVED" } },
         },

@@ -256,3 +256,23 @@ test("POST /admin/notes/images answers 503 with the clear message when storage i
   assert.equal(response.status, 503);
   assert.deepEqual(await response.json(), { error: NOTE_IMAGE_ERRORS.notConfigured });
 });
+
+test("POST /admin/notes/images ignores a client-sent X-Forwarded-Host", async () => {
+  const response = await POST(
+    post(form(png, "A calendar"), {
+      origin: "https://evil.example",
+      "x-forwarded-host": "evil.example",
+    }),
+  );
+  assert.equal(response.status, 403);
+  assert.equal(getAdminUser.mock.callCount(), 0);
+  assert.equal(uploadToPrivateS3.mock.callCount(), 0);
+});
+
+test("POST /admin/notes/images refuses a non-admin before reading the body", async () => {
+  getAdminUser.mock.mockImplementation(async () => null);
+  const request = post(form(png, "A calendar"));
+  const response = await POST(request);
+  assert.equal(response.status, 403);
+  assert.equal(request.bodyUsed, false);
+});

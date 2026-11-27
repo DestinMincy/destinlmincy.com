@@ -19,6 +19,8 @@ export interface BlogPost {
   description: string;
   /** Calendar day of publishedAt ("2026-06-15") in the Notes time zone. */
   date: string;
+  /** The publish instant itself (the feed's pubDate). */
+  publishedAt: Date;
   tags?: string[];
   contentHtml?: string;
 }
@@ -59,12 +61,14 @@ interface PostRow {
 }
 
 async function toBlogPost(row: PostRow): Promise<BlogPost> {
+  // publicNoteWhere guarantees publishedAt is set.
+  const publishedAt = row.publishedAt ?? new Date(0);
   return {
     slug: row.slug,
     title: row.title,
     description: row.summary,
-    // publicNoteWhere guarantees publishedAt is set.
-    date: noteCalendarDay(row.publishedAt ?? new Date(0)),
+    date: noteCalendarDay(publishedAt),
+    publishedAt,
     tags: row.tags.length > 0 ? row.tags : undefined,
     contentHtml: await renderMarkdown(row.body),
   };
