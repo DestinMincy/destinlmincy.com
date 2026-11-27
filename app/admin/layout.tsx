@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { AdminSidebar, AdminTabBar } from "@/components/admin/AdminNav";
+import { AccountMenu } from "@/components/portal/AccountMenu";
 import { Icon } from "@/components/ui/Icon";
 import { requireAdminForPage } from "@/lib/auth/require-admin";
 
@@ -12,7 +13,9 @@ import "@/app/styles/admin.css";
  * itself; this check only keeps the shell from rendering for anyone else.
  */
 export default async function AdminLayout({ children }: { children: ReactNode }) {
-  await requireAdminForPage();
+  const user = await requireAdminForPage();
+  const email = user.primaryEmailAddress?.emailAddress ?? "";
+  const name = [user.firstName, user.lastName].filter(Boolean).join(" ") || email || "Account";
 
   return (
     <div className="admin-shell">
@@ -26,6 +29,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
           <Link href="/admin/search" className="btn btn--sm btn--secondary btn--icon ad-phone-bar__search" aria-label="Search">
             <Icon name="search" />
           </Link>
+          <AccountMenu name={name} email={email} showTheme={false} />
         </div>
         <div className="ad-top">
           <form action="/admin/search" method="get" role="search" className="ad-search">
@@ -46,6 +50,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
           <Link href="/admin/relationships/new" className="btn btn--sm btn--primary">
             New relationship
           </Link>
+          <AccountMenu name={name} email={email} showTheme={false} />
         </div>
         <main id="main" className="ad-content">
           {children}

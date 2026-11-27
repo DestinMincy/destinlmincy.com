@@ -8,9 +8,18 @@ import { ThemeControl } from "@/components/theme/ThemeControl";
 /**
  * The portal account menu (TH-Theme-control board): initials button, then
  * name, email, the theme control, Account settings (Clerk's profile) and
- * Sign out. Closes on Escape and on an outside click.
+ * Sign out. Closes on Escape and on an outside click. The admin console
+ * reuses it without the theme control, which its sidebar already has.
  */
-export function AccountMenu({ name, email }: { name: string; email: string }) {
+export function AccountMenu({
+  name,
+  email,
+  showTheme = true,
+}: {
+  name: string;
+  email: string;
+  showTheme?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const menuId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -63,10 +72,12 @@ export function AccountMenu({ name, email }: { name: string; email: string }) {
             <p className="acct__name">{name}</p>
             <p className="acct__email">{email}</p>
           </div>
-          <div className="acct__theme">
-            <p className="lbl">Theme</p>
-            <ThemeControl fill />
-          </div>
+          {showTheme ? (
+            <div className="acct__theme">
+              <p className="lbl">Theme</p>
+              <ThemeControl fill />
+            </div>
+          ) : null}
           <button
             type="button"
             className="acct__item"

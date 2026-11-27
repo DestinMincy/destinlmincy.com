@@ -57,6 +57,11 @@ export default async function PortalLayout({
             <Link href="/admin" className="btn btn--primary btn--sm">
               Go to admin
             </Link>
+            <SignOutButton redirectUrl="/sign-in">
+              <button type="button" className="btn btn--quiet btn--sm">
+                Sign out
+              </button>
+            </SignOutButton>
           </div>
         </PortalNotice>
       );
