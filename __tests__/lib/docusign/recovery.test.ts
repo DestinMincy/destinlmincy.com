@@ -61,6 +61,7 @@ beforeEach(() => {
 });
 
 const NOW = new Date("2026-06-15T12:00:00.000Z");
+const CREATED_AT = new Date("2026-06-01T09:00:00.000Z");
 
 function pendingContract(overrides: Record<string, unknown> = {}) {
   contract.findFirst.mock.mockImplementation(async () => ({
@@ -71,6 +72,7 @@ function pendingContract(overrides: Record<string, unknown> = {}) {
     docusignSendClaimedAt: new Date(
       NOW.getTime() - SEND_CLAIM_STALE_AFTER_MS - 1000,
     ),
+    createdAt: CREATED_AT,
     sentAt: null,
     ...overrides,
   }));
@@ -138,6 +140,47 @@ test("a fresh claim is left alone: the send may still be running", async () => {
   assert.deepEqual(result, { status: "claim-active", claimedAt });
   assert.equal(asked, false, "a live send must not be probed or disturbed");
   assert.equal(contract.updateMany.mock.callCount(), 0);
+});
+
+test("a claim with no timestamp (a send that failed without an answer) is checked at once", async () => {
+  pendingContract({ docusignSendClaimedAt: null });
+  const searches: Date[] = [];
+
+  const result = await recoverInterruptedSend(
+    "rel-1",
+    "c1",
+    deps({
+      findEnvelopesForContract: async (_contractId, claimedAt) => {
+        searches.push(claimedAt);
+        return [{ envelopeId: "env-created-1", status: "sent" }];
+      },
+    }),
+    NOW,
+  );
+
+  assert.equal(result.status, "envelope-adopted");
+  // No claim time, so the search is bounded by the contract's creation.
+  assert.deepEqual(searches, [CREATED_AT]);
+});
+
+test("the DocuSign search is bounded by the claim time", async () => {
+  const claimedAt = new Date(NOW.getTime() - SEND_CLAIM_STALE_AFTER_MS - 1000);
+  pendingContract({ docusignSendClaimedAt: claimedAt });
+  const searches: Date[] = [];
+
+  await recoverInterruptedSend(
+    "rel-1",
+    "c1",
+    deps({
+      findEnvelopesForContract: async (_contractId, since) => {
+        searches.push(since);
+        return [];
+      },
+    }),
+    NOW,
+  );
+
+  assert.deepEqual(searches, [claimedAt]);
 });
 
 test("a stale claim adopts the envelope DocuSign actually created", async () => {

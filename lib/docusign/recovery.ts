@@ -63,10 +63,12 @@ export interface RecoveryDependencies {
    * `appContractId` custom field. Returning an empty array must mean
    * "DocuSign has no envelope for this contract", not "the lookup failed":
    * a failed lookup has to throw, or recovery would release a claim for an
-   * envelope that exists.
+   * envelope that exists. `claimedAt` is the earliest the send can have
+   * happened, which bounds the search.
    */
   findEnvelopesForContract: (
     contractId: string,
+    claimedAt: Date,
   ) => Promise<DocuSignEnvelopeSummary[]>;
   /** Reads one envelope's current status. */
   getEnvelopeStatus: (envelopeId: string) => Promise<DocuSignEnvelopeSummary>;
@@ -115,6 +117,7 @@ export async function recoverInterruptedSend(
       id: true,
       docusignEnvelopeId: true,
       docusignSendClaimedAt: true,
+      createdAt: true,
       sentAt: true,
     },
   });
@@ -125,9 +128,10 @@ export async function recoverInterruptedSend(
   }
 
   const claimedAt = contract.docusignSendClaimedAt;
-  // A claim with no timestamp predates the column and is treated as stale:
-  // the migration backfilled rows that were pending at the time, so a null
-  // here is an older record.
+  // A claim with no timestamp is stale. `sendContractToDocuSign` clears the
+  // timestamp when a send fails without proving that no envelope was
+  // created, so that claim is checked against DocuSign straight away. (Rows
+  // from before the column existed read the same way.)
   const claimAgeMs = claimedAt ? now.getTime() - claimedAt.getTime() : Infinity;
   if (claimAgeMs < SEND_CLAIM_STALE_AFTER_MS) {
     return { status: "claim-active", claimedAt };
@@ -135,7 +139,10 @@ export async function recoverInterruptedSend(
 
   // Ask DocuSign before touching the claim. A throw propagates, deliberately:
   // releasing a claim on a failed lookup is what would create a duplicate.
-  const envelopes = await dependencies.findEnvelopesForContract(contract.id);
+  const envelopes = await dependencies.findEnvelopesForContract(
+    contract.id,
+    claimedAt ?? contract.createdAt,
+  );
 
   if (envelopes.length > 1) {
     return {
@@ -363,7 +370,7 @@ export async function checkSendStatus(
 ): Promise<CheckSendResult> {
   const contract = await prisma.contract.findFirst({
     where: { id: contractId, clientRelationshipId },
-    select: { id: true, docusignEnvelopeId: true, sentAt: true },
+    select: { id: true, docusignEnvelopeId: true, createdAt: true, sentAt: true },
   });
   if (!contract) return { kind: "contract-missing" };
 
@@ -390,8 +397,12 @@ export async function checkSendStatus(
   }
 
   // A throw propagates, as in recovery: "no envelope" must come from
-  // DocuSign, never from a failed lookup.
-  const envelopes = await dependencies.findEnvelopesForContract(contract.id);
+  // DocuSign, never from a failed lookup. No claim time is stored here, and
+  // no send can predate the contract.
+  const envelopes = await dependencies.findEnvelopesForContract(
+    contract.id,
+    contract.createdAt,
+  );
   if (envelopes.length === 0) return { kind: "no-envelope" };
   if (envelopes.length > 1) {
     return {

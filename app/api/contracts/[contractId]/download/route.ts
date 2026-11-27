@@ -79,7 +79,11 @@ export async function GET(
 
   let url: string;
   try {
-    url = await getPrivateDownloadUrl(resolved.key, DOWNLOAD_URL_TTL_SECONDS);
+    url = await getPrivateDownloadUrl(
+      resolved.key,
+      kind === "signed" ? "contract-signed.pdf" : "contract.pdf",
+      DOWNLOAD_URL_TTL_SECONDS,
+    );
   } catch (error: unknown) {
     // Message only: SDK errors can carry request headers.
     console.error(

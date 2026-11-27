@@ -59,17 +59,25 @@ export async function deleteFromPrivateS3(key: string): Promise<void> {
 }
 
 /**
- * Returns a short-lived presigned URL for downloading a private S3 object.
- * Default expiry is 15 minutes.
+ * Returns a short-lived presigned URL for downloading a private PDF. S3
+ * answers it as an `application/pdf` attachment named `filename`, whatever
+ * the object's stored headers say, so the browser saves it instead of
+ * rendering it on the bucket's origin. Default expiry is 15 minutes.
  */
 export async function getPrivateDownloadUrl(
   key: string,
+  filename: string,
   expiresInSeconds = 900,
 ): Promise<string> {
   const client = getS3Client();
   const bucket = getPrivateBucket();
 
-  const command = new GetObjectCommand({ Bucket: bucket, Key: key });
+  const command = new GetObjectCommand({
+    Bucket: bucket,
+    Key: key,
+    ResponseContentDisposition: `attachment; filename="${filename.replace(/[^\w.-]+/g, "-")}"`,
+    ResponseContentType: "application/pdf",
+  });
   return getSignedUrl(client, command, { expiresIn: expiresInSeconds });
 }
 

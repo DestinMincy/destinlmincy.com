@@ -27,11 +27,15 @@ mockPackage("@aws-sdk/client-s3", {
   GetObjectCommand: command("get"),
   DeleteObjectCommand: command("delete"),
 });
-mockPackage("@aws-sdk/s3-request-presigner", { getSignedUrl: mock.fn() });
+const getSignedUrl = mock.fn<
+  (client: unknown, command: { input: Input }, options: { expiresIn: number }) => Promise<string>
+>(async () => "https://signed.example/url");
+mockPackage("@aws-sdk/s3-request-presigner", { getSignedUrl });
 
 type S3 = typeof import("@/lib/storage/s3");
 let uploadToPrivateS3: S3["uploadToPrivateS3"];
 let openPrivateS3Object: S3["openPrivateS3Object"];
+let getPrivateDownloadUrl: S3["getPrivateDownloadUrl"];
 
 const ENV_KEYS = ["AWS_REGION", "S3_PRIVATE_BUCKET"] as const;
 const savedEnv: Record<string, string | undefined> = {};
@@ -39,7 +43,9 @@ const KEY = "notes/0123456789abcdef0123456789abcdef.png";
 
 before(async () => {
   for (const key of ENV_KEYS) savedEnv[key] = process.env[key];
-  ({ uploadToPrivateS3, openPrivateS3Object } = await import("@/lib/storage/s3"));
+  ({ uploadToPrivateS3, openPrivateS3Object, getPrivateDownloadUrl } = await import(
+    "@/lib/storage/s3"
+  ));
 });
 
 after(() => {
@@ -76,6 +82,20 @@ test("uploadToPrivateS3 writes to the private bucket with SSE-S3", async () => {
     ContentType: "image/png",
     ServerSideEncryption: "AES256",
   });
+});
+
+test("a presigned download is forced to a PDF attachment with a safe filename", async () => {
+  const url = await getPrivateDownloadUrl("contracts/rel/c.pdf", 'bad"name\r\n.pdf', 300);
+
+  assert.equal(url, "https://signed.example/url");
+  const [, signed, options] = getSignedUrl.mock.calls[0].arguments;
+  assert.deepEqual(signed.input, {
+    Bucket: "unit-test-bucket",
+    Key: "contracts/rel/c.pdf",
+    ResponseContentDisposition: 'attachment; filename="bad-name-.pdf"',
+    ResponseContentType: "application/pdf",
+  });
+  assert.deepEqual(options, { expiresIn: 300 });
 });
 
 test("openPrivateS3Object returns the stream and the stored metadata", async () => {

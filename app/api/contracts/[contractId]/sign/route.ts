@@ -38,7 +38,7 @@ function backToContracts(notice?: string): NextResponse {
 }
 
 export async function GET(
-  request: Request,
+  _request: Request,
   context: { params: Promise<{ contractId: string }> },
 ) {
   const { contractId } = await context.params;
@@ -68,7 +68,13 @@ export async function GET(
   if (resolved.status === "not-awaiting") return backToContracts();
   if (resolved.status === "not-signer") return backToContracts("not-signer");
 
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? new URL(request.url).origin;
+  // DocuSign sends the signer back to this URL, so it comes from
+  // configuration only, never from the request's own Host header.
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL?.trim();
+  if (!appUrl) {
+    console.error("NEXT_PUBLIC_APP_URL is not set, so signing cannot start.");
+    return backToContracts("error");
+  }
   try {
     const view = await createClientSigningView(
       resolved.envelopeId,
