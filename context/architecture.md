@@ -116,7 +116,7 @@ Primary relational model:
 - Cancellation defaults to access through the paid billing period end.
 - Admin override can extend or cut off service access for edge cases; overrides must be visible and logged.
 - **Owner decision (Unit 17): subscriptions are display only; nothing is gated until the owner defines what a subscription unlocks.** No route, download or feature checks subscription state.
-- `/portal/subscriptions` shows the relationship's own `SubscriptionReference` record through `resolveSubscriptionDisplay` in `lib/billing/subscription-state.ts`, the same for every client user of the relationship. Any of them can set up payment or open the billing portal; only the admin cancels.
+- `/portal/subscriptions` shows the relationship's own `SubscriptionReference` record through `resolveSubscriptionDisplay` in `lib/billing/subscription-state.ts`, the same for every client user of the relationship. Any of them can set up payment, open the billing portal, or cancel; a cancellation always takes effect at the end of the paid period. The admin can also cancel at period end or undo a cancellation.
 
 ## Deployment Model
 

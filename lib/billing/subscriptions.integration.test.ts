@@ -13,6 +13,7 @@ import {
   deleteAwaitingSubscription,
   handleStripeEvent,
   startSubscriptionCheckout,
+  openBillingPortal,
   syncCheckoutReturn,
 } from "./subscriptions";
 
@@ -339,4 +340,55 @@ test("delete expires the open session first, and refuses once the client has pai
   const result = await deleteAwaitingSubscription(fake.stripe, relationshipId, recordId);
   assert.equal(result.status, "billing-started");
   assert.equal((await row()).stripeSubscriptionId, `sub_${prefix}_late`);
+});
+
+test("Cancel subscription opens Stripe's cancel step for this client's subscription only", async () => {
+  const meta2 = meta();
+  await applyStripeSubscription(subscription(`sub_${prefix}_cancel`, meta2));
+  await prisma.clientRelationship.update({
+    where: { id: relationshipId },
+    data: { stripeCustomerId: `cus_${prefix}_portal_${sequence}` },
+  });
+  const configs: unknown[] = [];
+  const sessions: Record<string, unknown>[] = [];
+  const stripe = {
+    billingPortal: {
+      configurations: {
+        list: async () => ({ data: [] }),
+        create: async (params: unknown) => {
+          configs.push(params);
+          return { id: "bpc_test" };
+        },
+        update: async () => ({ id: "bpc_test" }),
+      },
+      sessions: {
+        create: async (params: Record<string, unknown>) => {
+          sessions.push(params);
+          return { url: "https://billing.stripe.com/p/session/test" };
+        },
+      },
+    },
+  } as unknown as Stripe;
+  const back = "http://localhost:3000/portal/subscriptions?billing=updated";
+
+  // Another relationship's record, or one without a Stripe subscription: no link.
+  assert.equal(await openBillingPortal(stripe, relationshipId, back, "someone-elses-record"), null);
+
+  const url = await openBillingPortal(stripe, relationshipId, back, recordId);
+  assert.equal(url, "https://billing.stripe.com/p/session/test");
+  assert.deepEqual(sessions.at(-1)!.flow_data, {
+    type: "subscription_cancel",
+    subscription_cancel: { subscription: `sub_${prefix}_cancel` },
+    after_completion: { type: "redirect", redirect: { return_url: back } },
+  });
+
+  // The portal lets clients cancel at period end, never mid-period with proration.
+  const features = (configs[0] as { features: Record<string, unknown> } | undefined)?.features;
+  if (features) {
+    assert.deepEqual(features.subscription_cancel, {
+      enabled: true,
+      mode: "at_period_end",
+      proration_behavior: "none",
+    });
+  }
 });

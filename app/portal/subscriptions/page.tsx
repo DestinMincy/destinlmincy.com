@@ -8,11 +8,19 @@ import {
   isStripeBilled,
   resolveSubscriptionDisplay,
 } from "@/lib/billing/subscription-state";
-import { getStripe, syncCheckoutReturn } from "@/lib/billing/subscriptions";
+import {
+  getStripe,
+  syncCheckoutReturn,
+  syncRelationshipSubscriptions,
+} from "@/lib/billing/subscriptions";
 import { listPortalSubscriptionRows } from "@/lib/portal/queries";
 import { site } from "@/lib/site";
 
-import { openBillingPortalAction, startSubscriptionCheckoutAction } from "./actions";
+import {
+  cancelSubscriptionAction,
+  openBillingPortalAction,
+  startSubscriptionCheckoutAction,
+} from "./actions";
 
 import "@/app/styles/portal-b.css";
 
@@ -98,17 +106,22 @@ export default async function PortalSubscriptionsPage({
   const billing =
     typeof params.billing === "string" ? BILLING_NOTICES[params.billing] : undefined;
 
-  // Back from Stripe Checkout: sync now so the page is right before the
-  // webhook arrives. A failure here only delays it; the webhook still syncs.
+  // Back from Stripe Checkout or the billing portal (where the client may
+  // have canceled): sync now so the page is right before the webhook
+  // arrives. A failure here only delays it; the webhook still syncs.
   let justSetUp = false;
   const stripe = getStripe();
-  if (checkout && stripe) {
+  if (stripe && (checkout || params.billing === "updated")) {
     try {
-      const result = await syncCheckoutReturn(stripe, checkout, membership.clientRelationshipId);
-      justSetUp = result.status === "synced";
+      if (checkout) {
+        const result = await syncCheckoutReturn(stripe, checkout, membership.clientRelationshipId);
+        justSetUp = result.status === "synced";
+      } else {
+        await syncRelationshipSubscriptions(stripe, membership.clientRelationshipId);
+      }
     } catch (error: unknown) {
       console.error(
-        "Failed to sync the Checkout return",
+        "Failed to sync after returning from Stripe",
         error instanceof Error ? error.message : String(error),
       );
     }
@@ -234,12 +247,27 @@ export default async function PortalSubscriptionsPage({
                         {NOT_RUNNING_NOTES[display.reason] ?? "This service is not active."}
                       </p>
                     )}
+                    {display.reason === "ENDING" && periodEnd ? (
+                      <p className="notice notice--info">
+                        Canceled. {serviceLabel} continues until {periodEnd}, and you won’t be
+                        charged again.
+                      </p>
+                    ) : null}
                     {stripeBilled && sub.status !== "CANCELED" ? (
-                      <form action={openBillingPortalAction}>
-                        <button className="btn btn--sm btn--secondary" type="submit">
-                          Manage billing
-                        </button>
-                      </form>
+                      <div className="psub-actions">
+                        <form action={openBillingPortalAction}>
+                          <button className="btn btn--sm btn--secondary" type="submit">
+                            Manage billing
+                          </button>
+                        </form>
+                        {sub.status === "ACTIVE" && display.reason !== "ENDING" ? (
+                          <form action={cancelSubscriptionAction.bind(null, sub.id)}>
+                            <button className="btn btn--sm btn--quiet" type="submit">
+                              Cancel subscription
+                            </button>
+                          </form>
+                        ) : null}
+                      </div>
                     ) : null}
                   </>
                 )}

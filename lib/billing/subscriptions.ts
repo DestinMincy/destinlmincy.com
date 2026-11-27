@@ -316,50 +316,111 @@ export async function startSubscriptionCheckout(
 // ── Billing portal ───────────────────────────────────────────────────────────
 
 /**
- * The app's billing-portal configuration: update the card and see invoices,
- * nothing else (owner decision: only the admin cancels). Found by metadata,
- * else created once.
+ * What the app's billing portal offers (owner rule, 2026-11-26): update the
+ * card, see invoices, and cancel at any time. A cancellation takes effect at
+ * the end of the paid period, with no proration: the client keeps the service
+ * they paid for until then. Plan changes and customer details stay with the
+ * admin.
+ */
+const PORTAL_FEATURES = {
+  payment_method_update: { enabled: true },
+  invoice_history: { enabled: true },
+  subscription_cancel: {
+    enabled: true,
+    mode: "at_period_end",
+    proration_behavior: "none",
+  },
+  subscription_update: { enabled: false },
+  customer_update: { enabled: false },
+} satisfies Stripe.BillingPortal.ConfigurationCreateParams.Features;
+
+/**
+ * The app's billing-portal configuration, found by metadata or created once.
+ * A found one is brought up to `PORTAL_FEATURES` once per process, so a
+ * change to the features reaches configurations made by older code.
  */
 export async function ensurePortalConfiguration(stripe: Stripe): Promise<string> {
   if (cachedPortalConfigurationId) return cachedPortalConfigurationId;
   const existing = await stripe.billingPortal.configurations.list({ active: true, limit: 100 });
   const found = existing.data.find((config) => config.metadata?.app === PORTAL_CONFIG_METADATA.app);
-  const id =
-    found?.id ??
-    (
+  let id: string;
+  if (found) {
+    await stripe.billingPortal.configurations.update(found.id, { features: PORTAL_FEATURES });
+    id = found.id;
+  } else {
+    id = (
       await stripe.billingPortal.configurations.create({
         business_profile: { headline: "Destin L Mincy billing" },
-        features: {
-          payment_method_update: { enabled: true },
-          invoice_history: { enabled: true },
-          subscription_cancel: { enabled: false },
-          subscription_update: { enabled: false },
-          customer_update: { enabled: false },
-        },
+        features: PORTAL_FEATURES,
         metadata: { ...PORTAL_CONFIG_METADATA },
       })
     ).id;
+  }
   cachedPortalConfigurationId = id;
   return id;
 }
 
-/** A billing-portal URL for the relationship's Customer, or null without one. */
+/**
+ * A billing-portal URL for the relationship's Customer, or null without one.
+ * With `cancelRecordId`, the portal opens straight on cancelling that
+ * record's subscription, and returns to `returnUrl` when done. Null when the
+ * record is not this relationship's or has no Stripe subscription.
+ */
 export async function openBillingPortal(
   stripe: Stripe,
   clientRelationshipId: string,
   returnUrl: string,
+  cancelRecordId?: string,
 ): Promise<string | null> {
   const relationship = await prisma.clientRelationship.findUnique({
     where: { id: clientRelationshipId },
     select: { stripeCustomerId: true },
   });
   if (!relationship?.stripeCustomerId) return null;
+
+  let cancelSubscriptionId: string | null = null;
+  if (cancelRecordId) {
+    const record = await prisma.subscriptionReference.findFirst({
+      where: { id: cancelRecordId, clientRelationshipId },
+      select: { stripeSubscriptionId: true },
+    });
+    cancelSubscriptionId = record?.stripeSubscriptionId ?? null;
+    if (!cancelSubscriptionId) return null;
+  }
+
   const session = await stripe.billingPortal.sessions.create({
     customer: relationship.stripeCustomerId,
     return_url: returnUrl,
     configuration: await ensurePortalConfiguration(stripe),
+    ...(cancelSubscriptionId
+      ? {
+          flow_data: {
+            type: "subscription_cancel" as const,
+            subscription_cancel: { subscription: cancelSubscriptionId },
+            after_completion: { type: "redirect" as const, redirect: { return_url: returnUrl } },
+          },
+        }
+      : {}),
   });
   return session.url;
+}
+
+/**
+ * Re-reads every Stripe-billed subscription of a relationship. The portal
+ * runs it on the return from Stripe's billing portal, where the client may
+ * have just canceled, so the page is right before the webhook arrives.
+ */
+export async function syncRelationshipSubscriptions(
+  stripe: Stripe,
+  clientRelationshipId: string,
+): Promise<void> {
+  const records = await prisma.subscriptionReference.findMany({
+    where: { clientRelationshipId, stripeSubscriptionId: { not: null } },
+    select: { stripeSubscriptionId: true },
+  });
+  for (const record of records) {
+    await syncStripeSubscription(stripe, record.stripeSubscriptionId!);
+  }
 }
 
 // ── Admin changes ────────────────────────────────────────────────────────────

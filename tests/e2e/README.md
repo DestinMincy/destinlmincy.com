@@ -41,7 +41,7 @@ database, S3, the DocuSign demo account, Amazon SES and Formspree.
 | always | contract PDF generation, Notes image upload | objects in the private S3 bucket (`contracts/`, `notes/`) |
 | `E2E_DOCUSIGN=1` | send and sign a DocuSign demo envelope | a demo envelope; DocuSign emails the admin to countersign |
 | `E2E_EMAIL_READY=1` | expect notification emails to send | SES emails to the client and admin inboxes |
-| `E2E_STRIPE=1` | set up payment on Stripe Checkout with the test card, then cancel and keep | a test-mode Customer and subscription (left set to end at period end) |
+| `E2E_STRIPE=1` | set up payment on Stripe Checkout with the test card; the client cancels in Stripe's portal; admin keeps and cancels | a test-mode Customer and subscription (left set to end at period end) |
 | `E2E_CONTACT=1` | submit the contact form | one Formspree message to the site inbox |
 
 Without `E2E_EMAIL_READY=1` the reminder step expects SES to refuse and checks

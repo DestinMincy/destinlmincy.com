@@ -153,6 +153,13 @@
   margin: 0;
 }
 
+/* Unit 18: Manage billing and Cancel subscription side by side. */
+.psub-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .psub-alert {
   padding: 12px 14px;
   border-radius: 8px;

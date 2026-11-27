@@ -575,34 +575,42 @@ test("client sets up payment on Stripe Checkout; admin cancels and keeps it", as
   await expect(page.locator("main")).toContainText("Renews");
   await expect(page.locator("main")).toContainText("$45.00 a month, by card");
 
-  // Manage billing opens Stripe's portal: card and invoices, no cancel.
+  // Manage billing opens Stripe's portal: card, invoices and cancel.
   await page.getByRole("button", { name: "Manage billing" }).click();
   await page.waitForURL(/billing\.stripe\.com/, { timeout: 60_000 });
   await expect(page.locator("body")).toContainText(/Invoice history|Payment method/i, { timeout: 60_000 });
-  await expect(page.locator("body")).not.toContainText(/Cancel subscription/i);
+  await expect(page.locator("body")).toContainText(/Cancel (subscription|plan)/i);
+
+  // The client cancels at any time; it ends with the paid period.
+  await page.goto("/portal/subscriptions");
+  await page.getByRole("button", { name: "Cancel subscription" }).click();
+  await page.waitForURL(/billing\.stripe\.com/, { timeout: 60_000 });
+  await page.getByRole("button", { name: /^Cancel (subscription|plan)$/i }).click({ timeout: 60_000 });
+  await page.waitForURL(/\/portal\/subscriptions\?billing=updated/, { timeout: 90_000 });
+  await expect(page.locator("main")).toContainText("Ending");
+  await expect(page.locator("main")).toContainText("continues until");
+  await expect(page.getByRole("button", { name: "Cancel subscription" })).toHaveCount(0);
 
   await as(context, "admin");
   await page.goto(`${state.relationshipPath}/subscriptions`);
   const list = page.getByRole("region", { name: "Subscriptions" });
-  await expect(list).toContainText("Active");
-  await expect(list).toContainText("Renews");
-
-  await list.getByRole("button", { name: "Cancel at period end" }).click();
-  await expect(list).toContainText("It ends when the paid period ends.");
   await expect(list).toContainText("Ends");
 
-  await as(context, "client");
-  await page.goto("/portal/subscriptions");
-  await expect(page.locator("main")).toContainText("Ending");
-
-  await as(context, "admin");
-  await page.goto(`${state.relationshipPath}/subscriptions`);
+  // The admin can undo it, and cancel at period end again.
   await list.getByRole("button", { name: "Keep subscription" }).click();
   await expect(list).toContainText("It renews as before.");
   await expect(list).toContainText("Renews");
 
+  await as(context, "client");
+  await page.goto("/portal/subscriptions");
+  await expect(page.locator("main")).toContainText("Renews");
+  await expect(page.getByRole("button", { name: "Cancel subscription" })).toBeVisible();
+
   // Leave the test-mode subscription set to end, so it never renews.
+  await as(context, "admin");
+  await page.goto(`${state.relationshipPath}/subscriptions`);
   await list.getByRole("button", { name: "Cancel at period end" }).click();
+  await expect(list).toContainText("It ends when the paid period ends.");
   await expect(list).toContainText("Ends");
 });
 

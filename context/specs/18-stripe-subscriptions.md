@@ -14,9 +14,12 @@ system (owner decision, 2026-11-26).
 2. **Price per subscription.** The admin types the amount and picks monthly or
    yearly when creating each subscription. There is no plan catalog. Currency
    is USD.
-3. **Client self-service is limited.** A "Manage billing" button opens
-   Stripe's hosted billing portal to update the card and see invoices. Only
-   the admin can cancel.
+3. **Client self-service.** "Manage billing" opens Stripe's hosted billing
+   portal to update the card and see invoices. **The client can cancel at any
+   time** (owner rule, corrected 2026-11-26): the cancellation takes effect
+   at the end of the paid period, with no proration, so the service runs
+   until then. The admin can also cancel at period end, or undo a
+   cancellation.
 4. **Stripe replaces Clerk Billing.** The Clerk subscription id and
    entitlement key are removed. Subscriptions stay display only: nothing in
    the app is gated on them (Unit 10 decision, unchanged).
@@ -40,7 +43,9 @@ system (owner decision, 2026-11-26).
    - redirects to Stripe's hosted page.
 4. Back on `/portal/subscriptions?checkout=<session id>`, the server reads the
    session from Stripe and syncs the record, so the page is right without
-   waiting for the webhook.
+   waiting for the webhook. The return from the billing portal
+   (`?billing=updated`) re-syncs the relationship's subscriptions the same
+   way.
 5. From then on the Stripe webhook keeps the record current: renewals, failed
    payments, cancellation.
 
@@ -95,8 +100,10 @@ system (owner decision, 2026-11-26).
   conditional write, so concurrent setups share one Customer.
 - A client can act only on records of their own relationship.
 - The billing portal uses a configuration created by the app (metadata
-  `app=destinlmincy`): payment method update and invoice history on;
-  cancellation, plan changes and customer updates off.
+  `app=destinlmincy`): payment method update, invoice history, and
+  cancellation at period end without proration on; plan changes and
+  customer updates off. A found configuration is updated to these features
+  once per process.
 
 ## Admin
 
@@ -120,7 +127,8 @@ system (owner decision, 2026-11-26).
 | Status | What the client sees |
 | --- | --- |
 | Awaiting payment | The amount and interval, and **Set up payment** |
-| Active | "Renews <date>", or "Ends <date>" when canceling; "Billed $X monthly by card"; **Manage billing** |
+| Active | "Renews <date>"; "Billed $X monthly by card"; **Manage billing** and **Cancel subscription**, which opens Stripe's portal on that subscription's cancel step |
+| Ending | "Ends <date>" and "Canceled. <Service> continues until <date>, and you won't be charged again."; **Manage billing** |
 | Past due | The declined-card alert and **Update card**, which opens the billing portal |
 | Canceled | "Access until <date>" while in the paid period, then "Access has ended" |
 
@@ -147,7 +155,8 @@ rates. Test mode is free.
   is emailed.
 - [ ] The client completes Checkout with a Stripe test card; the record
   becomes Active with the next charge date.
-- [ ] Manage billing opens Stripe's portal with no cancel option.
+- [ ] The client can cancel from the portal at any time; it shows Ending
+  until the paid period ends, and the admin's Keep subscription undoes it.
 - [ ] Admin Cancel at period end shows "Ends <date>" in admin and portal;
   Keep subscription undoes it.
 - [ ] The webhook rejects a bad signature and syncs a signed event.
