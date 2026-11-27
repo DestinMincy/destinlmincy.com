@@ -3,57 +3,50 @@ import { parseTemplateSnapshot } from "@/lib/contracts/template-validation";
 import type { TemplateSnapshot } from "@/lib/contracts/types";
 import { prisma } from "@/lib/db/client";
 import type { Prisma } from "@/lib/generated/prisma/client";
-import type { ContractStatus } from "@/lib/generated/prisma/enums";
 
 // ── Contract Templates ──────────────────────────────────────────────────────
 
 // Templates are global: one template serves every client. Contracts record
 // the exact published version they were generated from.
 
-export async function listContractTemplates() {
-  return prisma.contractTemplate.findMany({
-    where: { status: { not: "ARCHIVED" } },
-    orderBy: { updatedAt: "desc" },
-    include: {
-      _count: { select: { versions: true } },
-      versions: {
-        orderBy: { versionNumber: "desc" },
-        take: 1,
-        select: {
-          id: true,
-          versionNumber: true,
-          publishedAt: true,
-          createdAt: true,
-        },
-      },
-    },
-  });
-}
-
 /**
  * A28: every non-archived template with its latest version and the number of
  * distinct clients that have a contract generated from any of its versions.
  */
 export async function listContractTemplatesWithUsage() {
-  const templates = await listContractTemplates();
-  const ids = templates.map((t) => t.id);
-  const contracts =
-    ids.length > 0
-      ? await prisma.contract.findMany({
-          where: { templateVersion: { contractTemplateId: { in: ids } } },
-          select: {
-            clientRelationshipId: true,
-            templateVersion: { select: { contractTemplateId: true } },
-          },
-        })
-      : [];
+  const [templates, pairs] = await Promise.all([
+    prisma.contractTemplate.findMany({
+      where: { status: { not: "ARCHIVED" } },
+      orderBy: { updatedAt: "desc" },
+      select: {
+        id: true,
+        name: true,
+        status: true,
+        updatedAt: true,
+        versions: {
+          orderBy: { versionNumber: "desc" },
+          take: 1,
+          select: { versionNumber: true, publishedAt: true },
+        },
+      },
+    }),
+    // One row per (version, client), not one per contract.
+    prisma.contract.findMany({
+      where: { templateVersion: { contractTemplate: { status: { not: "ARCHIVED" } } } },
+      distinct: ["contractTemplateVersionId", "clientRelationshipId"],
+      select: {
+        clientRelationshipId: true,
+        templateVersion: { select: { contractTemplateId: true } },
+      },
+    }),
+  ]);
 
   const clients = new Map<string, Set<string>>();
-  for (const contract of contracts) {
-    const templateId = contract.templateVersion?.contractTemplateId;
+  for (const pair of pairs) {
+    const templateId = pair.templateVersion?.contractTemplateId;
     if (!templateId) continue;
     const set = clients.get(templateId) ?? new Set<string>();
-    set.add(contract.clientRelationshipId);
+    set.add(pair.clientRelationshipId);
     clients.set(templateId, set);
   }
 
@@ -81,10 +74,19 @@ export async function listGeneratableTemplates() {
       versions: {
         where: { publishedAt: { not: null } },
         orderBy: { versionNumber: "desc" },
-        select: { id: true, versionNumber: true, snapshot: true },
+        select: { id: true, versionNumber: true },
       },
     },
   });
+}
+
+/** The stored snapshot of one version, for the generate form's variables. */
+export async function getTemplateVersionSnapshot(versionId: string) {
+  const version = await prisma.contractTemplateVersion.findUnique({
+    where: { id: versionId },
+    select: { snapshot: true },
+  });
+  return version?.snapshot ?? null;
 }
 
 /**
@@ -122,81 +124,51 @@ export async function listTemplateStartingPoints(): Promise<
   });
 }
 
+/**
+ * A17: a template with every version's status and usage, newest first.
+ * Snapshots are left out; the page reads the two it shows with
+ * `getTemplateVersionSnapshots`.
+ */
 export async function getContractTemplate(id: string) {
   return prisma.contractTemplate.findUnique({
     where: { id },
-    include: {
-      versions: { orderBy: { versionNumber: "desc" } },
-    },
-  });
-}
-
-export async function getContractTemplateVersion(id: string) {
-  return prisma.contractTemplateVersion.findUnique({ where: { id } });
-}
-
-export async function createContractTemplate(data: { name: string }) {
-  return prisma.contractTemplate.create({
-    data: {
-      name: data.name,
-      status: "DRAFT",
-    },
-    select: { id: true },
-  });
-}
-
-/**
- * Updates the draft blocks/variables on the most recent unpublished version
- * of the template. Creates a version record if none exists yet.
- * Only operates when the template status is DRAFT.
- */
-export async function updateContractTemplateDraft(
-  templateId: string,
-  data: { blocks?: unknown; variables?: unknown },
-) {
-  return prisma.$transaction(async (tx) => {
-    const template = await tx.contractTemplate.findFirst({
-      where: { id: templateId },
-      select: { id: true, status: true },
-    });
-
-    if (!template || template.status !== "DRAFT") {
-      return null;
-    }
-
-    const draftVersion = await tx.contractTemplateVersion.findFirst({
-      where: { contractTemplateId: templateId, publishedAt: null },
-      orderBy: { createdAt: "desc" },
-      select: { id: true },
-    });
-
-    if (draftVersion) {
-      return tx.contractTemplateVersion.update({
-        where: { id: draftVersion.id },
-        data: {
-          blocks: data.blocks !== undefined ? (data.blocks as object) : undefined,
-          variables: data.variables !== undefined ? (data.variables as object) : undefined,
+    select: {
+      id: true,
+      name: true,
+      status: true,
+      versions: {
+        orderBy: { versionNumber: "desc" },
+        select: {
+          id: true,
+          versionNumber: true,
+          publishedAt: true,
+          archivedAt: true,
+          _count: { select: { generatedContracts: true } },
         },
-        select: { id: true },
-      });
-    }
-
-    const maxVersion = await tx.contractTemplateVersion.findFirst({
-      where: { contractTemplateId: templateId },
-      orderBy: { versionNumber: "desc" },
-      select: { versionNumber: true },
-    });
-
-    return tx.contractTemplateVersion.create({
-      data: {
-        contractTemplateId: templateId,
-        versionNumber: (maxVersion?.versionNumber ?? 0) + 1,
-        blocks: data.blocks !== undefined ? (data.blocks as object) : undefined,
-        variables: data.variables !== undefined ? (data.variables as object) : undefined,
       },
-      select: { id: true },
-    });
+    },
   });
+}
+
+/** Stored snapshots by version id. */
+export async function getTemplateVersionSnapshots(
+  versionIds: string[],
+): Promise<Map<string, unknown>> {
+  const versions = await prisma.contractTemplateVersion.findMany({
+    where: { id: { in: versionIds } },
+    select: { id: true, snapshot: true },
+  });
+  return new Map(versions.map((version) => [version.id, version.snapshot]));
+}
+
+/** How many distinct clients have a contract from any version of a template. */
+export async function countTemplateClients(templateId: string): Promise<number> {
+  const clients = await prisma.contract.findMany({
+    where: { templateVersion: { contractTemplateId: templateId } },
+    distinct: ["clientRelationshipId"],
+    select: { clientRelationshipId: true },
+  });
+  return clients.length;
 }
 
 export type PublishTemplateResult =
@@ -281,13 +253,6 @@ class PublishRefusedError extends Error {
   }
 }
 
-export async function archiveContractTemplate(id: string) {
-  return prisma.contractTemplate.updateMany({
-    where: { id },
-    data: { status: "ARCHIVED" },
-  });
-}
-
 export type SaveDraftSnapshotResult =
   | { status: "saved"; concurrencyToken: string }
   | { status: "stale" }
@@ -344,118 +309,50 @@ export async function saveContractTemplateDraftSnapshot(
 class DraftVersionMissingError extends Error {}
 
 export async function getContractTemplateDraftSnapshot(templateId: string) {
-  const template = await prisma.contractTemplate.findFirst({
+  const found = await prisma.contractTemplate.findFirst({
     where: { id: templateId, status: "DRAFT" },
-    select: { id: true, name: true, updatedAt: true },
+    select: {
+      id: true,
+      name: true,
+      updatedAt: true,
+      versions: {
+        where: { publishedAt: null },
+        orderBy: { versionNumber: "desc" },
+        take: 1,
+        select: { id: true, versionNumber: true, snapshot: true },
+      },
+    },
   });
+  if (!found) return null;
 
-  if (!template) return null;
-
-  const draftVersion = await prisma.contractTemplateVersion.findFirst({
-    where: { contractTemplateId: templateId, publishedAt: null },
-    orderBy: { versionNumber: "desc" },
-    select: { id: true, versionNumber: true, snapshot: true },
-  });
-
-  return { template, draftVersion };
+  const { versions, ...template } = found;
+  return { template, draftVersion: versions[0] ?? null };
 }
 
 // ── Contracts ───────────────────────────────────────────────────────────────
 
-export interface CreateContractInput {
-  clientRelationshipId: string;
-  projectId?: string | null;
-  contractTemplateVersionId: string;
-  fieldValues?: unknown;
-  signerEmail?: string | null;
-  signerClerkUserId?: string | null;
-}
-
-export async function createContract(data: CreateContractInput) {
-  return prisma.contract.create({
-    data: {
-      clientRelationshipId: data.clientRelationshipId,
-      projectId: data.projectId ?? null,
-      contractTemplateVersionId: data.contractTemplateVersionId,
-      fieldValues: data.fieldValues !== undefined ? (data.fieldValues as object) : undefined,
-      status: "DRAFT",
-      signerEmail: data.signerEmail ?? null,
-      signerClerkUserId: data.signerClerkUserId ?? null,
-    },
-    select: { id: true },
-  });
-}
-
+/** A relationship's contracts with the template and version each came from. */
 export async function listContracts(relationshipId: string) {
   return prisma.contract.findMany({
     where: { clientRelationshipId: relationshipId },
     orderBy: { updatedAt: "desc" },
-    include: {
-      templateVersion: { select: { id: true, versionNumber: true, publishedAt: true } },
+    select: {
+      id: true,
+      title: true,
+      status: true,
+      signerEmail: true,
+      s3Key: true,
+      signedS3Key: true,
+      docusignEnvelopeId: true,
+      lastReminderAt: true,
+      reminderCount: true,
+      updatedAt: true,
+      templateVersion: {
+        select: {
+          versionNumber: true,
+          contractTemplate: { select: { name: true } },
+        },
+      },
     },
   });
 }
-
-export async function getContract(id: string, relationshipId: string) {
-  return prisma.contract.findFirst({
-    where: { id, clientRelationshipId: relationshipId },
-    include: {
-      templateVersion: true,
-    },
-  });
-}
-
-export interface UpdateContractStatusExtra {
-  docusignEnvelopeId?: string | null;
-  docusignStatus?: string | null;
-  s3Key?: string | null;
-  s3Bucket?: string | null;
-}
-
-export async function updateContractStatus(
-  id: string,
-  relationshipId: string,
-  status: ContractStatus,
-  extra?: UpdateContractStatusExtra,
-) {
-  return prisma.contract.updateMany({
-    where: { id, clientRelationshipId: relationshipId },
-    data: {
-      status,
-      ...(extra?.docusignEnvelopeId !== undefined
-        ? ({
-            docusignEnvelopeId: extra.docusignEnvelopeId,
-          } satisfies Prisma.ContractUncheckedUpdateManyInput)
-        : {}),
-      ...(extra?.docusignStatus !== undefined
-        ? ({
-            docusignStatus: extra.docusignStatus,
-          } satisfies Prisma.ContractUncheckedUpdateManyInput)
-        : {}),
-      ...(extra?.s3Key !== undefined
-        ? ({ s3Key: extra.s3Key } satisfies Prisma.ContractUncheckedUpdateManyInput)
-        : {}),
-      ...(extra?.s3Bucket !== undefined
-        ? ({
-            s3Bucket: extra.s3Bucket,
-          } satisfies Prisma.ContractUncheckedUpdateManyInput)
-        : {}),
-    },
-  });
-}
-
-export type ContractTemplateListItem = Awaited<
-  ReturnType<typeof listContractTemplates>
->[number];
-
-export type ContractTemplateDetail = NonNullable<
-  Awaited<ReturnType<typeof getContractTemplate>>
->;
-
-export type ContractListItem = Awaited<
-  ReturnType<typeof listContracts>
->[number];
-
-export type ContractDetail = NonNullable<
-  Awaited<ReturnType<typeof getContract>>
->;

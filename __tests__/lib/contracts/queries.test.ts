@@ -4,24 +4,15 @@ import test, { before, beforeEach, mock } from "node:test";
 import { argsOf, prismaModel, resetModels } from "@/__tests__/helpers/prisma-mock";
 
 /**
- * `tx` stands in for the Prisma transaction client. Both
- * `updateContractTemplateDraft` and `publishContractTemplateVersion` run
- * entirely inside `prisma.$transaction`, so the immutability guards under test
- * live on these handles rather than on the top-level client.
+ * `tx` stands in for the Prisma transaction client.
+ * `publishContractTemplateVersion` runs entirely inside `prisma.$transaction`,
+ * so the guards under test live on these handles rather than on the
+ * top-level client.
  */
 const tx = {
-  contractTemplate: prismaModel("findFirst", "update", "updateMany"),
-  contractTemplateVersion: prismaModel("findFirst", "update", "create", "updateMany"),
+  contractTemplate: prismaModel("updateMany"),
+  contractTemplateVersion: prismaModel("findFirst", "updateMany"),
 };
-
-const contract = prismaModel("create", "findMany", "findFirst", "updateMany");
-const contractTemplate = prismaModel(
-  "findMany",
-  "findFirst",
-  "create",
-  "updateMany",
-);
-const contractTemplateVersion = prismaModel("findUnique", "findFirst");
 
 const $transaction = mock.fn<
   (run: (client: typeof tx) => Promise<unknown>) => Promise<unknown>
@@ -29,39 +20,20 @@ const $transaction = mock.fn<
 
 mock.module("@/lib/db/client", {
   namedExports: {
-    prisma: {
-      $transaction,
-      contract,
-      contractTemplate,
-      contractTemplateVersion,
-    },
+    prisma: { $transaction },
   },
 });
 
 type Queries = typeof import("@/lib/contracts/queries");
 
 let publishContractTemplateVersion: Queries["publishContractTemplateVersion"];
-let updateContractTemplateDraft: Queries["updateContractTemplateDraft"];
-let createContract: Queries["createContract"];
-let archiveContractTemplate: Queries["archiveContractTemplate"];
 
 before(async () => {
-  ({
-    publishContractTemplateVersion,
-    updateContractTemplateDraft,
-    createContract,
-    archiveContractTemplate,
-  } = await import("@/lib/contracts/queries"));
+  ({ publishContractTemplateVersion } = await import("@/lib/contracts/queries"));
 });
 
 beforeEach(() => {
-  resetModels(
-    tx.contractTemplate,
-    tx.contractTemplateVersion,
-    contract,
-    contractTemplate,
-    contractTemplateVersion,
-  );
+  resetModels(tx.contractTemplate, tx.contractTemplateVersion);
 
   $transaction.mock.resetCalls();
   $transaction.mock.mockImplementation(async (run) => run(tx));
@@ -73,13 +45,8 @@ const PUBLISHABLE = {
   variables: [{ key: "client", label: "Client", required: true }],
 };
 
-/** Puts the template into the DRAFT state the write paths require. */
+/** The publish claim succeeds: one DRAFT row moved to PUBLISHED. */
 function draftTemplate() {
-  tx.contractTemplate.findFirst.mock.mockImplementation(async () => ({
-    id: "tpl-1",
-    status: "DRAFT",
-  }));
-  // The publish claim: one DRAFT row moved to PUBLISHED.
   tx.contractTemplate.updateMany.mock.mockImplementation(async () => ({ count: 1 }));
 }
 
@@ -239,139 +206,4 @@ test("publishContractTemplateVersion lets an unexpected failure through", async 
   });
 
   await assert.rejects(() => publishContractTemplateVersion("tpl-1"), /connection reset/);
-});
-
-// ── Draft immutability ───────────────────────────────────────────────────────
-
-test("updateContractTemplateDraft rejects published templates", async () => {
-  tx.contractTemplate.findFirst.mock.mockImplementation(async () => ({
-    id: "tpl-1",
-    status: "PUBLISHED",
-  }));
-
-  const result = await updateContractTemplateDraft("tpl-1", {
-    blocks: [{ type: "text", value: "tampered" }],
-  });
-
-  assert.equal(result, null);
-  assert.equal(tx.contractTemplateVersion.update.mock.callCount(), 0);
-  assert.equal(tx.contractTemplateVersion.create.mock.callCount(), 0);
-});
-
-test("updateContractTemplateDraft rejects archived templates", async () => {
-  tx.contractTemplate.findFirst.mock.mockImplementation(async () => ({
-    id: "tpl-1",
-    status: "ARCHIVED",
-  }));
-
-  const result = await updateContractTemplateDraft("tpl-1", {
-    blocks: [],
-  });
-
-  assert.equal(result, null);
-  assert.equal(tx.contractTemplateVersion.update.mock.callCount(), 0);
-});
-
-test("updateContractTemplateDraft rejects a template that does not exist", async () => {
-  tx.contractTemplate.findFirst.mock.mockImplementation(async () => null);
-
-  const result = await updateContractTemplateDraft("tpl-missing", {
-    blocks: [],
-  });
-
-  assert.equal(result, null);
-  assert.equal(tx.contractTemplateVersion.update.mock.callCount(), 0);
-  assert.deepEqual(argsOf(tx.contractTemplate.findFirst).where, { id: "tpl-missing" });
-});
-
-test("updateContractTemplateDraft writes to the existing draft version", async () => {
-  const blocks = [{ type: "text", value: "Scope of work" }];
-
-  draftTemplate();
-  tx.contractTemplateVersion.findFirst.mock.mockImplementation(async () => ({
-    id: "ver-draft",
-  }));
-  tx.contractTemplateVersion.update.mock.mockImplementation(async () => ({
-    id: "ver-draft",
-  }));
-
-  const result = await updateContractTemplateDraft("tpl-1", { blocks });
-
-  assert.deepEqual(result, { id: "ver-draft" });
-
-  const args = argsOf(tx.contractTemplateVersion.update);
-  assert.deepEqual(args.where, { id: "ver-draft" });
-  assert.deepEqual(args.data.blocks, blocks);
-});
-
-test("updateContractTemplateDraft creates the first version when none exists", async () => {
-  draftTemplate();
-  // No unpublished draft, and no prior version to take a max versionNumber from.
-  tx.contractTemplateVersion.findFirst.mock.mockImplementation(async () => null);
-  tx.contractTemplateVersion.create.mock.mockImplementation(async () => ({
-    id: "ver-1",
-  }));
-
-  const result = await updateContractTemplateDraft("tpl-1", {
-    blocks: [],
-  });
-
-  assert.deepEqual(result, { id: "ver-1" });
-
-  const { data } = argsOf(tx.contractTemplateVersion.create);
-  assert.equal(data.contractTemplateId, "tpl-1");
-  assert.equal(data.versionNumber, 1);
-});
-
-// ── Contracts ────────────────────────────────────────────────────────────────
-
-test("createContract links to the exact template version", async () => {
-  contract.create.mock.mockImplementation(async () => ({ id: "contract-1" }));
-
-  const fieldValues = { clientName: "Acme", fee: "5000" };
-
-  const created = await createContract({
-    clientRelationshipId: "rel-1",
-    projectId: "proj-1",
-    contractTemplateVersionId: "ver-published",
-    fieldValues,
-    signerEmail: "dana@example.com",
-    signerClerkUserId: "user_abc",
-  });
-
-  assert.deepEqual(created, { id: "contract-1" });
-
-  const { data } = argsOf(contract.create);
-  assert.equal(data.contractTemplateVersionId, "ver-published");
-  assert.equal(data.clientRelationshipId, "rel-1");
-  assert.equal(data.projectId, "proj-1");
-  assert.deepEqual(data.fieldValues, fieldValues);
-  assert.equal(data.signerEmail, "dana@example.com");
-  assert.equal(data.signerClerkUserId, "user_abc");
-});
-
-test("createContract starts in DRAFT status", async () => {
-  contract.create.mock.mockImplementation(async () => ({ id: "contract-1" }));
-
-  await createContract({
-    clientRelationshipId: "rel-1",
-    contractTemplateVersionId: "ver-published",
-  });
-
-  const { data } = argsOf(contract.create);
-  assert.equal(data.status, "DRAFT");
-  assert.equal(data.projectId, null);
-  assert.equal(data.signerEmail, null);
-});
-
-test("archiveContractTemplate targets the global template by id", async () => {
-  contractTemplate.updateMany.mock.mockImplementation(async () => ({
-    count: 1,
-  }));
-
-  await archiveContractTemplate("tpl-1");
-
-  const args = argsOf(contractTemplate.updateMany);
-  assert.deepEqual(args.where, { id: "tpl-1" });
-  assert.equal(args.data.status, "ARCHIVED");
 });

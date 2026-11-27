@@ -7,7 +7,10 @@ import { PageHead } from "@/components/admin/contracts/PageHead";
 import { requireAdminForPage } from "@/lib/auth/require-admin";
 import { getRelationshipIdentity } from "@/lib/client-work/queries";
 import { createContractFormAction } from "@/lib/contracts/actions";
-import { listGeneratableTemplates } from "@/lib/contracts/queries";
+import {
+  getTemplateVersionSnapshot,
+  listGeneratableTemplates,
+} from "@/lib/contracts/queries";
 import { parseTemplateSnapshot } from "@/lib/contracts/template-validation";
 import type { TemplateVariable } from "@/lib/contracts/types";
 
@@ -101,7 +104,10 @@ export default async function GenerateContractPage({
     );
   }
 
-  const parsedSnapshot = parseTemplateSnapshot(version.snapshot);
+  // Only the chosen version's snapshot is read.
+  const parsedSnapshot = parseTemplateSnapshot(
+    await getTemplateVersionSnapshot(version.id),
+  );
   const variables: TemplateVariable[] = parsedSnapshot.ok
     ? parsedSnapshot.snapshot.variables
     : [];

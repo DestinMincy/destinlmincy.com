@@ -54,16 +54,19 @@ export function variableUsage(blocks: TemplateBlock[]): Map<string, number> {
 
 /**
  * The reasons a draft cannot be published yet, in the order they are shown.
- * Empty means it can.
+ * Empty means it can. A caller that already holds `variableUsage` for the
+ * snapshot's blocks passes it, so the blocks are scanned once.
  */
-export function templatePublishBlockers(snapshot: TemplateSnapshot): string[] {
+export function templatePublishBlockers(
+  snapshot: TemplateSnapshot,
+  usage: Map<string, number> = variableUsage(snapshot.blocks),
+): string[] {
   const reasons: string[] = [];
 
   if (snapshot.blocks.length === 0) {
     reasons.push("Add at least one block.");
   }
 
-  const usage = variableUsage(snapshot.blocks);
   const defined = new Set(snapshot.variables.map((variable) => variable.key));
 
   for (const variable of snapshot.variables) {

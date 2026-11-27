@@ -266,44 +266,6 @@ function parseConcurrencyToken(value: FormDataEntryValue | null): Date | null {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
-export interface PublishVersionState {
-  status: "idle" | "error";
-  error?: string;
-  /** The reasons for "Can’t publish yet", when the draft was refused. */
-  publishBlockers?: string[];
-}
-
-/**
- * Publishes a template's draft version. Publishing goes through
- * `publishContractTemplateVersion` only: one transaction, DRAFT templates
- * only (an archived template is never republished), content checked.
- */
-export async function publishContractTemplateVersionAction(
-  templateId: string,
-  _prevState: PublishVersionState,
-  _formData: FormData,
-): Promise<PublishVersionState> {
-  const admin = await getAdminUser();
-  if (!admin) {
-    return { status: "error", error: NOT_AUTHORIZED };
-  }
-
-  let result: PublishTemplateResult;
-  try {
-    result = await publishContractTemplateVersion(templateId);
-  } catch (error: unknown) {
-    console.error("Failed to publish version", error);
-    return { status: "error", error: SAVE_ERROR };
-  }
-  if (result.status !== "published") {
-    return { status: "error", ...publishRefusal(result) };
-  }
-
-  revalidatePath(TEMPLATES_PATH);
-  revalidatePath(templatePath(templateId));
-  return { status: "idle" };
-}
-
 export interface ArchiveTemplateState {
   status: "idle" | "error";
   error?: string;
@@ -345,10 +307,10 @@ export async function archiveContractTemplateAction(
 }
 
 /**
- * Starts a new draft version after a template has been published.
- * Copies snapshot/blocks/variables from the last published version as a
- * starting point, sets the template status back to DRAFT, and redirects to
- * the template detail page so the editor can be opened.
+ * Starts a new draft version of a published template. The template is
+ * claimed first (PUBLISHED to DRAFT), so two requests cannot both start one;
+ * the draft is a copy of the last published version. A stray unpublished
+ * version would collide on the version number and roll the claim back.
  */
 export async function startNewDraftVersionAction(
   templateId: string,
@@ -359,58 +321,26 @@ export async function startNewDraftVersionAction(
 
   try {
     await prisma.$transaction(async (tx) => {
-      const template = await tx.contractTemplate.findFirst({
-        where: { id: templateId },
-        select: { id: true, status: true },
+      const claimed = await tx.contractTemplate.updateMany({
+        where: { id: templateId, status: "PUBLISHED" },
+        data: { status: "DRAFT" },
       });
+      if (claimed.count === 0) return;
 
-      if (!template || template.status !== "PUBLISHED") return;
-
-      // Check there is no existing unpublished draft already.
-      const existingDraft = await tx.contractTemplateVersion.findFirst({
-        where: { contractTemplateId: templateId, publishedAt: null },
-        select: { id: true },
-      });
-      if (existingDraft) return;
-
-      // Find the highest version number and copy the last published version.
       const lastPublished = await tx.contractTemplateVersion.findFirst({
-        where: {
-          contractTemplateId: templateId,
-          publishedAt: { not: null },
-        },
+        where: { contractTemplateId: templateId, publishedAt: { not: null } },
         orderBy: { versionNumber: "desc" },
-        select: {
-          versionNumber: true,
-          snapshot: true,
-          blocks: true,
-          variables: true,
-        },
+        select: { versionNumber: true, snapshot: true },
       });
-
-      const nextVersion = (lastPublished?.versionNumber ?? 0) + 1;
 
       await tx.contractTemplateVersion.create({
         data: {
           contractTemplateId: templateId,
-          versionNumber: nextVersion,
+          versionNumber: (lastPublished?.versionNumber ?? 0) + 1,
           // Typed fee amounts where the old text converts losslessly.
-          snapshot: lastPublished?.snapshot !== null && lastPublished?.snapshot !== undefined
-            ? draftSnapshotFrom(lastPublished.snapshot)
-            : undefined,
-          blocks: lastPublished?.blocks !== null && lastPublished?.blocks !== undefined
-            ? (lastPublished.blocks as Prisma.InputJsonValue)
-            : undefined,
-          variables: lastPublished?.variables !== null && lastPublished?.variables !== undefined
-            ? (lastPublished.variables as Prisma.InputJsonValue)
-            : undefined,
+          snapshot: draftSnapshotFrom(lastPublished?.snapshot),
           publishedAt: null,
         },
-      });
-
-      await tx.contractTemplate.update({
-        where: { id: templateId },
-        data: { status: "DRAFT" },
       });
     });
   } catch (error: unknown) {
@@ -480,29 +410,31 @@ export async function createContractFormAction(
   try {
     // The template scope used to prove the relationship existed; check it
     // directly now, before any PDF is rendered or stored.
-    const relationship = await prisma.clientRelationship.findUnique({
-      where: { id: clientRelationshipId },
-      select: { id: true },
-    });
+    const [relationship, found] = await Promise.all([
+      prisma.clientRelationship.findUnique({
+        where: { id: clientRelationshipId },
+        select: { id: true },
+      }),
+      prisma.contractTemplateVersion.findFirst({
+        where: {
+          id: versionId,
+          ...(templateId
+            ? ({
+                contractTemplateId: templateId,
+              } satisfies Prisma.ContractTemplateVersionWhereInput)
+            : {}),
+          publishedAt: { not: null },
+          contractTemplate: { status: { not: "ARCHIVED" } },
+        },
+        select: {
+          snapshot: true,
+          versionNumber: true,
+          contractTemplate: { select: { name: true } },
+        },
+      }),
+    ]);
     if (!relationship) return fail("That relationship no longer exists.");
-
-    version = await prisma.contractTemplateVersion.findFirst({
-      where: {
-        id: versionId,
-        ...(templateId
-          ? ({
-              contractTemplateId: templateId,
-            } satisfies Prisma.ContractTemplateVersionWhereInput)
-          : {}),
-        publishedAt: { not: null },
-        contractTemplate: { status: { not: "ARCHIVED" } },
-      },
-      select: {
-        snapshot: true,
-        versionNumber: true,
-        contractTemplate: { select: { name: true } },
-      },
-    });
+    version = found;
   } catch (error: unknown) {
     console.error("Failed to load template version", error);
     return fail(SAVE_ERROR);
@@ -833,6 +765,17 @@ export async function recoverContractSendAction(
   return recoverSendState(result);
 }
 
+function envelopeAdoptedMessage(found: {
+  envelopeId: string;
+  docusignStatus: string;
+}): string {
+  return `DocuSign had created envelope ${found.envelopeId} (${found.docusignStatus}). The contract now points at it.`;
+}
+
+function ambiguousEnvelopesMessage(envelopeIds: string[]): string {
+  return `DocuSign reports ${envelopeIds.length} envelopes for this contract (${envelopeIds.join(", ")}). Void the extras in DocuSign, then try again.`;
+}
+
 function recoverSendState(
   result: Awaited<ReturnType<typeof recoverInterruptedSend>>,
 ): DocuSignRecoveryState {
@@ -853,7 +796,7 @@ function recoverSendState(
     case "envelope-adopted":
       return {
         status: "success",
-        message: `DocuSign had created envelope ${result.envelopeId} (${result.docusignStatus}). The contract now points at it.`,
+        message: envelopeAdoptedMessage(result),
       };
     case "claim-released":
       return {
@@ -864,7 +807,7 @@ function recoverSendState(
     case "ambiguous":
       return {
         status: "error",
-        message: `DocuSign reports ${result.envelopeIds.length} envelopes for this contract (${result.envelopeIds.join(", ")}). Void the extras in DocuSign, then try again.`,
+        message: ambiguousEnvelopesMessage(result.envelopeIds),
       };
   }
 }
@@ -1006,7 +949,7 @@ export async function checkContractSendAction(
     case "adopted":
       return {
         status: "success",
-        message: `DocuSign had created envelope ${result.envelopeId} (${result.docusignStatus}). The contract now points at it.`,
+        message: envelopeAdoptedMessage(result),
       };
     case "no-envelope":
       return {
@@ -1016,7 +959,7 @@ export async function checkContractSendAction(
     case "ambiguous":
       return {
         status: "error",
-        message: `DocuSign reports ${result.envelopeIds.length} envelopes for this contract (${result.envelopeIds.join(", ")}). Void the extras in DocuSign, then try again.`,
+        message: ambiguousEnvelopesMessage(result.envelopeIds),
       };
   }
 }

@@ -11,9 +11,9 @@ import { mockPackage } from "@/__tests__/helpers/mock-package";
  * `StyleSheet.create` has to stay callable because `contract-pdf.tsx` invokes it
  * at module scope.
  */
-const PDF_BYTES = new Uint8Array([0x25, 0x50, 0x44, 0x46]); // "%PDF"
+const PDF_BYTES = Buffer.from("%PDF");
 
-const renderToBuffer = mock.fn<(element: unknown) => Promise<Uint8Array>>(
+const renderToBuffer = mock.fn<(element: unknown) => Promise<Buffer>>(
   async () => PDF_BYTES,
 );
 
@@ -122,24 +122,12 @@ test("generateContractPdf renders the contract exactly once through the PDF rend
   assert.equal(renderToBuffer.mock.callCount(), 1);
 });
 
-test("generateContractPdf returns a Node Buffer carrying the rendered bytes", async () => {
+test("generateContractPdf returns the renderer's Buffer as it is", async () => {
   const result = await generateContractPdf(options());
 
-  assert.ok(
-    Buffer.isBuffer(result),
-    "callers write this straight to S3/DocuSign, so it has to be a Buffer",
-  );
-  assert.deepEqual(Uint8Array.from(result), PDF_BYTES);
-});
-
-test("generateContractPdf converts a plain Uint8Array result into a Buffer", async () => {
-  const bytes = new Uint8Array([1, 2, 3, 4, 5]);
-  renderToBuffer.mock.mockImplementation(async () => bytes);
-
-  const result = await generateContractPdf(options());
-
-  assert.ok(Buffer.isBuffer(result));
-  assert.deepEqual(Uint8Array.from(result), bytes);
+  // Callers write this straight to S3/DocuSign; the renderer already returns
+  // a Buffer, so it is not copied.
+  assert.equal(result, PDF_BYTES);
 });
 
 test("generateContractPdf surfaces renderer failures to the caller", async () => {

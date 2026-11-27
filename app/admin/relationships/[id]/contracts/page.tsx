@@ -11,7 +11,6 @@ import { getRelationshipHead } from "@/components/admin/contracts/queries";
 import { requireAdminForPage } from "@/lib/auth/require-admin";
 import { listContracts } from "@/lib/contracts/queries";
 import { formatInstantDay } from "@/lib/dates/calendar";
-import { prisma } from "@/lib/db/client";
 import { isPendingEnvelopeId } from "@/lib/docusign/workflow";
 import { reminderCoolingDown, reminderLine } from "@/lib/reminders";
 
@@ -29,7 +28,7 @@ export default async function ContractsPage({ params }: ContractsPageProps) {
   await requireAdminForPage();
 
   const { id } = await params;
-  const [relationship, contractsRaw] = await Promise.all([
+  const [relationship, contracts] = await Promise.all([
     getRelationshipHead(id),
     listContracts(id),
   ]);
@@ -37,37 +36,6 @@ export default async function ContractsPage({ params }: ContractsPageProps) {
   if (!relationship) {
     notFound();
   }
-
-  // Enrich contracts with template names.
-  const versionIds = contractsRaw
-    .map((c) => c.contractTemplateVersionId)
-    .filter((v): v is string => v != null);
-
-  const versionNames =
-    versionIds.length > 0
-      ? await prisma.contractTemplateVersion.findMany({
-          where: { id: { in: versionIds } },
-          select: {
-            id: true,
-            versionNumber: true,
-            contractTemplate: { select: { name: true } },
-          },
-        })
-      : [];
-
-  const versionNameMap = new Map(
-    versionNames.map((v) => [
-      v.id,
-      { name: v.contractTemplate.name, version: v.versionNumber },
-    ]),
-  );
-
-  const contracts = contractsRaw.map((c) => ({
-    ...c,
-    templateInfo: c.contractTemplateVersionId
-      ? versionNameMap.get(c.contractTemplateVersionId)
-      : undefined,
-  }));
 
   // Templates are global; generation picks one for this client (A19).
   const generateHref = `/admin/relationships/${id}/contracts/generate`;
@@ -153,8 +121,8 @@ export default async function ContractsPage({ params }: ContractsPageProps) {
                       )}
                     </td>
                     <td data-label="Template">
-                      {contract.templateInfo
-                        ? `${contract.templateInfo.name} v${contract.templateInfo.version}`
+                      {contract.templateVersion
+                        ? `${contract.templateVersion.contractTemplate.name} v${contract.templateVersion.versionNumber}`
                         : "No template"}
                     </td>
                     <td data-label="Signer">

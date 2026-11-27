@@ -14,9 +14,3 @@ export const CLIENT_VISIBLE_CONTRACT_STATUSES = [
   "COMPLETE",
   "VOIDED",
 ] as const satisfies readonly ContractStatus[];
-
-export function isClientVisibleContractStatus(status: ContractStatus): boolean {
-  return (CLIENT_VISIBLE_CONTRACT_STATUSES as readonly ContractStatus[]).includes(
-    status,
-  );
-}
