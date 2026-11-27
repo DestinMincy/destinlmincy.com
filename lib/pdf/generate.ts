@@ -2,6 +2,7 @@ import { renderToBuffer } from "@react-pdf/renderer";
 import React from "react";
 
 import type { TemplateSnapshot } from "@/lib/contracts/types";
+import { BUSINESS_TIME_ZONE } from "@/lib/dates/calendar";
 import { ContractPdf } from "./contract-pdf";
 
 export interface GenerateContractPdfOptions {
@@ -23,6 +24,9 @@ export async function generateContractPdf(
     year: "numeric",
     month: "long",
     day: "numeric",
+    // The owner's day, not the server's: a UTC host would print tomorrow
+    // from early evening Eastern.
+    timeZone: BUSINESS_TIME_ZONE,
   });
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

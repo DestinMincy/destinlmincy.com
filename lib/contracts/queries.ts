@@ -215,61 +215,70 @@ export type PublishTemplateResult =
  * Publishes the current draft version: sets publishedAt and marks the
  * template PUBLISHED. The only way a version is published.
  *
- * It runs in one transaction and only for a template whose status is DRAFT,
- * so an archived template cannot be republished. The draft's content is
- * checked inside the same transaction (`templatePublishBlockers`), so what
- * is published is exactly what was checked.
+ * The template is claimed first: a conditional update moves it from DRAFT to
+ * PUBLISHED, so an archived template cannot be republished and a draft save
+ * (which needs a DRAFT template) either lands before the claim or is refused
+ * after it. The draft is read and checked (`templatePublishBlockers`) only
+ * after the claim, so what is published is exactly what was checked. A
+ * refusal after the claim throws, which rolls the claim back.
  */
 export async function publishContractTemplateVersion(
   templateId: string,
 ): Promise<PublishTemplateResult> {
-  return prisma.$transaction(async (tx): Promise<PublishTemplateResult> => {
-    const template = await tx.contractTemplate.findFirst({
-      where: { id: templateId },
-      select: { id: true, status: true },
+  return prisma
+    .$transaction(async (tx): Promise<PublishTemplateResult> => {
+      const claimed = await tx.contractTemplate.updateMany({
+        where: { id: templateId, status: "DRAFT" },
+        data: { status: "PUBLISHED" },
+      });
+      if (claimed.count === 0) {
+        return { status: "not-draft" };
+      }
+
+      const draftVersion = await tx.contractTemplateVersion.findFirst({
+        where: { contractTemplateId: templateId, publishedAt: null },
+        orderBy: { createdAt: "desc" },
+        select: { id: true, versionNumber: true, snapshot: true },
+      });
+      if (!draftVersion) {
+        throw new PublishRefusedError({ status: "no-draft-version" });
+      }
+
+      const parsed = parseTemplateSnapshot(draftVersion.snapshot);
+      if (!parsed.ok) {
+        throw new PublishRefusedError({ status: "blocked", reasons: [parsed.error] });
+      }
+      const reasons = templatePublishBlockers(parsed.snapshot);
+      if (reasons.length > 0) {
+        throw new PublishRefusedError({ status: "blocked", reasons });
+      }
+
+      // Conditional, so a version is stamped once and never re-stamped.
+      const stamped = await tx.contractTemplateVersion.updateMany({
+        where: { id: draftVersion.id, publishedAt: null },
+        data: { publishedAt: new Date() },
+      });
+      if (stamped.count === 0) {
+        throw new PublishRefusedError({ status: "no-draft-version" });
+      }
+
+      return {
+        status: "published",
+        versionId: draftVersion.id,
+        versionNumber: draftVersion.versionNumber,
+      };
+    })
+    .catch((error: unknown): PublishTemplateResult => {
+      if (error instanceof PublishRefusedError) return error.result;
+      throw error;
     });
+}
 
-    if (!template || template.status !== "DRAFT") {
-      return { status: "not-draft" };
-    }
-
-    const draftVersion = await tx.contractTemplateVersion.findFirst({
-      where: { contractTemplateId: templateId, publishedAt: null },
-      orderBy: { createdAt: "desc" },
-      select: { id: true, versionNumber: true, snapshot: true },
-    });
-
-    if (!draftVersion) {
-      return { status: "no-draft-version" };
-    }
-
-    const parsed = parseTemplateSnapshot(draftVersion.snapshot);
-    if (!parsed.ok) {
-      return { status: "blocked", reasons: [parsed.error] };
-    }
-    const reasons = templatePublishBlockers(parsed.snapshot);
-    if (reasons.length > 0) {
-      return { status: "blocked", reasons };
-    }
-
-    await tx.contractTemplateVersion.update({
-      where: { id: draftVersion.id },
-      data: { publishedAt: new Date() },
-      select: { id: true },
-    });
-
-    await tx.contractTemplate.update({
-      where: { id: templateId },
-      data: { status: "PUBLISHED" },
-      select: { id: true },
-    });
-
-    return {
-      status: "published",
-      versionId: draftVersion.id,
-      versionNumber: draftVersion.versionNumber,
-    };
-  });
+/** Rolls the DRAFT to PUBLISHED claim back when the draft cannot be published. */
+class PublishRefusedError extends Error {
+  constructor(readonly result: PublishTemplateResult) {
+    super(result.status);
+  }
 }
 
 export async function archiveContractTemplate(id: string) {

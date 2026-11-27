@@ -147,7 +147,19 @@ mock.module("@/lib/db/client", {
   namedExports: {
     prisma: {
       ...client,
-      $transaction: async (run: (tx: typeof client) => Promise<unknown>) => run(client),
+      // A transaction that throws is rolled back: the store and the write
+      // log go back to what they were when it began.
+      $transaction: async (run: (tx: typeof client) => Promise<unknown>) => {
+        const saved = structuredClone(store);
+        const writeCount = writes.length;
+        try {
+          return await run(client);
+        } catch (error) {
+          Object.assign(store, saved);
+          writes.length = writeCount;
+          throw error;
+        }
+      },
     },
   },
 });

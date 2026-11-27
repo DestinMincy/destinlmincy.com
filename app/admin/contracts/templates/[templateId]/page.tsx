@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import { ArchiveButton } from "@/components/admin/ArchiveButton";
 import { PageHead } from "@/components/admin/contracts/PageHead";
 import { TemplatePreview } from "@/components/admin/contracts/TemplatePreview";
-import { shortDate } from "@/components/admin/contracts/format";
+import { formatInstantDay } from "@/lib/dates/calendar";
 import { requireAdminForPage } from "@/lib/auth/require-admin";
 import {
   archiveContractTemplateAction,
@@ -175,7 +175,7 @@ export default async function ContractTemplatePage({
                     </td>
                     <td data-label="Published">
                       {version.publishedAt ? (
-                        <span className="tab">{shortDate.format(version.publishedAt)}</span>
+                        <span className="tab">{formatInstantDay(version.publishedAt)}</span>
                       ) : (
                         <span className="ac-none">None</span>
                       )}

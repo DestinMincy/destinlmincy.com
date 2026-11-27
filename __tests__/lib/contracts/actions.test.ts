@@ -206,6 +206,44 @@ test("a missing required variable returns an error and creates nothing", async (
   assertNoContractCreated();
 });
 
+test("only the version's own variables reach the PDF and the stored contract", async () => {
+  await generate({
+    ...GENERATE_FIELDS,
+    var_poNumber: " PO-77 ",
+    var_notInTemplate: "x".repeat(50_000),
+    var___proto__: "polluted",
+  });
+
+  const expected = { projectName: "Site rebuild", poNumber: "PO-77" };
+  const [pdfOptions] = generateContractPdf.mock.calls[0]?.arguments ?? [];
+  assert.deepEqual((pdfOptions as { fieldValues: unknown }).fieldValues, expected);
+  assert.deepEqual(argsOf(contract.create).data.fieldValues, expected);
+});
+
+test("a variable value over 2,000 characters is refused before anything is rendered", async () => {
+  const state = await generate({ ...GENERATE_FIELDS, var_poNumber: "9".repeat(2001) });
+
+  assert.equal(state.status, "error");
+  assert.equal(state.error, "PO number must be 2,000 characters or fewer.");
+  assert.equal(generateContractPdf.mock.callCount(), 0);
+  assertNoContractCreated();
+});
+
+test("a required variable named like an Object.prototype member is still required", async () => {
+  contractTemplateVersion.findFirst.mock.mockImplementation(async () => ({
+    ...PUBLISHED_VERSION,
+    snapshot: {
+      blocks: [{ id: "b1", type: "variable", content: "constructor", order: 0 }],
+      variables: [{ key: "constructor", label: "", required: true }],
+    },
+  }));
+
+  const state = await generate({ versionId: "ver-1", signerEmail: "client@example.com" });
+
+  assert.equal(state.error, "Fill in the required fields: constructor.");
+  assertNoContractCreated();
+});
+
 test("an unset AWS_REGION returns an error and creates nothing", async () => {
   delete process.env.AWS_REGION;
 

@@ -13,8 +13,12 @@ import type {
   GenerateContractState,
   SaveDraftState,
   TemplateSnapshot,
+  TemplateVariable,
 } from "@/lib/contracts/types";
-import { CONTRACT_TITLE_MAX_LENGTH } from "@/lib/contracts/types";
+import {
+  CONTRACT_TITLE_MAX_LENGTH,
+  FIELD_VALUE_MAX_LENGTH,
+} from "@/lib/contracts/types";
 import type { PublishTemplateResult } from "@/lib/contracts/queries";
 import { upgradeSnapshotFeeSchedules } from "@/lib/contracts/fees";
 import {
@@ -438,13 +442,15 @@ export async function createContractFormAction(
     .trim()
     .toLowerCase();
 
-  // Collect variable values (fields prefixed with "var_").
-  const fields: Record<string, string> = {};
-  for (const [key, value] of formData.entries()) {
-    if (key.startsWith("var_")) {
-      fields[key.slice(4)] = String(value).trim();
-    }
-  }
+  // What was typed into the variable fields ("var_" prefix), echoed back to
+  // the form on an error. Never stored: `fieldValues` below is.
+  const fields: Record<string, string> = Object.fromEntries(
+    [...formData.entries()].flatMap(([key, value]): [string, string][] =>
+      key.startsWith("var_") && typeof value === "string"
+        ? [[key.slice(4), value.trim()]]
+        : [],
+    ),
+  );
   // A19: the contract's own title. Blank means "use the template's name".
   const titleInput = String(formData.get("title") ?? "").trim();
   const values = { versionId, signerEmail, title: titleInput, fields };
@@ -511,11 +517,29 @@ export async function createContractFormAction(
   }
   const snapshot = parsed.snapshot;
 
+  // The contract keeps the version's own variables and nothing else: a posted
+  // field the version does not define is dropped. Read by own key only.
+  const typed = new Map(
+    snapshot.variables.flatMap(({ key }): [string, string][] =>
+      Object.hasOwn(fields, key) ? [[key, fields[key]]] : [],
+    ),
+  );
+  const fieldValues: Record<string, string> = Object.fromEntries(typed);
+  const describe = (variable: TemplateVariable) => variable.label || variable.key;
+
   const missingRequired = snapshot.variables
-    .filter((variable) => variable.required && !fields[variable.key])
-    .map((variable) => variable.label || variable.key);
+    .filter((variable) => variable.required && !typed.get(variable.key))
+    .map(describe);
   if (missingRequired.length > 0) {
     return fail(`Fill in the required fields: ${missingRequired.join(", ")}.`);
+  }
+  const tooLong = snapshot.variables.find(
+    (variable) => (typed.get(variable.key) ?? "").length > FIELD_VALUE_MAX_LENGTH,
+  );
+  if (tooLong) {
+    return fail(
+      `${describe(tooLong)} must be ${FIELD_VALUE_MAX_LENGTH.toLocaleString("en-US")} characters or fewer.`,
+    );
   }
 
   if (!process.env.AWS_REGION?.trim() || !process.env.S3_PRIVATE_BUCKET?.trim()) {
@@ -531,7 +555,7 @@ export async function createContractFormAction(
     pdfBuffer = await generateContractPdf({
       title,
       snapshot,
-      fieldValues: fields,
+      fieldValues,
       signerEmail,
     });
   } catch (error: unknown) {
@@ -562,9 +586,7 @@ export async function createContractFormAction(
         title,
         signerEmail,
         fieldValues:
-          Object.keys(fields).length > 0
-            ? (fields as Prisma.InputJsonValue)
-            : undefined,
+          Object.keys(fieldValues).length > 0 ? fieldValues : undefined,
         status: "DRAFT",
         s3Key: stored.key,
         s3Bucket: stored.bucket,

@@ -6,10 +6,11 @@ import { DocuSignRecoveryButton } from "@/components/admin/DocuSignRecoveryButto
 import { RelationshipHeader } from "@/components/admin/RelationshipHeader";
 import { ResendContractButton } from "@/components/admin/ResendContractButton";
 import { SendToDocuSignButton } from "@/components/admin/SendToDocuSignButton";
-import { contractStatusPill, shortDate } from "@/components/admin/contracts/format";
+import { contractStatusPill } from "@/components/admin/contracts/format";
 import { getRelationshipHead } from "@/components/admin/contracts/queries";
 import { requireAdminForPage } from "@/lib/auth/require-admin";
 import { listContracts } from "@/lib/contracts/queries";
+import { formatInstantDay } from "@/lib/dates/calendar";
 import { prisma } from "@/lib/db/client";
 import { isPendingEnvelopeId } from "@/lib/docusign/workflow";
 import { reminderCoolingDown, reminderLine } from "@/lib/reminders";
@@ -176,7 +177,7 @@ export default async function ContractsPage({ params }: ContractsPageProps) {
                     </td>
                     <td data-label="Updated">
                       <span className="tab">
-                        {shortDate.format(contract.updatedAt)}
+                        {formatInstantDay(contract.updatedAt)}
                       </span>
                     </td>
                     <td data-label="">

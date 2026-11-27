@@ -175,7 +175,21 @@ export const BLOCK_LIMITS = {
   feeScheduleItems: 50,
   milestoneListItems: 50,
   cellLength: 500,
+  blocks: 200,
+  blockContentLength: 20_000,
+  blockIdLength: 64,
+  variables: 100,
+  variableLabelLength: 200,
 } as const;
+
+/**
+ * A variable key: what `{{key}}` in block text can name, so every defined
+ * variable can be used and none is longer than a form field name should be.
+ */
+export const VARIABLE_KEY_PATTERN = /^\w{1,64}$/;
+
+/** Longest value the generate form accepts for one contract variable. */
+export const FIELD_VALUE_MAX_LENGTH = 2000;
 
 /** A new, empty payload for a structured block the editor just added. */
 export function emptyBlockData(type: StructuredBlockType): TemplateBlockData {

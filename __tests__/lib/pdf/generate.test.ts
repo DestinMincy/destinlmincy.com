@@ -168,16 +168,14 @@ test("generateContractPdf passes the template, snapshot, values and signer throu
   assert.equal(props.signerEmail, "signer@acme.test");
 });
 
-test("generateContractPdf stamps a human-readable generation date", async () => {
-  const expected = new Date().toLocaleDateString("en-US", {
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-  });
+test("generateContractPdf stamps the generation date as the business zone's day", async (t) => {
+  // 01:30 UTC on Nov 14 is still the evening of Nov 13 in New York. A UTC
+  // server used to print tomorrow's date on the contract.
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-11-14T01:30:00.000Z") });
 
   await generateContractPdf(options());
 
-  assert.equal(renderedElement().props.generatedAt, expected);
+  assert.equal(renderedElement().props.generatedAt, "November 13, 2026");
 });
 
 test("generateContractPdf titles the document and addresses it to the signer", async () => {
@@ -485,4 +483,85 @@ test("a structured block carrying a mismatched payload renders nothing", async (
 
   const text = textContent(documentTree());
   assert.ok(!text.includes("Should not appear"));
+});
+
+// ── Review fixes, 2026-11-27 ─────────────────────────────────────────────────
+
+test("a table breaks across pages between rows, never inside one", async () => {
+  await generateContractPdf(
+    options({
+      snapshot: snapshot([
+        {
+          id: "t1",
+          type: "table" as const,
+          content: "Scope",
+          order: 0,
+          data: {
+            kind: "table" as const,
+            columns: ["Item", "Detail"],
+            rows: [
+              ["Design", "3 pages"],
+              ["Build", "Next.js"],
+            ],
+          },
+        },
+      ]),
+    }),
+  );
+
+  // The unbreakable Views are exactly the rows: one header and two body rows.
+  const unbreakable = elementsOfType(documentTree(), "View").filter(
+    (view) => view.props.wrap === false,
+  );
+  assert.deepEqual(
+    unbreakable.map((row) => textContent(row)),
+    [
+      ["Item", "Detail"],
+      ["Design", "3 pages"],
+      ["Build", "Next.js"],
+    ],
+    // A table held in one unbreakable block loses the rows past the page edge.
+    "each row stays whole and nothing larger than a row does",
+  );
+});
+
+test("a signature block resolves {{variables}} in its text", async () => {
+  await generateContractPdf(
+    options({
+      snapshot: snapshot([
+        { id: "s1", type: "signature", content: "Signed for {{clientName}}", order: 0 },
+      ]),
+      fieldValues: { clientName: "Acme Co" },
+    }),
+  );
+
+  const text = textContent(documentTree());
+  assert.ok(text.includes("Signed for Acme Co"));
+  assert.ok(!text.some((part) => part.includes("{{")));
+});
+
+test("a variable block's key is read without surrounding spaces", async () => {
+  await generateContractPdf(
+    options({
+      snapshot: snapshot([{ id: "b1", type: "variable", content: " clientName ", order: 0 }]),
+      fieldValues: { clientName: "Acme Co" },
+    }),
+  );
+
+  assert.ok(textContent(documentTree()).includes("Acme Co"));
+});
+
+test("a key that names an Object.prototype member reads as unfilled, not as the member", async () => {
+  await generateContractPdf(
+    options({
+      snapshot: snapshot([
+        { id: "b1", type: "paragraph", content: "By {{constructor}} and {{toString}}.", order: 0 },
+        { id: "b2", type: "variable", content: "__proto__", order: 1 },
+      ]),
+    }),
+  );
+
+  const text = textContent(documentTree());
+  assert.ok(text.includes("By [constructor] and [toString]."));
+  assert.ok(text.includes("[__proto__]"));
 });

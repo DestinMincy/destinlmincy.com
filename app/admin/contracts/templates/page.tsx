@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import { TEMPLATE_STATUS_PILL, shortDate } from "@/components/admin/contracts/format";
+import { TEMPLATE_STATUS_PILL } from "@/components/admin/contracts/format";
 import { requireAdminForPage } from "@/lib/auth/require-admin";
 import { listContractTemplatesWithUsage } from "@/lib/contracts/queries";
+import { formatInstantDay } from "@/lib/dates/calendar";
 
 import "@/app/styles/admin-c.css";
 
@@ -90,7 +91,7 @@ export default async function ContractTemplatesPage() {
                     </td>
                     <td data-label="Used by">{clients(template.clientCount)}</td>
                     <td data-label="Updated">
-                      <span className="tab">{shortDate.format(template.updatedAt)}</span>
+                      <span className="tab">{formatInstantDay(template.updatedAt)}</span>
                     </td>
                     <td data-label="">
                       {/* Only a DRAFT template has an editable version; a

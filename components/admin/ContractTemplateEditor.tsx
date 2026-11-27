@@ -20,6 +20,7 @@ import {
   BLOCK_TYPE_VALUES,
   emptyBlockData,
   isStructuredBlockType,
+  VARIABLE_KEY_PATTERN,
 } from "@/lib/contracts/types";
 
 import { StructuredBlockFields } from "./StructuredBlockFields";
@@ -145,6 +146,12 @@ export function ContractTemplateEditor({
     const key = newKey.trim();
     if (!key) {
       setVariableError("Enter a variable key.");
+      return;
+    }
+    if (!VARIABLE_KEY_PATTERN.test(key)) {
+      setVariableError(
+        "A variable key may use only letters, numbers and underscores, 64 characters at most.",
+      );
       return;
     }
     if (variables.some((v) => v.key === key)) {
@@ -345,7 +352,7 @@ export function ContractTemplateEditor({
                           }
                           placeholder={
                             block.type === "variable"
-                              ? "Variable key (e.g. {{clientName}})"
+                              ? "Variable key (e.g. clientName)"
                               : `${label} content`
                           }
                         />
