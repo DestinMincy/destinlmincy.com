@@ -1,3 +1,4 @@
+import { errorMessage } from "@/lib/errors";
 import { auth, currentUser } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 
@@ -88,7 +89,7 @@ export async function GET(
     // Message only: docusign-esign errors can carry the Authorization header.
     console.error(
       "Failed to create a DocuSign signing view",
-      error instanceof Error ? error.message : String(error),
+      errorMessage(error),
     );
     return backToContracts("error");
   }

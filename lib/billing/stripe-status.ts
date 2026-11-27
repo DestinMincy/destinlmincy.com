@@ -1,3 +1,4 @@
+import { errorMessage } from "@/lib/errors";
 import Stripe from "stripe";
 
 /**
@@ -48,7 +49,7 @@ export async function getStripeConnection(
     // Message only: never log the key.
     console.error(
       "Stripe connection check failed",
-      error instanceof Error ? error.message : String(error),
+      errorMessage(error),
     );
   }
   cached = { at: now, value };

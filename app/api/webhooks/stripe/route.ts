@@ -30,7 +30,8 @@ export async function POST(request: NextRequest) {
 
   try {
     const result = await handleStripeEvent(stripe, event);
-    // A mismatch is already logged, with its detail, where it is found.
+    // A mismatch or an orphaned subscription is already logged, with its
+    // detail, where it is found.
     if (result.status === "synced" || result.status === "no-record") {
       await recordIntegrationEvent({
         source: "STRIPE_WEBHOOK",

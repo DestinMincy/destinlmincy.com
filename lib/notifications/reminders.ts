@@ -1,5 +1,6 @@
 "use server";
 
+import { errorMessage } from "@/lib/errors";
 import { revalidatePath } from "next/cache";
 
 import { getAdminUser } from "@/lib/auth/require-admin";
@@ -58,7 +59,7 @@ async function runReminder(
   try {
     result = await claim();
   } catch (cause: unknown) {
-    console.error(copy.logLabel, cause instanceof Error ? cause.message : String(cause));
+    console.error(copy.logLabel, errorMessage(cause));
     return error(NOT_SENT);
   }
 

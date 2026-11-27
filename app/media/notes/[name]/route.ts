@@ -1,3 +1,4 @@
+import { errorMessage } from "@/lib/errors";
 import { noteImageContentType, noteImageKeyFromName } from "@/lib/notes/images";
 import { isPrivateStorageConfigured, openPrivateS3Object } from "@/lib/storage/s3";
 
@@ -37,7 +38,7 @@ export async function GET(
     // Message only: SDK errors can carry request headers.
     console.error(
       "Failed to read a note image",
-      error instanceof Error ? error.message : String(error),
+      errorMessage(error),
     );
     return plain(502, "Bad gateway");
   }

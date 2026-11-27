@@ -10,6 +10,19 @@ import { notifyContractSent } from "@/lib/notifications/events";
 /** Marks a contract whose envelope is being created. Never a real DocuSign ID. */
 const PENDING_ENVELOPE_PREFIX = "pending:";
 
+/**
+ * How long a pending claim must sit before it is treated as abandoned. Long
+ * enough that a slow but live send is never stolen out from under itself.
+ */
+export const SEND_CLAIM_STALE_AFTER_MS = 10 * 60 * 1000;
+
+/**
+ * After a send fails without proving that no envelope exists (a timeout, a
+ * 5xx), recovery waits this long before trusting an empty DocuSign search:
+ * a just-created envelope can take a moment to show up in it.
+ */
+export const AMBIGUOUS_SEND_RECHECK_AFTER_MS = 2 * 60 * 1000;
+
 export interface SendContractDependencies {
   /** Creates the DocuSign envelope. Called at most once per successful claim. */
   createEnvelope: (
@@ -192,7 +205,13 @@ export async function sendContractToDocuSign(
             }
           : !attempted || isDefinitiveSendFailure(error)
             ? { docusignEnvelopeId: null, docusignSendClaimedAt: null }
-            : { docusignSendClaimedAt: null },
+            : {
+                // Backdated so recovery checks DocuSign after the short
+                // recheck delay instead of the full stale window.
+                docusignSendClaimedAt: new Date(
+                  Date.now() - SEND_CLAIM_STALE_AFTER_MS + AMBIGUOUS_SEND_RECHECK_AFTER_MS,
+                ),
+              },
       })
       .catch((releaseError: unknown) => {
         console.error("Failed to update the DocuSign send claim", releaseError);

@@ -194,7 +194,13 @@ export async function POST(req: NextRequest) {
   });
 
   if (!contract) {
-    // Unknown envelope — acknowledge and ignore.
+    // Unknown envelope: acknowledged, but recorded, so an envelope the app
+    // lost track of (a duplicate send, say) is visible instead of silent.
+    await recordIntegrationEvent({
+      source: "DOCUSIGN_WEBHOOK",
+      ok: false,
+      detail: `Envelope ${envelopeId} (${dsStatus}) matches no contract.`,
+    });
     return NextResponse.json({ ok: true });
   }
 

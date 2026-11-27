@@ -1,3 +1,4 @@
+import { errorMessage } from "@/lib/errors";
 import { SESv2Client, SendEmailCommand } from "@aws-sdk/client-sesv2";
 
 /**
@@ -68,7 +69,9 @@ export async function sendEmail(message: EmailMessage): Promise<SendEmailResult>
         ...(message.replyTo ? { ReplyToAddresses: [message.replyTo] } : {}),
         Content: {
           Simple: {
-            Subject: { Data: message.subject, Charset: "UTF-8" },
+            // A header is one line: a line break typed into a title must
+            // not reach it.
+            Subject: { Data: message.subject.replace(/[\r\n]+/g, " "), Charset: "UTF-8" },
             Body: {
               Text: { Data: message.text, Charset: "UTF-8" },
               Html: { Data: message.html, Charset: "UTF-8" },
@@ -82,7 +85,7 @@ export async function sendEmail(message: EmailMessage): Promise<SendEmailResult>
     // Message only: SDK errors can carry request metadata.
     console.error(
       "Failed to send a notification email",
-      error instanceof Error ? error.message : String(error),
+      errorMessage(error),
     );
     return { status: "failed" };
   }

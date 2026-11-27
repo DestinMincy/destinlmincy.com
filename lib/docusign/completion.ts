@@ -1,3 +1,4 @@
+import { errorMessage } from "@/lib/errors";
 import { prisma } from "@/lib/db/client";
 import { recordIntegrationEvent, resolveArchiveFailures } from "@/lib/integrations/events";
 import { downloadSignedPdf } from "@/lib/docusign/client";
@@ -104,8 +105,14 @@ export async function completeSignedContract(
       "application/pdf",
     );
 
+    // Still conditional on a non-terminal status: a void or decline applied
+    // while the PDF was archiving must not be overwritten with COMPLETE.
     const completed = await prisma.contract.updateMany({
-      where: { id: envelope.contractId, signedPdfArchiveClaimedAt: now },
+      where: {
+        id: envelope.contractId,
+        signedPdfArchiveClaimedAt: now,
+        status: { notIn: [...TERMINAL_STATUSES] },
+      },
       data: {
         status: "COMPLETE",
         docusignStatus: envelope.docusignStatus,
@@ -119,7 +126,8 @@ export async function completeSignedContract(
       },
     });
     if (completed.count === 0) {
-      // A later delivery took over an expired claim and owns completion now.
+      // A later delivery took over an expired claim and owns completion now,
+      // or the envelope was voided or declined while the PDF was archiving.
       return { status: "in-progress" };
     }
 
@@ -134,7 +142,7 @@ export async function completeSignedContract(
           .catch((error: unknown) => {
             console.error(
               "Failed to store the client signed date",
-              error instanceof Error ? error.message : String(error),
+              errorMessage(error),
             );
           }),
       resolveArchiveFailures(envelope.contractId),
@@ -144,7 +152,7 @@ export async function completeSignedContract(
     // Message only: SDK errors can carry request headers (bearer tokens).
     console.error(
       "Failed to archive signed PDF",
-      error instanceof Error ? error.message : String(error),
+      errorMessage(error),
     );
     await Promise.all([
       prisma.contract
@@ -160,7 +168,7 @@ export async function completeSignedContract(
         source: "CONTRACT_PDF_ARCHIVE",
         ok: false,
         contractId: envelope.contractId,
-        detail: error instanceof Error ? error.message : String(error),
+        detail: errorMessage(error),
       }),
     ]);
     return { status: "archive-failed" };

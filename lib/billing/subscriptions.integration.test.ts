@@ -17,6 +17,7 @@ import {
   openBillingPortal,
   setCancelAtPeriodEnd,
   syncCheckoutReturn,
+  syncRelationshipSubscriptions,
 } from "./subscriptions";
 
 /**
@@ -258,7 +259,8 @@ test("the Checkout return syncs only a session made for this relationship", asyn
   const id = (await row()).stripeCheckoutSessionId!;
   fake.pay(id, `sub_${prefix}_return`);
 
-  assert.equal((await syncCheckoutReturn(fake.stripe, id, "another-relationship")).status, "invalid");
+  // Another relationship's records hold no such session: no Stripe call.
+  assert.equal((await syncCheckoutReturn(fake.stripe, id, "another-relationship")).status, "not-pending");
   assert.equal((await syncCheckoutReturn(fake.stripe, "not-a-session", relationshipId)).status, "invalid");
   assert.equal((await row()).status, "AWAITING_PAYMENT");
 
@@ -350,6 +352,53 @@ test("delete expires the open session first, and refuses once the client has pai
     (await deleteAwaitingSubscription(fake.stripe, relationshipId, recordId)).status,
     "not-awaiting",
   );
+});
+
+test("a Set up payment that starts during a delete keeps its record and session", async () => {
+  const fake = fakeStripe();
+  await startSubscriptionCheckout(fake.stripe, input());
+  const sessions = fake.stripe.checkout.sessions as unknown as {
+    expire: (id: string) => Promise<unknown>;
+  };
+  const expire = sessions.expire;
+  let raced = "";
+  // The client clicks Set up payment while the admin's delete is expiring
+  // the old session.
+  sessions.expire = async (id: string) => {
+    const result = await expire(id);
+    sessions.expire = expire;
+    raced = (await startSubscriptionCheckout(fake.stripe, input())).status;
+    return result;
+  };
+
+  const result = await deleteAwaitingSubscription(fake.stripe, relationshipId, recordId);
+
+  assert.equal(raced, "redirect");
+  assert.equal(result.status, "billing-started", "the delete must not remove the record");
+  const kept = await row();
+  assert.equal(fake.sessions.get(kept.stripeCheckoutSessionId!)?.status, "open");
+});
+
+test("a paid subscription whose record is gone is flagged, not counted as synced", async () => {
+  const missing = `${prefix}-deleted-record`;
+  const result = await applyStripeSubscription(
+    subscription(`sub_${prefix}_orphan`, {
+      subscriptionReferenceId: missing,
+      clientRelationshipId: relationshipId,
+    }),
+  );
+  assert.equal(result.status, "orphaned");
+  const flagged = await prisma.integrationEvent.findFirst({
+    where: { source: "STRIPE_WEBHOOK", ok: false, detail: { contains: missing } },
+  });
+  assert.ok(flagged, "an orphaned subscription must be recorded as a failure");
+  await prisma.integrationEvent.deleteMany({ where: { detail: { contains: missing } } });
+});
+
+test("the billing-portal return skips subscriptions synced moments ago", async () => {
+  await applyStripeSubscription(subscription(`sub_${prefix}_fresh`, meta()));
+  // The fake knows no such subscription: a Stripe call would reject.
+  await assert.doesNotReject(syncRelationshipSubscriptions(fakeStripe().stripe, relationshipId));
 });
 
 test("a slower, older sync never overwrites a newer one", async () => {

@@ -1,3 +1,4 @@
+import { errorMessage } from "@/lib/errors";
 import { auth } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 
@@ -87,7 +88,7 @@ export async function GET(
     // Message only: SDK errors can carry request headers.
     console.error(
       "Failed to presign a contract download",
-      error instanceof Error ? error.message : String(error),
+      errorMessage(error),
     );
     return NextResponse.json(
       { error: "Could not prepare the download." },

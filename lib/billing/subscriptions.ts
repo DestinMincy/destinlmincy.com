@@ -1,7 +1,7 @@
 import Stripe from "stripe";
 
+import { errorMessage } from "@/lib/errors";
 import {
-  errorMessage,
   isStripeBilled,
   recordFieldsFromStripe,
   SERVICE_LABEL,
@@ -47,6 +47,8 @@ export type SyncResult =
   | { status: "synced"; recordId: string }
   /** No record claims this subscription (not created by this app). */
   | { status: "no-record" }
+  /** Its metadata names a record that no longer exists: billing with no record. */
+  | { status: "orphaned"; recordId: string }
   /** The named record already holds a different Stripe subscription. */
   | { status: "mismatch"; recordId: string };
 
@@ -66,6 +68,9 @@ export async function applyStripeSubscription(
    * Writes onto the record already holding this subscription, unless a newer
    * read is on it: of two concurrent syncs, the later read wins whichever
    * write lands last. The holder's id, or null when no record holds it.
+   * The read times come from this server's clock, so this ordering assumes
+   * one app server (the deployment model); behind several, it would need a
+   * Stripe-side order instead.
    */
   async function writeHeld(): Promise<string | null> {
     const [written] = await prisma.subscriptionReference.updateManyAndReturn({
@@ -99,11 +104,19 @@ export async function applyStripeSubscription(
   });
   if (claimed.count === 1) return { status: "synced", recordId };
 
-  const record = await prisma.subscriptionReference.findFirst({
-    where: { id: recordId, clientRelationshipId },
-    select: { stripeSubscriptionId: true },
+  const record = await prisma.subscriptionReference.findUnique({
+    where: { id: recordId },
+    select: { stripeSubscriptionId: true, clientRelationshipId: true },
   });
-  if (!record) return { status: "no-record" };
+  if (!record) {
+    // Paid for, but its record is gone (deleted while Checkout was open):
+    // Stripe bills a subscription the app no longer shows. Flag it.
+    const detail = `Subscription ${subscription.id} names record ${recordId}, which no longer exists. Cancel it in Stripe if it should not bill.`;
+    console.error("Stripe subscription without a record", detail);
+    await recordIntegrationEvent({ source: "STRIPE_WEBHOOK", ok: false, detail });
+    return { status: "orphaned", recordId };
+  }
+  if (record.clientRelationshipId !== clientRelationshipId) return { status: "no-record" };
   if (record.stripeSubscriptionId === subscription.id) {
     // A concurrent sync claimed it between the two writes above.
     await writeHeld();
@@ -154,17 +167,27 @@ export async function syncSubscriptionRecord(
 
 const CHECKOUT_SESSION_ID = /^cs_[A-Za-z0-9_]{1,200}$/;
 
+/** How recently synced a record must be for the portal's return to skip it. */
+const RESYNC_AFTER_MS = 5_000;
+
 /**
  * The portal's return from Checkout (`?checkout=<session id>`): syncs the
  * session's subscription so the page is right before the webhook arrives.
- * Only a session made for this relationship is read.
+ * Stripe is asked only about a session one of this relationship's records
+ * still holds; any other id (already synced by the webhook, or not this
+ * client's) answers "not-pending" without a Stripe call.
  */
 export async function syncCheckoutReturn(
   stripe: Stripe,
   sessionId: string,
   clientRelationshipId: string,
-): Promise<SyncResult | { status: "open" } | { status: "invalid" }> {
+): Promise<SyncResult | { status: "open" } | { status: "invalid" } | { status: "not-pending" }> {
   if (!CHECKOUT_SESSION_ID.test(sessionId)) return { status: "invalid" };
+  const pending = await prisma.subscriptionReference.findFirst({
+    where: { clientRelationshipId, stripeCheckoutSessionId: sessionId },
+    select: { id: true },
+  });
+  if (!pending) return { status: "not-pending" };
   const session = await stripe.checkout.sessions.retrieve(sessionId);
   if (session.metadata?.clientRelationshipId !== clientRelationshipId) {
     return { status: "invalid" };
@@ -423,11 +446,15 @@ export async function syncRelationshipSubscriptions(
   stripe: Stripe,
   clientRelationshipId: string,
 ): Promise<void> {
+  // Records synced in the last few seconds are skipped, so reloading the
+  // return URL cannot turn into a stream of Stripe calls.
+  const freshAfter = new Date(Date.now() - RESYNC_AFTER_MS);
   const records = await prisma.subscriptionReference.findMany({
     where: {
       clientRelationshipId,
       stripeSubscriptionId: { not: null },
       status: { not: "CANCELED" },
+      OR: [{ stripeSyncedAt: null }, { stripeSyncedAt: { lt: freshAfter } }],
     },
     select: { stripeSubscriptionId: true },
   });
@@ -461,7 +488,6 @@ export async function setCancelAtPeriodEnd(
   }
   if (!stripe) throw new Error("STRIPE_SECRET_KEY is not set.");
   const id = record.stripeSubscriptionId;
-  const readAt = new Date();
   let params: Stripe.SubscriptionUpdateParams = { cancel_at_period_end: cancel };
   if (!cancel) {
     // A cancellation scheduled by date (`cancel_at` without the period-end
@@ -471,7 +497,9 @@ export async function setCancelAtPeriodEnd(
     if (!current.cancel_at_period_end && current.cancel_at != null) params = { cancel_at: "" };
   }
   const subscription = await stripe.subscriptions.update(id, params);
-  return applyStripeSubscription(subscription as unknown as StripeSubscriptionLike, readAt);
+  // Stamped once the update has returned: a sync that read Stripe before the
+  // update has an earlier time, so it can never overwrite this result.
+  return applyStripeSubscription(subscription as unknown as StripeSubscriptionLike, new Date());
 }
 
 export type DeleteResult =
@@ -519,8 +547,16 @@ export async function deleteAwaitingSubscription(
     if (session.status === "open") await stripe.checkout.sessions.expire(session.id);
   }
 
+  // Only while the session read above is still the record's: a Set up payment
+  // that started meanwhile has claimed a new session, which must not be left
+  // payable with no record behind it.
   const deleted = await prisma.subscriptionReference.deleteMany({
-    where: { id: recordId, clientRelationshipId, stripeSubscriptionId: null },
+    where: {
+      id: recordId,
+      clientRelationshipId,
+      stripeSubscriptionId: null,
+      stripeCheckoutSessionId: record.stripeCheckoutSessionId,
+    },
   });
   return deleted.count === 1 ? { status: "deleted" } : { status: "billing-started" };
 }

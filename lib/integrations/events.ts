@@ -1,3 +1,4 @@
+import { errorMessage } from "@/lib/errors";
 import { prisma } from "@/lib/db/client";
 import type { IntegrationEventSource } from "@/lib/generated/prisma/enums";
 
@@ -39,7 +40,7 @@ export async function recordIntegrationEvent(event: {
   } catch (error: unknown) {
     console.error(
       "Failed to record integration event",
-      error instanceof Error ? error.message : String(error),
+      errorMessage(error),
     );
   }
 }
@@ -54,7 +55,7 @@ export async function resolveArchiveFailures(contractId: string): Promise<void> 
   } catch (error: unknown) {
     console.error(
       "Failed to resolve archive failures",
-      error instanceof Error ? error.message : String(error),
+      errorMessage(error),
     );
   }
 }

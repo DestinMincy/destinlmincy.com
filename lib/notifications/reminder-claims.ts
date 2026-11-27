@@ -1,3 +1,4 @@
+import { errorMessage } from "@/lib/errors";
 import { prisma } from "@/lib/db/client";
 import { reminderCoolingDown, reminderCutoff } from "@/lib/reminders";
 
@@ -31,7 +32,7 @@ async function sendOrFail(send: () => Promise<DeliveryResult>): Promise<Delivery
   } catch (error: unknown) {
     console.error(
       "Failed to send a reminder email",
-      error instanceof Error ? error.message : String(error),
+      errorMessage(error),
     );
     return { status: "failed" };
   }
@@ -40,7 +41,7 @@ async function sendOrFail(send: () => Promise<DeliveryResult>): Promise<Delivery
 function logRollbackFailure(error: unknown): void {
   console.error(
     "Failed to roll back a reminder claim",
-    error instanceof Error ? error.message : String(error),
+    errorMessage(error),
   );
 }
 

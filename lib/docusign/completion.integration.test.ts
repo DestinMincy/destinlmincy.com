@@ -134,6 +134,28 @@ test("a failed archive leaves the contract open and a replay completes it", asyn
   assert.equal(done.status, "COMPLETE");
 });
 
+test("a void applied while the signed PDF archives is not overwritten with COMPLETE", async () => {
+  const { relationship, contract, envelopeId } = await sentContract("voided-midway");
+  const result = await completeSignedContract(
+    {
+      contractId: contract.id,
+      clientRelationshipId: relationship.id,
+      envelopeId,
+      docusignStatus: "completed",
+    },
+    {
+      downloadSignedPdf: async () => Buffer.from("%PDF-signed"),
+      uploadToPrivateS3: async (key) => {
+        await prisma.contract.update({ where: { id: contract.id }, data: { status: "VOIDED" } });
+        return { bucket: "factory002-test-bucket", key };
+      },
+    },
+  );
+  assert.equal(result.status, "in-progress");
+  const saved = await prisma.contract.findUniqueOrThrow({ where: { id: contract.id } });
+  assert.equal(saved.status, "VOIDED");
+});
+
 test("without S3 configuration nothing is claimed or completed", async () => {
   const { relationship, contract, envelopeId } = await sentContract("nos3");
   delete process.env.S3_PRIVATE_BUCKET;

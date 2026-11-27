@@ -4,7 +4,10 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { getCurrentUser } from "@/lib/auth/current-user";
-import { clientCancelRoute, errorMessage } from "@/lib/billing/subscription-state";
+import { errorMessage } from "@/lib/errors";
+import {
+  clientCancelRoute,
+} from "@/lib/billing/subscription-state";
 import {
   cancelLegacySubscription,
   getStripe,
@@ -35,6 +38,8 @@ async function clientMembership() {
 
 /** "Set up payment": opens Stripe Checkout for one Awaiting payment subscription. */
 export async function startSubscriptionCheckoutAction(subscriptionId: string): Promise<void> {
+  // Action arguments arrive unchecked; only a plain id reaches a query.
+  if (typeof subscriptionId !== "string") redirect(PAGE);
   const membership = await clientMembership();
   const stripe = getStripe();
   if (!stripe) redirect(`${PAGE}?billing=unavailable`);
@@ -96,6 +101,7 @@ export async function openBillingPortalAction(): Promise<void> {
  * to stop billing it.
  */
 export async function cancelSubscriptionAction(subscriptionId: string): Promise<void> {
+  if (typeof subscriptionId !== "string") redirect(PAGE);
   const membership = await clientMembership();
   const record = await prisma.subscriptionReference.findFirst({
     where: { id: subscriptionId, clientRelationshipId: membership.clientRelationshipId },

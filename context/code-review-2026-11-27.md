@@ -14,7 +14,7 @@ Every finding below was checked against the code before it was listed. Where two
 
 **Result: no critical findings, 1 high, 17 medium, and about 60 low.** Nothing lets one client reach another client's data. Every reviewer confirmed tenant scoping, admin checks, webhook signature checks, upload validation and Markdown sanitizing. The real issues are a handful of race conditions around money and signatures, missing security headers, time-zone bugs, and roughly 1,500 lines of dead or duplicated code (about 1,000 of TypeScript and about 500 of CSS).
 
-**Status (2026-11-27): fixed on `unit-17-redesign`.** What was skipped, and why, is in `context/progress-tracker.md` under "Code review fixes".
+**Status (2026-11-27): fixed on `unit-17-redesign`, then the fixes had their own independent security review (1 medium, 12 low, all fixed).** What was skipped, and why, and what the second review changed, are in `context/progress-tracker.md` under "Code review fixes".
 
 Format for each item: **where**, then what is wrong, then the fix.
 

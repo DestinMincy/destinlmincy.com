@@ -1,5 +1,6 @@
 "use server";
 
+import { errorMessage } from "@/lib/errors";
 import { clerkClient } from "@clerk/nextjs/server";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -159,7 +160,7 @@ export async function createRelationshipAction(
     } catch (error: unknown) {
       console.error(
         "Failed to invite the primary contact",
-        error instanceof Error ? error.message : String(error),
+        errorMessage(error),
       );
       inviteFailed = true;
     }
@@ -323,7 +324,8 @@ async function addClientUserByEmail(
       // No account yet: invite them (Unit 17, owner decision). Clerk emails
       // the invitation; the INVITED row is linked on their first sign-in
       // with this verified email (lib/auth/client-membership.ts).
-      return inviteClientUser(relationshipId, email);
+      // Awaited, so a failure in it reaches the catch below.
+      return await inviteClientUser(relationshipId, email);
     }
 
     clerkUserId = match.id;
@@ -475,7 +477,7 @@ async function inviteClientUser(
   } catch (error: unknown) {
     console.error(
       "Failed to create Clerk invitation",
-      error instanceof Error ? error.message : String(error),
+      errorMessage(error),
     );
     return {
       status: "error",
@@ -505,7 +507,7 @@ async function inviteClientUser(
     } catch (revokeError: unknown) {
       console.error(
         "Failed to revoke untracked Clerk invitation",
-        revokeError instanceof Error ? revokeError.message : String(revokeError),
+        errorMessage(revokeError),
       );
     }
     // The one-open-invite index: a concurrent invite for this email won.
@@ -552,7 +554,7 @@ export async function removeClientUserAction(
     } catch (error: unknown) {
       console.error(
         "Failed to revoke Clerk invitation",
-        error instanceof Error ? error.message : String(error),
+        errorMessage(error),
       );
     }
   }

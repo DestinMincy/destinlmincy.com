@@ -21,9 +21,15 @@ mock.module("@/lib/notifications/events", {
 
 type Workflow = typeof import("@/lib/docusign/workflow");
 let sendContractToDocuSign: Workflow["sendContractToDocuSign"];
+let staleAfterMs = 0;
+let recheckAfterMs = 0;
 
 before(async () => {
-  ({ sendContractToDocuSign } = await import("@/lib/docusign/workflow"));
+  ({
+    sendContractToDocuSign,
+    SEND_CLAIM_STALE_AFTER_MS: staleAfterMs,
+    AMBIGUOUS_SEND_RECHECK_AFTER_MS: recheckAfterMs,
+  } = await import("@/lib/docusign/workflow"));
 });
 
 beforeEach(() => {
@@ -69,8 +75,17 @@ async function claimWriteAfter(overrides: Partial<Dependencies>, message: RegExp
 }
 
 const RELEASED = { docusignEnvelopeId: null, docusignSendClaimedAt: null };
-// The pending marker stays; the cleared timestamp lets recovery run at once.
-const KEPT = { docusignSendClaimedAt: null };
+/**
+ * The pending marker stays; the timestamp is backdated so recovery checks
+ * DocuSign after the short recheck delay (not at once: a new envelope can lag
+ * in DocuSign's search, and an empty search would release the claim).
+ */
+function assertKept(data: Record<string, unknown>) {
+  assert.deepEqual(Object.keys(data), ["docusignSendClaimedAt"]);
+  const staleAt = (data.docusignSendClaimedAt as Date).getTime() + staleAfterMs;
+  assert.ok(staleAt > Date.now(), "not stale yet");
+  assert.ok(staleAt <= Date.now() + recheckAfterMs, "stale within the recheck delay");
+}
 
 test("a failure before DocuSign is called releases the claim", async () => {
   let called = false;
@@ -136,7 +151,7 @@ test("a 5xx keeps the claim: DocuSign may have created the envelope", async () =
     },
     /503/,
   );
-  assert.deepEqual(data, KEPT);
+  assertKept(data);
 });
 
 test("a timeout or network error keeps the claim", async () => {
@@ -148,7 +163,7 @@ test("a timeout or network error keeps the claim", async () => {
     },
     /timeout/,
   );
-  assert.deepEqual(data, KEPT);
+  assertKept(data);
 });
 
 test("a response with no envelope id keeps the claim", async () => {
@@ -156,5 +171,5 @@ test("a response with no envelope id keeps the claim", async () => {
     { createEnvelope: async () => ({ envelopeId: "", status: "sent" }) },
     /did not return an envelope ID/,
   );
-  assert.deepEqual(data, KEPT);
+  assertKept(data);
 });

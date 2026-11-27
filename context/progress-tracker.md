@@ -65,6 +65,15 @@ Every finding in `context/code-review-2026-11-27.md` is fixed on this branch, ex
 - Stripe invoice events are no longer handled; `customer.subscription.*` carries the state. "Keep subscription" also clears a date-scheduled `cancel_at` (checked in Stripe test mode by the end-to-end run).
 - The checkout and billing-portal returns sync once, then redirect to a URL that does not sync again.
 
+Independent security review of those fixes (2026-11-27, four reviewers, one per area): no critical or high findings; 1 medium and 12 low, all fixed. Checks after: typecheck, 655 unit tests, 85 integration tests, production build, end-to-end suite (18 passed).
+
+- Deleting an Awaiting payment subscription now only succeeds while its Checkout Session is the one the delete read, so a Set up payment started at the same moment keeps its record. A paid subscription whose record is gone is recorded as a failed Stripe event ("orphaned") instead of a silent success.
+- After an ambiguous DocuSign send failure, recovery waits 2 minutes (`AMBIGUOUS_SEND_RECHECK_AFTER_MS`) before trusting an empty envelope search, so a lagging new envelope is not sent twice. A webhook for an envelope that matches no contract is recorded as a failure. The COMPLETE write no longer overwrites a void or decline that landed while the signed PDF was archiving.
+- The seed guard refuses `host`, `hostaddr`, `port`, `user` and `password` query parameters, which `pg` would let override the URL's host.
+- Portal: "Payment is set up" shows only while a Stripe-billed subscription really is set up; `?checkout=` asks Stripe only about a session the relationship still holds; the billing-portal return skips records synced in the last 5 seconds; subscription action ids are type-checked; unknown `?billing=` values are ignored.
+- Marking a payment Invoice sent re-checks that its saved link is on `stripe.com`. Email subjects are put on one line. Caught errors are logged by message through one helper, `lib/errors.ts` (27 inline copies removed).
+- Stripe sync ordering uses this server's clock, so it assumes one app server (recorded in `context/architecture.md`).
+
 Skipped on purpose:
 
 - `LegacyFeeScheduleFields`: waits on Open Decision 3.
@@ -89,7 +98,8 @@ Owner actions:
   - Copy `deploy/nginx/destinlmincy.com.conf` (6 MB body limit for note images) and reload Nginx.
   - After `npm run db:deploy`, check renamed templates (`SELECT id, name FROM contract_templates WHERE name LIKE '% (%)';`) and draft fee schedules left as text (query in the comment of migration `20261124120300`). Migration `20261124100100` keeps the newer of two differing project values; audit production rows first if both columns were edited.
   - Add `https://destinlmincy.com/admin` to the DocuSign integration key's redirect URIs (the JWT consent link returns there).
-  - Optional: remove `invoice.paid` and `invoice.payment_failed` from the Stripe webhook endpoint; the app ignores them now.
+  - Stripe webhook endpoint: it must send `customer.subscription.created`, `.updated`, `.deleted`, `.paused`, `.resumed` and `checkout.session.completed`; renewals and failed payments now sync only through those. `invoice.paid` and `invoice.payment_failed` can be removed (the app ignores them).
+  - Watch Integrations for failed Stripe events reading "no longer exists": a paid subscription with no record, to cancel in Stripe.
   - Before `npm run db:deploy` of `20261127120000`, check production for rows the new CHECK constraints and unique indexes would reject (duplicate envelope ids, two open invites for one email, `paidAt` on an unpaid gate).
 - SES production access: requested 2026-11-23, review pending. Until AWS approves, email reaches verified addresses only.
 

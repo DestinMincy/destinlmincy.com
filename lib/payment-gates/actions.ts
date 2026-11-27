@@ -500,6 +500,14 @@ export async function updatePaymentGateStatusAction(
         error: "Add a Stripe URL before marking this gate attached.",
       };
     }
+    // A link saved before the stripe.com rule is checked again before the
+    // client is shown it as the Pay link.
+    if (statusRaw === "ATTACHED" && !isStripeUrl(existing.stripeUrl!)) {
+      return {
+        status: "error",
+        error: "The saved Stripe URL is not a stripe.com link. Edit it first.",
+      };
+    }
 
     const result = await prisma.paymentGate.updateMany({
       where: { id: paymentGateId, clientRelationshipId },

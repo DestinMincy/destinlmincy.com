@@ -1,5 +1,6 @@
 "use server";
 
+import { errorMessage } from "@/lib/errors";
 import { randomUUID } from "node:crypto";
 
 import { revalidatePath } from "next/cache";
@@ -145,7 +146,7 @@ export async function createContractTemplateAction(
       return template.id;
     });
   } catch (error: unknown) {
-    console.error("Failed to create contract template", error);
+    console.error("Failed to create contract template", errorMessage(error));
     return { status: "error", values, errors: {}, formError: SAVE_ERROR };
   }
 
@@ -198,7 +199,7 @@ export async function saveContractTemplateDraftAction(
       expectedUpdatedAt,
     );
   } catch (error: unknown) {
-    console.error("Failed to save draft", error);
+    console.error("Failed to save draft", errorMessage(error));
     return { status: "error", error: SAVE_ERROR };
   }
 
@@ -221,7 +222,7 @@ export async function saveContractTemplateDraftAction(
     try {
       published = await publishContractTemplateVersion(templateId);
     } catch (error: unknown) {
-      console.error("Failed to publish version", error);
+      console.error("Failed to publish version", errorMessage(error));
       return {
         status: "error",
         error: SAVE_ERROR,
@@ -297,7 +298,7 @@ export async function archiveContractTemplateAction(
       };
     }
   } catch (error: unknown) {
-    console.error("Failed to archive template", error);
+    console.error("Failed to archive template", errorMessage(error));
     return { status: "error", error: SAVE_ERROR };
   }
 
@@ -344,7 +345,7 @@ export async function startNewDraftVersionAction(
       });
     });
   } catch (error: unknown) {
-    console.error("Failed to start new draft version", error);
+    console.error("Failed to start new draft version", errorMessage(error));
     return;
   }
 
@@ -436,7 +437,7 @@ export async function createContractFormAction(
     if (!relationship) return fail("That relationship no longer exists.");
     version = found;
   } catch (error: unknown) {
-    console.error("Failed to load template version", error);
+    console.error("Failed to load template version", errorMessage(error));
     return fail(SAVE_ERROR);
   }
   if (!version) {
@@ -491,7 +492,7 @@ export async function createContractFormAction(
       signerEmail,
     });
   } catch (error: unknown) {
-    console.error("Contract PDF render failed", error);
+    console.error("Contract PDF render failed", errorMessage(error));
     return fail("The contract PDF could not be generated. No contract was created.");
   }
 
@@ -503,7 +504,7 @@ export async function createContractFormAction(
       "application/pdf",
     );
   } catch (error: unknown) {
-    console.error("Contract PDF upload failed", error);
+    console.error("Contract PDF upload failed", errorMessage(error));
     return fail(
       "The contract PDF could not be stored in S3. Check the bucket and AWS credentials. No contract was created.",
     );
@@ -527,10 +528,10 @@ export async function createContractFormAction(
     });
     contractId = created.id;
   } catch (error: unknown) {
-    console.error("Failed to create contract record", error);
+    console.error("Failed to create contract record", errorMessage(error));
     // The PDF belongs to no contract now; remove it rather than orphan it.
     await deleteFromPrivateS3(stored.key).catch((cleanupError: unknown) => {
-      console.error("Failed to remove orphaned contract PDF", stored.key, cleanupError);
+      console.error("Failed to remove orphaned contract PDF", stored.key, errorMessage(cleanupError));
     });
     return fail(SAVE_ERROR);
   }
@@ -562,7 +563,7 @@ export async function publishContractTemplateVersionFormAction(
   try {
     await publishContractTemplateVersion(templateId);
   } catch (error: unknown) {
-    console.error("Failed to publish template version", error);
+    console.error("Failed to publish template version", errorMessage(error));
     return;
   }
 
@@ -673,7 +674,7 @@ export async function resendContractAction(
     // Message only: docusign-esign errors can carry the Authorization header.
     console.error(
       "Failed to resend a contract through DocuSign",
-      error instanceof Error ? error.message : String(error),
+      errorMessage(error),
     );
     return {
       status: "error",
@@ -752,7 +753,7 @@ export async function recoverContractSendAction(
     // Message only: docusign-esign errors can carry the Authorization header.
     console.error(
       "Failed to recover a DocuSign send",
-      error instanceof Error ? error.message : String(error),
+      errorMessage(error),
     );
     return {
       status: "error",
@@ -836,7 +837,7 @@ export async function reconcileContractStatusAction(
   } catch (error: unknown) {
     console.error(
       "Failed to reconcile a contract against DocuSign",
-      error instanceof Error ? error.message : String(error),
+      errorMessage(error),
     );
     return {
       status: "error",
@@ -929,7 +930,7 @@ export async function checkContractSendAction(
     // Message only: docusign-esign errors can carry the Authorization header.
     console.error(
       "Failed to check a DocuSign send",
-      error instanceof Error ? error.message : String(error),
+      errorMessage(error),
     );
     return {
       status: "error",

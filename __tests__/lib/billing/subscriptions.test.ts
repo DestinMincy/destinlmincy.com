@@ -223,11 +223,18 @@ test("billing-portal return: live subscriptions are re-read, canceled ones are n
   ]);
   const fake = fakeStripe();
   await billing.syncRelationshipSubscriptions(fake.stripe, REL);
-  assert.deepEqual(argsOf(subscriptionReference.findMany).where, {
+  const { OR, ...where } = argsOf(subscriptionReference.findMany).where as {
+    OR: [unknown, { stripeSyncedAt: { lt: Date } }];
+  };
+  assert.deepEqual(where, {
     clientRelationshipId: REL,
     stripeSubscriptionId: { not: null },
     status: { not: "CANCELED" },
   });
+  // Records synced in the last few seconds are skipped.
+  assert.deepEqual(OR[0], { stripeSyncedAt: null });
+  const freshAfter = OR[1].stripeSyncedAt.lt;
+  assert.ok(Math.abs(Date.now() - 5_000 - freshAfter.getTime()) < 1_000);
   assert.deepEqual(fake.calls, ["subscription retrieve", "subscription retrieve"]);
 });
 

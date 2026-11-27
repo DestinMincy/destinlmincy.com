@@ -111,7 +111,7 @@ Primary relational model:
 - Project payment gates are contract-specific and tracked through Stripe invoice/payment-link metadata.
 - V1 project payment records are manually attached by admin. A pasted payment link must be https on `stripe.com` or a subdomain.
 - Later Stripe API automation can create invoices/payment links from app data.
-- Hosting and maintenance subscriptions are Stripe subscriptions (Unit 18, `context/specs/18-stripe-subscriptions.md`): the admin sets the price, the client sets up payment on Stripe Checkout, the card is charged automatically, and the webhook keeps the record in sync. Stripe state is only written from data read back from Stripe.
+- Hosting and maintenance subscriptions are Stripe subscriptions (Unit 18, `context/specs/18-stripe-subscriptions.md`): the admin sets the price, the client sets up payment on Stripe Checkout, the card is charged automatically, and the webhook keeps the record in sync. Stripe state is only written from data read back from Stripe. Concurrent syncs are ordered by this server's clock, which assumes one app server; more than one would need a Stripe-side order.
 - Subscriptions may attach to a client relationship, application/site, or project.
 - Cancellation defaults to access through the paid billing period end.
 - Admin override can extend or cut off service access for edge cases; overrides must be visible and logged.

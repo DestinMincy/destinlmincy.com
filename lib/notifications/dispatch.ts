@@ -1,3 +1,4 @@
+import { errorMessage } from "@/lib/errors";
 import { after } from "next/server";
 
 /**
@@ -16,7 +17,7 @@ export function queueNotification(label: string, task: () => Promise<unknown>): 
     } catch (error: unknown) {
       console.error(
         `Notification failed (${label})`,
-        error instanceof Error ? error.message : String(error),
+        errorMessage(error),
       );
     }
   };

@@ -14,7 +14,11 @@ import {
   applyVoidedEnvelope,
   isTerminalStatus,
 } from "@/lib/docusign/progress";
-import { firstSentAt, isPendingEnvelopeId } from "@/lib/docusign/workflow";
+import {
+  firstSentAt,
+  isPendingEnvelopeId,
+  SEND_CLAIM_STALE_AFTER_MS,
+} from "@/lib/docusign/workflow";
 import { queueNotification } from "@/lib/notifications/dispatch";
 import { notifyContractSent } from "@/lib/notifications/events";
 
@@ -41,11 +45,7 @@ import { notifyContractSent } from "@/lib/notifications/events";
  * provider says there is nothing to adopt, or nothing changes.
  */
 
-/**
- * How long a pending claim must sit before it is treated as abandoned. Long
- * enough that a slow but live send is never stolen out from under itself.
- */
-export const SEND_CLAIM_STALE_AFTER_MS = 10 * 60 * 1000;
+export { SEND_CLAIM_STALE_AFTER_MS };
 
 /** An envelope DocuSign reports for a contract. */
 export interface DocuSignEnvelopeSummary {
@@ -126,10 +126,10 @@ export async function recoverInterruptedSend(
   }
 
   const claimedAt = contract.docusignSendClaimedAt;
-  // A claim with no timestamp is stale. `sendContractToDocuSign` clears the
-  // timestamp when a send fails without proving that no envelope was
-  // created, so that claim is checked against DocuSign straight away. (Rows
-  // from before the column existed read the same way.)
+  // A claim with no timestamp is stale (rows from before the column existed).
+  // `sendContractToDocuSign` backdates the timestamp when a send fails
+  // without proving that no envelope was created, so that claim is checked
+  // against DocuSign after a short delay rather than the full window.
   const claimAgeMs = claimedAt ? now.getTime() - claimedAt.getTime() : Infinity;
   if (claimAgeMs < SEND_CLAIM_STALE_AFTER_MS) {
     return { status: "claim-active", claimedAt };

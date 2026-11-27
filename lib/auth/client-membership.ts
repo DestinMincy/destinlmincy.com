@@ -1,3 +1,4 @@
+import { errorMessage } from "@/lib/errors";
 import { clerkClient } from "@clerk/nextjs/server";
 
 import { prisma } from "@/lib/db/client";
@@ -60,7 +61,7 @@ export async function claimInvitedMemberships(clerkUserId: string): Promise<numb
   } catch (error: unknown) {
     console.error(
       "Failed to read Clerk emails for invitation claim",
-      error instanceof Error ? error.message : String(error),
+      errorMessage(error),
     );
     return 0;
   }

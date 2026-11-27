@@ -1,3 +1,4 @@
+import { errorMessage } from "@/lib/errors";
 import { randomBytes } from "node:crypto";
 
 import { getAdminUser } from "@/lib/auth/require-admin";
@@ -79,7 +80,7 @@ export async function uploadNoteImage(formData: FormData): Promise<NoteImageUplo
     // Message only: SDK errors can carry request headers.
     console.error(
       "Failed to upload a note image",
-      error instanceof Error ? error.message : String(error),
+      errorMessage(error),
     );
     return fail(502, NOTE_IMAGE_ERRORS.uploadFailed);
   }

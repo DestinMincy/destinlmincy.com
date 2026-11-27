@@ -7,7 +7,12 @@ import { after, test } from "node:test";
 import { prisma } from "@/lib/db/client";
 import type { SendEnvelopeOptions } from "@/lib/docusign/client";
 import { resendContract } from "./resend";
-import { sendContractToDocuSign, type SendContractDependencies } from "./workflow";
+import {
+  AMBIGUOUS_SEND_RECHECK_AFTER_MS,
+  SEND_CLAIM_STALE_AFTER_MS,
+  sendContractToDocuSign,
+  type SendContractDependencies,
+} from "./workflow";
 
 const slugPrefix = `factory002-send-${Date.now()}`;
 // Templates are global, so deleting the relationships no longer removes them.
@@ -108,8 +113,11 @@ test("an unanswered send keeps its claim, so a second send cannot duplicate the 
 
   const kept = await prisma.contract.findUniqueOrThrow({ where: { id: contract.id } });
   assert.match(kept.docusignEnvelopeId ?? "", /^pending:/, "the claim must be kept");
-  // Cleared, so recovery treats the claim as abandoned straight away.
-  assert.equal(kept.docusignSendClaimedAt, null);
+  // Backdated: recovery checks DocuSign after the short recheck delay, not
+  // straight away (a new envelope can lag in DocuSign's search).
+  const staleAt = kept.docusignSendClaimedAt!.getTime() + SEND_CLAIM_STALE_AFTER_MS;
+  assert.ok(staleAt > Date.now(), "not stale yet");
+  assert.ok(staleAt <= Date.now() + AMBIGUOUS_SEND_RECHECK_AFTER_MS, "stale within the recheck delay");
   assert.equal(kept.sentAt, null);
 
   let calls = 0;

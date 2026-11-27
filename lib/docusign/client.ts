@@ -1,3 +1,4 @@
+import { errorMessage } from "@/lib/errors";
 import { createRequire } from "node:module";
 
 import type docusign from "docusign-esign";
@@ -150,7 +151,7 @@ async function createDocuSignApiClient(): Promise<DocuSignSession> {
       TOKEN_LIFETIME_SECONDS,
     );
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : String(err);
+    const msg = errorMessage(err);
     const body = (err as { response?: { body?: string | { error?: string } } })
       ?.response?.body;
     const bodyStr =
@@ -523,7 +524,7 @@ export async function resendEnvelope(envelopeId: string): Promise<void> {
  * its headers, which carry the access token.
  */
 export function describeDocuSignError(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error);
+  const message = errorMessage(error);
   // The SDK surfaces axios errors (`response.data`) and older superagent ones
   // (`response.body`).
   const response = (error as { response?: { body?: unknown; data?: unknown } } | null)?.response;

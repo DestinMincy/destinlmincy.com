@@ -4,7 +4,10 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { getAdminUser } from "@/lib/auth/require-admin";
-import { errorMessage, parseSubscriptionAmount } from "@/lib/billing/subscription-state";
+import { errorMessage } from "@/lib/errors";
+import {
+  parseSubscriptionAmount,
+} from "@/lib/billing/subscription-state";
 import {
   deleteAwaitingSubscription,
   getStripe,

@@ -90,10 +90,6 @@ export function subscriptionPeriodLine(sub: {
   return `Period ends ${date}`;
 }
 
-/** How a caught error is logged: its message, never the whole object. */
-export function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
 
 export const INTERVAL_WORD: Record<SubscriptionInterval, string> = {
   MONTH: "monthly",

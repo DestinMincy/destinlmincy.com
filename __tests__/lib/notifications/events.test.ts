@@ -94,6 +94,11 @@ function sent(call = 0): SentCommand["input"] {
 
 // ── sendEmail ────────────────────────────────────────────────────────────────
 
+test("sendEmail puts a subject typed with line breaks on one line", async () => {
+  await sendEmail({ to: "sam@laurel.example", subject: "Deposit\r\nBcc: x@evil.example", text: "t", html: "<p>t</p>" });
+  assert.equal(sent().Content.Simple.Subject.Data, "Deposit Bcc: x@evil.example");
+});
+
 test("sendEmail sends text and HTML from NOTIFY_FROM_EMAIL to one recipient", async () => {
   const result = await sendEmail({
     to: "sam@laurel.example",

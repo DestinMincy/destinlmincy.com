@@ -1,3 +1,4 @@
+import { errorMessage } from "@/lib/errors";
 import { prisma } from "@/lib/db/client";
 import { isPendingEnvelopeId } from "@/lib/docusign/workflow";
 import { reminderCoolingDown, reminderCutoff } from "@/lib/reminders";
@@ -87,7 +88,7 @@ export async function resendContract(
       .catch((rollbackError: unknown) => {
         console.error(
           "Failed to roll back a contract resend claim",
-          rollbackError instanceof Error ? rollbackError.message : String(rollbackError),
+          errorMessage(rollbackError),
         );
       });
     throw error;

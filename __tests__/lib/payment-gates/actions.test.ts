@@ -491,6 +491,25 @@ test("status: will not mark ATTACHED without a Stripe URL on record", async () =
   assert.equal(paymentGate.updateMany.mock.calls.length, 0);
 });
 
+test("status: will not mark ATTACHED while the saved link is not on stripe.com", async () => {
+  paymentGate.findFirst.mock.mockImplementation(async () => ({
+    id: GATE_ID,
+    projectId: null,
+    stripeUrl: "https://pay.stripe.com.evil.example/x",
+    status: "PENDING",
+    paidAt: null,
+  }));
+  const result = await updatePaymentGateStatusAction(
+    REL_ID,
+    GATE_ID,
+    { status: "idle" },
+    makeForm({ status: "ATTACHED" }),
+  );
+  assert.equal(result.status, "error");
+  assert.match(result.error ?? "", /stripe\.com/);
+  assert.equal(paymentGate.updateMany.mock.calls.length, 0);
+});
+
 test("status: marks PAID scoped by relationship and revalidates the project", async () => {
   paymentGate.findFirst.mock.mockImplementation(async () => ({
     id: GATE_ID,

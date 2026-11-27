@@ -3,9 +3,9 @@ import { redirect } from "next/navigation";
 
 import { getPortalMembership } from "@/lib/portal/membership";
 import { CancelSubscriptionButton } from "@/components/portal/billing/CancelSubscriptionButton";
+import { errorMessage } from "@/lib/errors";
 import {
   clientCancelRoute,
-  errorMessage,
   formatSubscriptionPrice,
   isStripeBilled,
   resolveSubscriptionDisplay,
@@ -113,8 +113,10 @@ export default async function PortalSubscriptionsPage({
 
   const params = await searchParams;
   const checkout = typeof params.checkout === "string" ? params.checkout : null;
-  const billing =
-    typeof params.billing === "string" ? BILLING_NOTICES[params.billing] : undefined;
+  const billingKey =
+    typeof params.billing === "string" && Object.hasOwn(BILLING_NOTICES, params.billing)
+      ? params.billing
+      : null;
 
   // Back from Stripe Checkout or the billing portal (where the client may
   // have canceled): sync now so the page is right before the webhook
@@ -127,7 +129,11 @@ export default async function PortalSubscriptionsPage({
     try {
       if (checkout) {
         const result = await syncCheckoutReturn(stripe, checkout, membership.clientRelationshipId);
-        if (result.status === "synced") synced = `${PAGE}?billing=set-up`;
+        // "not-pending": the webhook got there first (or the id is not this
+        // client's); the set-up notice below shows only if it is true.
+        if (result.status === "synced" || result.status === "not-pending") {
+          synced = `${PAGE}?billing=set-up`;
+        }
       } else {
         await syncRelationshipSubscriptions(stripe, membership.clientRelationshipId);
         synced = PAGE;
@@ -140,6 +146,15 @@ export default async function PortalSubscriptionsPage({
   if (synced) redirect(synced);
 
   const subscriptions = await listPortalSubscriptionRows(membership.clientRelationshipId);
+  // The URL alone never claims a payment: "set-up" shows only while a
+  // Stripe-billed subscription really is past Awaiting payment.
+  const billing =
+    billingKey === "set-up" &&
+    !subscriptions.some((sub) => isStripeBilled(sub) && sub.status !== "AWAITING_PAYMENT")
+      ? undefined
+      : billingKey
+        ? BILLING_NOTICES[billingKey]
+        : undefined;
 
   return (
     <div className="psub-page">
