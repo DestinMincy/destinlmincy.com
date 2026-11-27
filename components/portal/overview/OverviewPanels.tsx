@@ -2,11 +2,9 @@ import Link from "next/link";
 
 import { HexMark } from "@/components/portal/project/HexMark";
 import { MilestoneTrack } from "@/components/portal/project/MilestoneTrack";
-import {
-  countApproved,
-  formatMoney,
-} from "@/components/portal/project/format";
+import { countApproved } from "@/components/portal/project/format";
 import { formatCalendarDate, formatInstantDay } from "@/lib/dates/calendar";
+import { formatPaymentGateAmount } from "@/lib/payment-gates/types";
 import type { PortalOverviewGate, PortalProjectSummary } from "@/lib/portal/queries";
 
 import type { ActivityItem, Move } from "./model";
@@ -199,7 +197,7 @@ export function PaymentsSummaryPanel({ gates }: { gates: PortalOverviewGate[] })
           {gates.map((gate) => {
             const pill = gatePill(gate);
             const due = gate.status === "ATTACHED";
-            const amount = formatMoney(gate.amount, gate.currency);
+            const amount = formatPaymentGateAmount(gate.amount, gate.currency);
             return (
               <tr key={gate.id}>
                 <td data-label="Item">{due ? <strong>{gate.label}</strong> : gate.label}</td>

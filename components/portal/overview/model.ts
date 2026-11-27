@@ -1,4 +1,4 @@
-import { formatMoney, isClientReview } from "@/components/portal/project/format";
+import { isClientReview } from "@/components/portal/project/format";
 import {
   BUSINESS_TIME_ZONE,
   businessDayKey,
@@ -6,6 +6,7 @@ import {
   calendarDateKey,
   formatInstantDay,
 } from "@/lib/dates/calendar";
+import { formatPaymentGateAmount } from "@/lib/payment-gates/types";
 import type { PortalOverview, PortalProjectSummary } from "@/lib/portal/queries";
 
 /**
@@ -64,7 +65,7 @@ export function buildMoves(overview: PortalOverview): Move[] {
       kind: "pay",
       gateId: gate.id,
       label: gate.label,
-      amount: formatMoney(gate.amount, gate.currency),
+      amount: formatPaymentGateAmount(gate.amount, gate.currency),
       dueDate: gate.dueDate,
       payUrl: gate.payUrl,
     });

@@ -1,5 +1,4 @@
 import { SignOutButton } from "@clerk/nextjs";
-import { auth, currentUser } from "@clerk/nextjs/server";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
@@ -7,8 +6,9 @@ import type { ReactNode } from "react";
 import { AppClerkProvider } from "@/components/auth/AppClerkProvider";
 import { AccountMenu } from "@/components/portal/AccountMenu";
 import { PortalNav } from "@/components/portal/PortalNav";
-import { findClientMembershipByClerkUserId } from "@/lib/auth/client-membership";
+import { getCurrentUser } from "@/lib/auth/current-user";
 import { getAdminUser } from "@/lib/auth/require-admin";
+import { getPortalMembership } from "@/lib/portal/membership";
 import { countPortalPaymentsDue } from "@/lib/portal/queries";
 import { site } from "@/lib/site";
 
@@ -41,17 +41,16 @@ export default async function PortalLayout({ children }: { children: ReactNode }
 }
 
 async function portalContent(children: ReactNode) {
-  const { userId } = await auth();
+  const { userId, membership } = await getPortalMembership();
 
   if (!userId) {
     redirect("/sign-in?redirect_url=/portal");
   }
 
-  const membership = await findClientMembershipByClerkUserId(userId);
-
   if (!membership) {
     // Sign-in lands everyone on /portal, so admins (who usually have no
-    // client membership) need a way through to the operator console.
+    // client membership) need a way through to the operator console. The
+    // admin check and the email below share one Clerk fetch (getCurrentUser).
     const admin = await getAdminUser();
 
     if (admin) {
@@ -75,7 +74,7 @@ async function portalContent(children: ReactNode) {
       );
     }
 
-    const signedInAs = (await currentUser())?.primaryEmailAddress?.emailAddress;
+    const signedInAs = (await getCurrentUser())?.primaryEmailAddress?.emailAddress;
 
     return (
       <PortalNotice title="We couldn’t find your account.">
@@ -99,7 +98,7 @@ async function portalContent(children: ReactNode) {
   }
 
   const [user, paymentsDue] = await Promise.all([
-    currentUser(),
+    getCurrentUser(),
     countPortalPaymentsDue(membership.clientRelationshipId),
   ]);
   const name =

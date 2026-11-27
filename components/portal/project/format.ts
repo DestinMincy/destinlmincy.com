@@ -11,21 +11,6 @@ import type { ApplicationSiteType } from "@/lib/generated/prisma/enums";
 
 export { formatCalendarDate };
 
-/** "$2,400.00" */
-export function formatMoney(amount: string | null, currency: string): string | null {
-  if (amount === null) return null;
-  const value = Number(amount);
-  if (!Number.isFinite(value)) return null;
-  try {
-    return new Intl.NumberFormat("en-US", {
-      style: "currency",
-      currency: currency || "USD",
-    }).format(value);
-  } catch {
-    return value.toFixed(2);
-  }
-}
-
 export function siteTypeLabel(type: string | null): string | null {
   if (!type) return null;
   return APPLICATION_SITE_TYPE_LABELS[type as ApplicationSiteType] ?? null;

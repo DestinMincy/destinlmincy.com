@@ -1,4 +1,3 @@
-import { auth } from "@clerk/nextjs/server";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -9,14 +8,13 @@ import {
   AboutPanel,
   DeliverablesPanel,
   MilestonesPanel,
-  latestApprovalDate,
 } from "@/components/portal/project/ProjectPanels";
 import {
   formatCalendarDate,
   isClientReview,
   siteTypeLabel,
 } from "@/components/portal/project/format";
-import { findClientMembershipByClerkUserId } from "@/lib/auth/client-membership";
+import { getPortalMembership } from "@/lib/portal/membership";
 import { getPortalProjectDetail, type PortalDeliverable } from "@/lib/portal/queries";
 
 import "@/app/styles/portal-a.css";
@@ -53,10 +51,8 @@ export default async function PortalProjectDetailPage({
   params,
   searchParams,
 }: ProjectDetailPageProps) {
-  const { userId } = await auth();
+  const { userId, membership } = await getPortalMembership();
   if (!userId) redirect("/sign-in?redirect_url=/portal");
-
-  const membership = await findClientMembershipByClerkUserId(userId);
   if (!membership) return null;
 
   const { projectId } = await params;
@@ -107,12 +103,7 @@ export default async function PortalProjectDetailPage({
 
       {project.milestones.length > 0 ? (
         <div className="panel pp-track-panel">
-          <MilestoneTrack
-            milestones={project.milestones.map((m) => ({
-              ...m,
-              approvedAt: latestApprovalDate(m),
-            }))}
-          />
+          <MilestoneTrack milestones={project.milestones} />
         </div>
       ) : null}
 

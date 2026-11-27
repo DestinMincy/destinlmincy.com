@@ -1,11 +1,11 @@
-import { currentUser } from "@clerk/nextjs/server";
 import { notFound, redirect } from "next/navigation";
 
 import { isAdminEmail } from "@/lib/auth/admin-allowlist";
+import { getCurrentUser } from "@/lib/auth/current-user";
 
-function isVerifiedAdmin(
-  user: NonNullable<Awaited<ReturnType<typeof currentUser>>>,
-): boolean {
+type ClerkUser = NonNullable<Awaited<ReturnType<typeof getCurrentUser>>>;
+
+function isVerifiedAdmin(user: ClerkUser): boolean {
   const primaryEmail = user.primaryEmailAddress;
   return (
     primaryEmail?.verification?.status === "verified" &&
@@ -14,21 +14,12 @@ function isVerifiedAdmin(
 }
 
 export async function getAdminUser() {
-  const user = await currentUser();
-
-  if (!user) {
-    return null;
-  }
-
-  if (!isVerifiedAdmin(user)) {
-    return null;
-  }
-
-  return user;
+  const user = await getCurrentUser();
+  return user && isVerifiedAdmin(user) ? user : null;
 }
 
 export async function requireAdminForPage() {
-  const user = await currentUser();
+  const user = await getCurrentUser();
 
   if (!user) {
     redirect("/sign-in");

@@ -1,8 +1,8 @@
 "use server";
 
-import { currentUser } from "@clerk/nextjs/server";
 import { revalidatePath } from "next/cache";
 
+import { getCurrentUser } from "@/lib/auth/current-user";
 import type { MilestoneApprovalResult } from "@/lib/milestones/queries";
 import { addMilestoneApproval } from "@/lib/milestones/queries";
 import { queueNotification } from "@/lib/notifications/dispatch";
@@ -30,7 +30,7 @@ async function getClientActor(): Promise<
     return { ok: false, error: "You do not have access to this relationship." };
   }
 
-  const user = await currentUser();
+  const user = await getCurrentUser();
   const actorName =
     user
       ? [user.firstName, user.lastName].filter(Boolean).join(" ") || null

@@ -6,11 +6,6 @@ import type { PortalDeliverable, PortalMilestone } from "@/lib/portal/queries";
 import { HexMark } from "./HexMark";
 import { milestoneHexTone } from "./format";
 
-/** Latest APPROVED decision on a milestone, if any. Approvals arrive newest first. */
-export function latestApprovalDate(milestone: PortalMilestone): Date | null {
-  return milestone.approvals.find((a) => a.action === "APPROVED")?.createdAt ?? null;
-}
-
 /** P04 milestones list: hex, title, client-facing update, status pill. */
 export function MilestonesPanel({ milestones }: { milestones: PortalMilestone[] }) {
   return (
@@ -38,7 +33,7 @@ export function MilestonesPanel({ milestones }: { milestones: PortalMilestone[] 
                   <MilestoneStatusBadge
                     status={m.status as MilestoneStatus}
                     approvalRequired={m.approvalRequired}
-                    approvedAt={latestApprovalDate(m)}
+                    approvedAt={m.approvedAt}
                   />
                 </div>
               </li>
