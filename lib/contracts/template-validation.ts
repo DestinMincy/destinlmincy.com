@@ -11,6 +11,7 @@ import {
   type TemplateBlockData,
   type TemplateSnapshot,
   type TemplateVariable,
+  VARIABLE_KEY_PATTERN,
 } from "@/lib/contracts/types";
 
 export type SnapshotParseResult =
@@ -315,7 +316,21 @@ export function parseTemplateSnapshot(value: unknown): SnapshotParseResult {
     return { ok: false, error: "The template variables could not be read." };
   }
 
+  if (value.blocks.length > BLOCK_LIMITS.blocks) {
+    return {
+      ok: false,
+      error: `A template may have at most ${BLOCK_LIMITS.blocks} blocks.`,
+    };
+  }
+  if (rawVariables.length > BLOCK_LIMITS.variables) {
+    return {
+      ok: false,
+      error: `A template may have at most ${BLOCK_LIMITS.variables} variables.`,
+    };
+  }
+
   const blocks: TemplateBlock[] = [];
+  const seenIds = new Set<string>();
   for (const [index, raw] of value.blocks.entries()) {
     const position = index + 1;
     if (!isRecord(raw)) {
@@ -327,14 +342,32 @@ export function parseTemplateSnapshot(value: unknown): SnapshotParseResult {
     if (typeof raw.id !== "string" || !raw.id.trim()) {
       return { ok: false, error: `Block ${position} is missing its id.` };
     }
+    if (raw.id.length > BLOCK_LIMITS.blockIdLength) {
+      return {
+        ok: false,
+        error: `Block ${position} id must be ${BLOCK_LIMITS.blockIdLength} characters or fewer.`,
+      };
+    }
+    if (seenIds.has(raw.id)) {
+      return { ok: false, error: `Block ${position} repeats the id of another block.` };
+    }
+    seenIds.add(raw.id);
     if (typeof raw.content !== "string") {
       return { ok: false, error: `Block ${position} content must be text.` };
+    }
+    if (raw.content.length > BLOCK_LIMITS.blockContentLength) {
+      return {
+        ok: false,
+        error: `Block ${position} content must be ${BLOCK_LIMITS.blockContentLength} characters or fewer.`,
+      };
     }
 
     const block: TemplateBlock = {
       id: raw.id,
       type: raw.type,
-      content: raw.content,
+      // A Variable block's content is a key. It is trimmed here so the
+      // publish check, the generate form and the PDF all read the same key.
+      content: raw.type === "variable" ? raw.content.trim() : raw.content,
       order: index,
     };
 
@@ -361,12 +394,27 @@ export function parseTemplateSnapshot(value: unknown): SnapshotParseResult {
     if (!key) {
       return { ok: false, error: `Variable ${position} needs a key.` };
     }
+    if (!VARIABLE_KEY_PATTERN.test(key)) {
+      return {
+        ok: false,
+        error: `Variable ${position} key may use only letters, numbers and underscores, 64 characters at most.`,
+      };
+    }
     if (seenKeys.has(key)) {
       return { ok: false, error: `The variable key "${key}" is used more than once.` };
     }
     seenKeys.add(key);
     if (raw.label !== undefined && typeof raw.label !== "string") {
       return { ok: false, error: `Variable "${key}" label must be text.` };
+    }
+    if (
+      typeof raw.label === "string" &&
+      raw.label.length > BLOCK_LIMITS.variableLabelLength
+    ) {
+      return {
+        ok: false,
+        error: `Variable "${key}" label must be ${BLOCK_LIMITS.variableLabelLength} characters or fewer.`,
+      };
     }
     if (raw.required !== undefined && typeof raw.required !== "boolean") {
       return { ok: false, error: `Variable "${key}" required flag must be true or false.` };

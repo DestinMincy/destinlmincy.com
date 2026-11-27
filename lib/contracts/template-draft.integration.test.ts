@@ -9,7 +9,6 @@ import type { TemplateSnapshot } from "./types";
 import {
   publishContractTemplateVersion,
   saveContractTemplateDraftSnapshot,
-  updateContractTemplateDraft,
 } from "./queries";
 
 const slugPrefix = `factory002-draft-${Date.now()}`;
@@ -134,8 +133,15 @@ test("editing a template never changes a generated or signed contract", async ()
     );
   }
 
-  // A published template refuses direct edits.
-  assert.equal(await updateContractTemplateDraft(template.id, { blocks: [] }), null);
+  // A published template refuses a draft save.
+  assert.deepEqual(
+    await saveContractTemplateDraftSnapshot(
+      template.id,
+      snapshotWith("Tampered"),
+      template.updatedAt,
+    ),
+    { status: "draft-missing" },
+  );
 
   // Start a new draft the way startNewDraftVersionAction does, then edit it.
   await prisma.$transaction([
@@ -153,9 +159,6 @@ test("editing a template never changes a generated or signed contract", async ()
     draftTemplate.updatedAt,
   );
   assert.equal(saved.status, "saved");
-  assert.ok(
-    await updateContractTemplateDraft(template.id, { blocks: [{ type: "text" }] }),
-  );
   assert.equal((await publishContractTemplateVersion(template.id)).status, "published");
 
   const v1After = await prisma.contractTemplateVersion.findUniqueOrThrow({

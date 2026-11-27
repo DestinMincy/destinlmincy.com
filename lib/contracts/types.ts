@@ -1,29 +1,3 @@
-import type { ContractTemplateStatus } from "@/lib/generated/prisma/enums";
-import { ContractTemplateStatus as TemplateStatus } from "@/lib/generated/prisma/enums";
-
-export type { ContractTemplateStatus };
-
-export const CONTRACT_TEMPLATE_STATUS_VALUES: ContractTemplateStatus[] =
-  Object.values(TemplateStatus);
-
-export const CONTRACT_TEMPLATE_STATUS_LABELS: Record<
-  ContractTemplateStatus,
-  string
-> = {
-  DRAFT: "Draft",
-  PUBLISHED: "Published",
-  ARCHIVED: "Archived",
-};
-
-export const CONTRACT_TEMPLATE_STATUS_TONE: Record<
-  ContractTemplateStatus,
-  "signal" | "success" | "muted" | "accent" | "neutral"
-> = {
-  DRAFT: "signal",
-  PUBLISHED: "success",
-  ARCHIVED: "muted",
-};
-
 /**
  * Block types available in the v1 contract template editor.
  *
@@ -43,17 +17,6 @@ export type BlockType =
   | "milestoneList"
   | "signature";
 
-export const BLOCK_TYPE_LABELS: Record<BlockType, string> = {
-  heading: "Heading",
-  paragraph: "Paragraph",
-  clause: "Clause",
-  variable: "Variable",
-  table: "Table",
-  feeSchedule: "Fee/payment schedule",
-  milestoneList: "Milestone list",
-  signature: "Signature placeholder",
-};
-
 /** Declaration order is the order offered in the editor's add-block control. */
 export const BLOCK_TYPE_VALUES: BlockType[] = [
   "heading",
@@ -67,7 +30,7 @@ export const BLOCK_TYPE_VALUES: BlockType[] = [
 ];
 
 /** Block types whose payload lives in `TemplateBlock.data`. */
-export const STRUCTURED_BLOCK_TYPES = [
+const STRUCTURED_BLOCK_TYPES = [
   "table",
   "feeSchedule",
   "milestoneList",
@@ -175,7 +138,21 @@ export const BLOCK_LIMITS = {
   feeScheduleItems: 50,
   milestoneListItems: 50,
   cellLength: 500,
+  blocks: 200,
+  blockContentLength: 20_000,
+  blockIdLength: 64,
+  variables: 100,
+  variableLabelLength: 200,
 } as const;
+
+/**
+ * A variable key: what `{{key}}` in block text can name, so every defined
+ * variable can be used and none is longer than a form field name should be.
+ */
+export const VARIABLE_KEY_PATTERN = /^\w{1,64}$/;
+
+/** Longest value the generate form accepts for one contract variable. */
+export const FIELD_VALUE_MAX_LENGTH = 2000;
 
 /** A new, empty payload for a structured block the editor just added. */
 export function emptyBlockData(type: StructuredBlockType): TemplateBlockData {
@@ -205,17 +182,6 @@ export interface TemplateVariable {
 export interface TemplateSnapshot {
   blocks: TemplateBlock[];
   variables: TemplateVariable[];
-}
-
-export interface TemplateEditorFormValues {
-  name: string;
-  blocks: TemplateBlock[];
-  variables: TemplateVariable[];
-}
-
-export interface TemplateEditorState {
-  status: "idle" | "saving" | "error";
-  error?: string;
 }
 
 export interface CreateTemplateFormValues {

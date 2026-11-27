@@ -72,7 +72,7 @@ export function TemplatePreview({ blocks }: { blocks: TemplateBlock[] }) {
           case "variable":
             return (
               <p key={block.id}>
-                <span className="pill pill--blue">{`{{${block.content}}}`}</span>
+                <span className="pill pill--blue">{`{{${block.content.trim()}}}`}</span>
               </p>
             );
           case "table": {
@@ -165,7 +165,7 @@ export function TemplatePreview({ blocks }: { blocks: TemplateBlock[] }) {
           case "signature":
             return (
               <p key={block.id} className="muted">
-                {block.content || "Signature"}
+                {block.content ? withVariables(block.content) : "Signature"}
               </p>
             );
         }

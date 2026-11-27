@@ -147,7 +147,19 @@ mock.module("@/lib/db/client", {
   namedExports: {
     prisma: {
       ...client,
-      $transaction: async (run: (tx: typeof client) => Promise<unknown>) => run(client),
+      // A transaction that throws is rolled back: the store and the write
+      // log go back to what they were when it began.
+      $transaction: async (run: (tx: typeof client) => Promise<unknown>) => {
+        const saved = structuredClone(store);
+        const writeCount = writes.length;
+        try {
+          return await run(client);
+        } catch (error) {
+          Object.assign(store, saved);
+          writes.length = writeCount;
+          throw error;
+        }
+      },
     },
   },
 });
@@ -162,13 +174,11 @@ mock.module("@/lib/storage/s3", {
 mock.module("@/lib/docusign/client", { namedExports: { sendEnvelopeForSigning: async () => ({}) } });
 
 type Actions = typeof import("@/lib/contracts/actions");
-type Queries = typeof import("@/lib/contracts/queries");
 
 let startNewDraftVersionAction: Actions["startNewDraftVersionAction"];
 let saveContractTemplateDraftAction: Actions["saveContractTemplateDraftAction"];
 let publishContractTemplateVersionFormAction: Actions["publishContractTemplateVersionFormAction"];
 let createContractTemplateAction: Actions["createContractTemplateAction"];
-let updateContractTemplateDraft: Queries["updateContractTemplateDraft"];
 
 const PUBLISHED_AT = new Date("2026-09-20T10:00:00.000Z");
 const ORIGINAL = {
@@ -187,7 +197,6 @@ before(async () => {
     publishContractTemplateVersionFormAction,
     createContractTemplateAction,
   } = await import("@/lib/contracts/actions"));
-  ({ updateContractTemplateDraft } = await import("@/lib/contracts/queries"));
 });
 
 beforeEach(() => {
@@ -232,13 +241,6 @@ function saveForm(snapshot: unknown, token: Date): FormData {
   return data;
 }
 
-test("a published version refuses direct draft edits", async () => {
-  const result = await updateContractTemplateDraft("tpl-1", { blocks: [] });
-
-  assert.equal(result, null);
-  assert.deepEqual(writes, []);
-});
-
 test("starting, editing and publishing a new draft leaves v1 and its contracts untouched", async () => {
   const v1Before = structuredClone(store.contractTemplateVersion[0]);
   const contractsBefore = structuredClone(store.contract);
@@ -262,7 +264,6 @@ test("starting, editing and publishing a new draft leaves v1 and its contracts u
     publishedAt: null,
   });
 
-  assert.ok(await updateContractTemplateDraft("tpl-1", { variables: [] }));
   await publishContractTemplateVersionFormAction("tpl-1", new FormData());
 
   assert.deepEqual(draft.snapshot, REWRITTEN, "the edits land on v2");

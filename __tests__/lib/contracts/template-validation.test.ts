@@ -379,3 +379,106 @@ test("still rejects a variables value that is present but not a list", () => {
 
   assert.equal(result.ok, false);
 });
+
+// ── Input caps and key shape ─────────────────────────────────────────────────
+
+const paragraph = (id: string, content = "Text") => ({
+  id,
+  type: "paragraph",
+  content,
+  order: 0,
+});
+
+function errorOf(value: unknown): string | undefined {
+  const result = parseTemplateSnapshot(value);
+  return result.ok ? undefined : result.error;
+}
+
+test("trims a Variable block's key so the publish check and the PDF read the same one", () => {
+  const result = parseTemplateSnapshot({
+    blocks: [
+      { id: "b1", type: "variable", content: " clientName ", order: 0 },
+      { id: "b2", type: "paragraph", content: " kept as typed ", order: 1 },
+    ],
+    variables: [{ key: "clientName", label: "Client", required: true }],
+  });
+
+  assert.ok(result.ok);
+  assert.equal(result.snapshot.blocks[0]!.content, "clientName");
+  assert.equal(result.snapshot.blocks[1]!.content, " kept as typed ");
+});
+
+test("caps the number of blocks and the length of block content and ids", () => {
+  const atLimit = Array.from({ length: BLOCK_LIMITS.blocks }, (_, i) => paragraph(`b${i}`));
+  assert.ok(parseTemplateSnapshot({ blocks: atLimit, variables: [] }).ok);
+  assert.equal(
+    errorOf({ blocks: [...atLimit, paragraph("extra")], variables: [] }),
+    `A template may have at most ${BLOCK_LIMITS.blocks} blocks.`,
+  );
+
+  assert.ok(
+    parseTemplateSnapshot({
+      blocks: [paragraph("b1", "x".repeat(BLOCK_LIMITS.blockContentLength))],
+      variables: [],
+    }).ok,
+  );
+  assert.equal(
+    errorOf({
+      blocks: [paragraph("b1", "x".repeat(BLOCK_LIMITS.blockContentLength + 1))],
+      variables: [],
+    }),
+    `Block 1 content must be ${BLOCK_LIMITS.blockContentLength} characters or fewer.`,
+  );
+
+  assert.equal(
+    errorOf({
+      blocks: [paragraph("i".repeat(BLOCK_LIMITS.blockIdLength + 1))],
+      variables: [],
+    }),
+    `Block 1 id must be ${BLOCK_LIMITS.blockIdLength} characters or fewer.`,
+  );
+});
+
+test("rejects two blocks that share an id", () => {
+  assert.equal(
+    errorOf({ blocks: [paragraph("b1"), paragraph("b1")], variables: [] }),
+    "Block 2 repeats the id of another block.",
+  );
+});
+
+test("caps the number of variables and the length of a label", () => {
+  const variable = (key: string, label = "Label") => ({ key, label, required: false });
+  const atLimit = Array.from({ length: BLOCK_LIMITS.variables }, (_, i) => variable(`v${i}`));
+  assert.ok(parseTemplateSnapshot({ blocks: [], variables: atLimit }).ok);
+  assert.equal(
+    errorOf({ blocks: [], variables: [...atLimit, variable("extra")] }),
+    `A template may have at most ${BLOCK_LIMITS.variables} variables.`,
+  );
+  assert.equal(
+    errorOf({
+      blocks: [],
+      variables: [variable("po", "x".repeat(BLOCK_LIMITS.variableLabelLength + 1))],
+    }),
+    `Variable "po" label must be ${BLOCK_LIMITS.variableLabelLength} characters or fewer.`,
+  );
+});
+
+test("a variable key is letters, numbers and underscores, 64 at most", () => {
+  const withKey = (key: string) => ({
+    blocks: [],
+    variables: [{ key, label: "", required: false }],
+  });
+
+  for (const key of ["clientName", "client_name_2", "k".repeat(64)]) {
+    assert.ok(parseTemplateSnapshot(withKey(key)).ok, key);
+  }
+  // `{{key}}` in block text matches \w+ only, so any other key could be
+  // defined but never used.
+  for (const key of ["client name", "client-name", "{{clientName}}", "k".repeat(65)]) {
+    assert.equal(
+      errorOf(withKey(key)),
+      "Variable 1 key may use only letters, numbers and underscores, 64 characters at most.",
+      key,
+    );
+  }
+});

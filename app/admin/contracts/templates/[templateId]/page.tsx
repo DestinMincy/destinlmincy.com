@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import { ArchiveButton } from "@/components/admin/ArchiveButton";
 import { PageHead } from "@/components/admin/contracts/PageHead";
 import { TemplatePreview } from "@/components/admin/contracts/TemplatePreview";
-import { shortDate } from "@/components/admin/contracts/format";
+import { formatInstantDay } from "@/lib/dates/calendar";
 import { requireAdminForPage } from "@/lib/auth/require-admin";
 import {
   archiveContractTemplateAction,
@@ -14,9 +14,12 @@ import {
   startNewDraftVersionAction,
 } from "@/lib/contracts/actions";
 import { templatePublishBlockers } from "@/lib/contracts/publish-checks";
-import { getContractTemplate } from "@/lib/contracts/queries";
+import {
+  countTemplateClients,
+  getContractTemplate,
+  getTemplateVersionSnapshots,
+} from "@/lib/contracts/queries";
 import { parseTemplateSnapshot } from "@/lib/contracts/template-validation";
-import { prisma } from "@/lib/db/client";
 
 import "@/app/styles/admin-c.css";
 
@@ -44,33 +47,26 @@ export default async function ContractTemplatePage({
     notFound();
   }
 
-  const versionIds = template.versions.map((v) => v.id);
-  const [versionUsage, clientRows] = await Promise.all([
-    prisma.contractTemplateVersion.findMany({
-      where: { id: { in: versionIds } },
-      select: { id: true, _count: { select: { generatedContracts: true } } },
-    }),
-    // Templates are global: count the distinct clients across every version.
-    prisma.contract.findMany({
-      where: { contractTemplateVersionId: { in: versionIds } },
-      select: { clientRelationshipId: true },
-      distinct: ["clientRelationshipId"],
-    }),
-  ]);
-  const usage = new Map(versionUsage.map((v) => [v.id, v._count.generatedContracts]));
-
-  const publishedVersions = template.versions.filter((v) => v.publishedAt);
   const draftVersion = template.versions.find((v) => !v.publishedAt);
   const hasDraft = draftVersion != null;
-  const latest = publishedVersions[0];
-  const parsed = latest ? parseTemplateSnapshot(latest.snapshot) : null;
+  const latest = template.versions.find((v) => v.publishedAt);
+  // Only two snapshots are read: the one previewed and the one checked.
+  const checkedDraft = template.status === "DRAFT" ? draftVersion : undefined;
+  const [snapshots, clientCount] = await Promise.all([
+    getTemplateVersionSnapshots(
+      [latest?.id, checkedDraft?.id].filter((v) => v !== undefined),
+    ),
+    // Templates are global: count the distinct clients across every version.
+    countTemplateClients(templateId),
+  ]);
+  const parsed = latest ? parseTemplateSnapshot(snapshots.get(latest.id)) : null;
 
   const templateBase = `/admin/contracts/templates/${templateId}`;
 
   // A18 "Can’t publish yet": the same check the publish itself runs.
   let publishBlockers: string[] = [];
-  if (template.status === "DRAFT" && draftVersion) {
-    const draft = parseTemplateSnapshot(draftVersion.snapshot);
+  if (checkedDraft) {
+    const draft = parseTemplateSnapshot(snapshots.get(checkedDraft.id));
     publishBlockers = draft.ok
       ? templatePublishBlockers(draft.snapshot)
       : [draft.error];
@@ -119,7 +115,7 @@ export default async function ContractTemplatePage({
           { label: template.name },
         ]}
         title={template.name}
-        sub={`Template, ${plural(template.versions.length, "version", "versions")}, used by ${plural(clientRows.length, "client", "clients")}`}
+        sub={`Template, ${plural(template.versions.length, "version", "versions")}, used by ${plural(clientCount, "client", "clients")}`}
         actions={actions}
       />
 
@@ -166,7 +162,7 @@ export default async function ContractTemplatePage({
                   : version.archivedAt
                     ? { label: "Archived", pill: "pill--outline" }
                     : { label: "Published", pill: "pill--ok" };
-                const used = usage.get(version.id) ?? 0;
+                const used = version._count.generatedContracts;
                 return (
                   <tr key={version.id}>
                     <td data-label="Version">v{version.versionNumber}</td>
@@ -175,7 +171,7 @@ export default async function ContractTemplatePage({
                     </td>
                     <td data-label="Published">
                       {version.publishedAt ? (
-                        <span className="tab">{shortDate.format(version.publishedAt)}</span>
+                        <span className="tab">{formatInstantDay(version.publishedAt)}</span>
                       ) : (
                         <span className="ac-none">None</span>
                       )}

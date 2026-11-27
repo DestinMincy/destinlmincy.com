@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState, useCallback, type KeyboardEvent } from "react";
+import { useActionState, useState, type KeyboardEvent } from "react";
 
 import { PageHead, type Crumb } from "@/components/admin/contracts/PageHead";
 import { TemplatePreview } from "@/components/admin/contracts/TemplatePreview";
@@ -20,6 +20,7 @@ import {
   BLOCK_TYPE_VALUES,
   emptyBlockData,
   isStructuredBlockType,
+  VARIABLE_KEY_PATTERN,
 } from "@/lib/contracts/types";
 
 import { StructuredBlockFields } from "./StructuredBlockFields";
@@ -90,7 +91,10 @@ export function ContractTemplateEditor({
 
   // --- Block mutations ---
 
-  const addBlock = useCallback(() => {
+  // `order` is the block's position. It is assigned once, when the snapshot
+  // is built below, so no mutation here has to keep it in step.
+
+  const addBlock = () => {
     setBlocks((prev) => [
       ...prev,
       {
@@ -105,46 +109,46 @@ export function ContractTemplateEditor({
           : {}),
       },
     ]);
-  }, [addBlockType]);
+  };
 
-  const removeBlock = useCallback((blockId: string) => {
+  const removeBlock = (blockId: string) => {
     setBlocks((prev) => prev.filter((b) => b.id !== blockId));
-  }, []);
+  };
 
-  const updateBlockContent = useCallback(
-    (blockId: string, content: string) => {
-      setBlocks((prev) =>
-        prev.map((b) => (b.id === blockId ? { ...b, content } : b)),
-      );
-    },
-    [],
-  );
+  const updateBlockContent = (blockId: string, content: string) => {
+    setBlocks((prev) =>
+      prev.map((b) => (b.id === blockId ? { ...b, content } : b)),
+    );
+  };
 
-  const updateBlockData = useCallback(
-    (blockId: string, data: TemplateBlockData) => {
-      setBlocks((prev) =>
-        prev.map((b) => (b.id === blockId ? { ...b, data } : b)),
-      );
-    },
-    [],
-  );
+  const updateBlockData = (blockId: string, data: TemplateBlockData) => {
+    setBlocks((prev) =>
+      prev.map((b) => (b.id === blockId ? { ...b, data } : b)),
+    );
+  };
 
-  const moveBlock = useCallback((index: number, direction: "up" | "down") => {
+  const moveBlock = (index: number, direction: "up" | "down") => {
     setBlocks((prev) => {
       const next = [...prev];
       const swapWith = direction === "up" ? index - 1 : index + 1;
       if (swapWith < 0 || swapWith >= next.length) return prev;
       [next[index], next[swapWith]] = [next[swapWith], next[index]];
-      return next.map((b, i) => ({ ...b, order: i }));
+      return next;
     });
-  }, []);
+  };
 
   // --- Variable mutations ---
 
-  const addVariable = useCallback(() => {
+  const addVariable = () => {
     const key = newKey.trim();
     if (!key) {
       setVariableError("Enter a variable key.");
+      return;
+    }
+    if (!VARIABLE_KEY_PATTERN.test(key)) {
+      setVariableError(
+        "A variable key may use only letters, numbers and underscores, 64 characters at most.",
+      );
       return;
     }
     if (variables.some((v) => v.key === key)) {
@@ -158,7 +162,7 @@ export function ContractTemplateEditor({
     setNewKey("");
     setNewLabel("");
     setVariableError(null);
-  }, [newKey, newLabel, variables]);
+  };
 
   // Enter in the add-variable inputs adds the variable instead of saving.
   const onAddKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -168,18 +172,15 @@ export function ContractTemplateEditor({
     }
   };
 
-  const removeVariable = useCallback((key: string) => {
+  const removeVariable = (key: string) => {
     setVariables((prev) => prev.filter((v) => v.key !== key));
-  }, []);
+  };
 
-  const updateVariable = useCallback(
-    (key: string, patch: Partial<TemplateVariable>) => {
-      setVariables((prev) =>
-        prev.map((v) => (v.key === key ? { ...v, ...patch } : v)),
-      );
-    },
-    [],
-  );
+  const updateVariable = (key: string, patch: Partial<TemplateVariable>) => {
+    setVariables((prev) =>
+      prev.map((v) => (v.key === key ? { ...v, ...patch } : v)),
+    );
+  };
 
   const snapshot: TemplateSnapshot = {
     blocks: blocks.map((b, i) => ({ ...b, order: i })),
@@ -191,7 +192,7 @@ export function ContractTemplateEditor({
   const usage = variableUsage(snapshot.blocks);
   // Live reasons from what is on screen. The server's own reasons are shown
   // when it refused a publish for something this view did not predict.
-  const liveBlockers = templatePublishBlockers(snapshot);
+  const liveBlockers = templatePublishBlockers(snapshot, usage);
   const blockers =
     liveBlockers.length > 0 ? liveBlockers : (saveState.publishBlockers ?? []);
 
@@ -345,7 +346,7 @@ export function ContractTemplateEditor({
                           }
                           placeholder={
                             block.type === "variable"
-                              ? "Variable key (e.g. {{clientName}})"
+                              ? "Variable key (e.g. clientName)"
                               : `${label} content`
                           }
                         />

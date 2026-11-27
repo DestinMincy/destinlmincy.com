@@ -10,8 +10,7 @@ import { feeScheduleTotalCents, formatFeeAmount } from "@/lib/contracts/fees";
 import type { TemplateBlock, TemplateSnapshot } from "@/lib/contracts/types";
 import { isTypedFeeSchedule } from "@/lib/contracts/types";
 
-// Built-in PDF fonts don't need registration; this comment keeps the Font import
-// available for custom fonts if added later.
+// Helvetica and Helvetica-Bold are built-in PDF fonts: nothing is registered.
 
 const styles = StyleSheet.create({
   page: {
@@ -196,58 +195,55 @@ interface ContractPdfProps {
   generatedAt: string;
 }
 
-function renderBlock(
-  block: TemplateBlock,
-  fieldValues: Record<string, string>,
-  index: number,
-) {
+function renderBlock(block: TemplateBlock, fieldValues: Record<string, string>) {
   const resolveVariables = (text: string) => {
-    return text.replace(/\{\{(\w+)\}\}/g, (_, key: string) => {
-      return fieldValues[key] ?? `[${key}]`;
-    });
+    return text.replace(/\{\{(\w+)\}\}/g, (_, key: string) => valueOf(key));
   };
+  // Own keys only: a key such as "constructor" must not read the prototype.
+  const valueOf = (key: string) =>
+    Object.hasOwn(fieldValues, key) ? fieldValues[key] : `[${key}]`;
 
   switch (block.type) {
     case "heading":
       return (
-        <Text key={block.id ?? index} style={styles.heading}>
+        <Text key={block.id} style={styles.heading}>
           {resolveVariables(block.content)}
         </Text>
       );
     case "paragraph":
       return (
-        <Text key={block.id ?? index} style={styles.paragraph}>
+        <Text key={block.id} style={styles.paragraph}>
           {resolveVariables(block.content)}
         </Text>
       );
     case "clause":
       return (
-        <View key={block.id ?? index} style={styles.clause}>
+        <View key={block.id} style={styles.clause}>
           <Text style={styles.paragraph}>
             {resolveVariables(block.content)}
           </Text>
         </View>
       );
-    case "variable": {
-      const value = fieldValues[block.content] ?? `[${block.content}]`;
+    case "variable":
       return (
-        <Text key={block.id ?? index} style={styles.variable}>
-          {value}
+        <Text key={block.id} style={styles.variable}>
+          {valueOf(block.content.trim())}
         </Text>
       );
-    }
     case "table": {
       if (block.data?.kind !== "table") return null;
       const { columns, rows } = block.data;
+      // Each row stays whole, but the table itself breaks across pages: a
+      // table held in one unbreakable block loses the rows past the page edge.
       return (
-        <View key={block.id ?? index} wrap={false}>
+        <View key={block.id}>
           {block.content ? (
             <Text style={styles.blockCaption}>
               {resolveVariables(block.content)}
             </Text>
           ) : null}
           <View style={styles.table}>
-            <View style={styles.tableRow}>
+            <View style={styles.tableRow} wrap={false}>
               {columns.map((column, columnIndex) => (
                 <Text
                   key={columnIndex}
@@ -258,7 +254,7 @@ function renderBlock(
               ))}
             </View>
             {rows.map((row, rowIndex) => (
-              <View key={rowIndex} style={styles.tableRow}>
+              <View key={rowIndex} style={styles.tableRow} wrap={false}>
                 {row.map((cell, cellIndex) => (
                   <Text key={cellIndex} style={styles.tableCell}>
                     {resolveVariables(cell)}
@@ -272,64 +268,52 @@ function renderBlock(
     }
     case "feeSchedule": {
       if (block.data?.kind !== "feeSchedule") return null;
-      if (isTypedFeeSchedule(block.data)) {
-        // Real money: each amount is formatted from cents and the schedule
-        // ends with its computed total.
-        const { currency, items } = block.data;
-        return (
-          <View key={block.id ?? index}>
-            <Text style={styles.blockCaption}>
-              {resolveVariables(block.content) || "Fee schedule"}
-            </Text>
-            {items.map((item, itemIndex) => (
-              <View key={itemIndex} style={styles.scheduleRow} wrap={false}>
-                <Text style={styles.scheduleLabel}>
-                  {resolveVariables(item.label)}
-                </Text>
-                <Text style={styles.scheduleDue}>
-                  {resolveVariables(item.dueOn)}
-                </Text>
-                <Text style={styles.scheduleAmount}>
-                  {formatFeeAmount(item.amountCents, currency)}
-                </Text>
-              </View>
-            ))}
-            <View style={styles.scheduleTotalRow} wrap={false}>
-              <Text style={styles.scheduleTotalLabel}>Total</Text>
-              <Text style={styles.scheduleAmount}>
-                {formatFeeAmount(feeScheduleTotalCents(items), currency)}
-              </Text>
-            </View>
-          </View>
-        );
-      }
-      // A schedule saved before amounts were typed: text amounts, which may
-      // hold a {{variable}}, rendered exactly as before and never totalled.
+      // Typed rows are real money: each amount is formatted from cents and
+      // the schedule ends with its computed total. A schedule saved before
+      // amounts were typed keeps its text amounts, which may hold a
+      // {{variable}}, and is never totalled.
+      const data = block.data;
+      const rows = isTypedFeeSchedule(data)
+        ? data.items.map((item) => ({
+            ...item,
+            amount: formatFeeAmount(item.amountCents, data.currency),
+          }))
+        : data.items.map((item) => ({
+            ...item,
+            amount: resolveVariables(item.amount),
+          }));
+      const total = isTypedFeeSchedule(data)
+        ? formatFeeAmount(feeScheduleTotalCents(data.items), data.currency)
+        : null;
       return (
-        <View key={block.id ?? index}>
+        <View key={block.id}>
           <Text style={styles.blockCaption}>
             {resolveVariables(block.content) || "Fee schedule"}
           </Text>
-          {block.data.items.map((item, itemIndex) => (
-            <View key={itemIndex} style={styles.scheduleRow} wrap={false}>
+          {rows.map((row, rowIndex) => (
+            <View key={rowIndex} style={styles.scheduleRow} wrap={false}>
               <Text style={styles.scheduleLabel}>
-                {resolveVariables(item.label)}
+                {resolveVariables(row.label)}
               </Text>
               <Text style={styles.scheduleDue}>
-                {resolveVariables(item.dueOn)}
+                {resolveVariables(row.dueOn)}
               </Text>
-              <Text style={styles.scheduleAmount}>
-                {resolveVariables(item.amount)}
-              </Text>
+              <Text style={styles.scheduleAmount}>{row.amount}</Text>
             </View>
           ))}
+          {total === null ? null : (
+            <View style={styles.scheduleTotalRow} wrap={false}>
+              <Text style={styles.scheduleTotalLabel}>Total</Text>
+              <Text style={styles.scheduleAmount}>{total}</Text>
+            </View>
+          )}
         </View>
       );
     }
     case "milestoneList": {
       if (block.data?.kind !== "milestoneList") return null;
       return (
-        <View key={block.id ?? index}>
+        <View key={block.id}>
           <Text style={styles.blockCaption}>
             {resolveVariables(block.content) || "Milestones"}
           </Text>
@@ -360,9 +344,9 @@ function renderBlock(
     }
     case "signature":
       return (
-        <View key={block.id ?? index} style={styles.signatureBlock}>
+        <View key={block.id} style={styles.signatureBlock}>
           <Text style={{ fontSize: 9, color: "#6b7280", marginBottom: 16 }}>
-            {block.content || "Signature"}
+            {resolveVariables(block.content) || "Signature"}
           </Text>
           <View style={styles.signatureRow}>
             <View>
@@ -412,9 +396,7 @@ export function ContractPdf({
           </Text>
         </View>
 
-        {snapshot.blocks.map((block, i) =>
-          renderBlock(block, fieldValues, i),
-        )}
+        {snapshot.blocks.map((block) => renderBlock(block, fieldValues))}
 
         <View
           style={styles.metaFooter}

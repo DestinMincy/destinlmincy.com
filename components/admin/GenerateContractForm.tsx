@@ -9,7 +9,10 @@ import type {
   GenerateContractState,
   TemplateVariable,
 } from "@/lib/contracts/types";
-import { CONTRACT_TITLE_MAX_LENGTH } from "@/lib/contracts/types";
+import {
+  CONTRACT_TITLE_MAX_LENGTH,
+  FIELD_VALUE_MAX_LENGTH,
+} from "@/lib/contracts/types";
 
 type GenerateContractAction = (
   prevState: GenerateContractState,
@@ -138,7 +141,12 @@ export function GenerateContractForm({
                   className="input"
                   type="text"
                   required={variable.required}
-                  defaultValue={values?.fields[variable.key] ?? ""}
+                  maxLength={FIELD_VALUE_MAX_LENGTH}
+                  defaultValue={
+                    values && Object.hasOwn(values.fields, variable.key)
+                      ? values.fields[variable.key]
+                      : ""
+                  }
                 />
               </div>
             ))}
