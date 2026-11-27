@@ -109,7 +109,7 @@ Primary relational model:
 ## Payment And Subscription Flow
 
 - Project payment gates are contract-specific and tracked through Stripe invoice/payment-link metadata.
-- V1 project payment records are manually attached by admin.
+- V1 project payment records are manually attached by admin. A pasted payment link must be https on `stripe.com` or a subdomain.
 - Later Stripe API automation can create invoices/payment links from app data.
 - Hosting and maintenance subscriptions are Stripe subscriptions (Unit 18, `context/specs/18-stripe-subscriptions.md`): the admin sets the price, the client sets up payment on Stripe Checkout, the card is charged automatically, and the webhook keeps the record in sync. Stripe state is only written from data read back from Stripe.
 - Subscriptions may attach to a client relationship, application/site, or project.
@@ -142,3 +142,5 @@ Primary relational model:
 10. Public marketing and blog routes must remain crawlable and fast.
 11. Blog content (Notes) is database-backed since Unit 17 and edited only in the admin hub; every Notes action checks the admin allowlist. Public reads show only `PUBLISHED` notes whose `publishedAt` has passed and render per request (no cron). Adding an external CMS requires a separate spec.
 12. Do not mix legacy Eleventy implementation with new Next.js runtime paths after the migration starts.
+13. Every response carries the security headers set in `next.config.ts`; no page may be framed.
+14. Rules the database can hold are enforced there too (unique envelope ids, one open invite per email, payment-gate and subscription CHECK constraints), not only in server actions.

@@ -569,7 +569,8 @@ test("client sets up payment on Stripe Checkout; admin cancels and keeps it", as
   if (await linkOptIn.isChecked().catch(() => false)) await linkOptIn.uncheck({ force: true });
   await form.locator("[data-testid=payment-form-submit-button]").click();
 
-  await page.waitForURL(/\/portal\/subscriptions\?checkout=cs_/, { timeout: 90_000 });
+  // The checkout return syncs, then moves to a URL that does not sync again.
+  await page.waitForURL(/\/portal\/subscriptions\?billing=set-up$/, { timeout: 90_000 });
   await expect(page.locator("main")).toContainText("Payment is set up");
   await expect(page.locator("main")).toContainText("Active");
   await expect(page.locator("main")).toContainText("Renews");
@@ -586,7 +587,8 @@ test("client sets up payment on Stripe Checkout; admin cancels and keeps it", as
   await page.getByRole("button", { name: "Cancel subscription" }).click();
   await page.waitForURL(/billing\.stripe\.com/, { timeout: 60_000 });
   await page.getByRole("button", { name: /^Cancel (subscription|plan)$/i }).click({ timeout: 60_000 });
-  await page.waitForURL(/\/portal\/subscriptions\?billing=updated/, { timeout: 90_000 });
+  // ?billing=updated syncs, then lands on the plain page.
+  await page.waitForURL(/\/portal\/subscriptions$/, { timeout: 90_000 });
   await expect(page.locator("main")).toContainText("Ending");
   await expect(page.locator("main")).toContainText("continues until");
   await expect(page.getByRole("button", { name: "Cancel subscription" })).toHaveCount(0);

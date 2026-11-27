@@ -54,6 +54,24 @@ Shipped on `unit-17-redesign`:
 - Dusk hero video rendered (Blender 5.3, OptiX) and encoded; dark mode now plays `hero-dusk-*.{webm,mp4}`.
 - Copy review sheet: `context/copy-review.md` (431 rows). Rows C087 and C090 are now dead (strings removed), line numbers in later rows have shifted, and copy added in this pass is not yet in the sheet (it is listed in the step commits).
 
+### Code review fixes (2026-11-27)
+
+Every finding in `context/code-review-2026-11-27.md` is fixed on this branch, except the items skipped below. App code (`app`, `lib`, `components`, `prisma`) is about 1,200 lines shorter (2,592 added, 3,793 removed); tests grew by about 1,300 lines. Checks: typecheck, 649 unit tests, 81 integration tests, production build, and the end-to-end suite (18 passed; DocuSign signing and the contact form skipped as usual).
+
+- Security headers on every response (`next.config.ts`): `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `nosniff`, `strict-origin-when-cross-origin`, HSTS.
+- Migration `20261127120000_schema_integrity_review_fixes`: unique `docusignEnvelopeId`; `Restrict` on the template-version foreign key; a compound foreign key for `paymentDependencyId`; CHECK constraints on payment gates and subscription shape; one open invite per email (partial unique index); subscription status default `AWAITING_PAYMENT`; the redundant milestone index dropped. The dev database was backed up first and had no rows breaking the new rules.
+- Pasted payment links must be https on `stripe.com` or a subdomain.
+- The admin Payments list shows paid and waived payments from the last 90 days; older ones are on each client's Payments page.
+- Stripe invoice events are no longer handled; `customer.subscription.*` carries the state. "Keep subscription" also clears a date-scheduled `cancel_at` (checked in Stripe test mode by the end-to-end run).
+- The checkout and billing-portal returns sync once, then redirect to a URL that does not sync again.
+
+Skipped on purpose:
+
+- `LegacyFeeScheduleFields`: waits on Open Decision 3.
+- CSS `light-dark()`: browser support.
+- Dropping `Contract.projectId` and `signerClerkUserId`: a later migration, once nothing reads them.
+- Merging the breadcrumb `PageHead` and `WorkPageHead`: their markup differs.
+
 ### Verification harness
 
 `tests/visual/`: `seed.ts` fills a dedicated local database `destinlmincy_visual` (it refuses any other database) with board-like data; `clerk-server-stub.ts` replaces `@clerk/nextjs/server` only under `next dev` with `VISUAL_AUTH_STUB=1` (see `next.config.ts`; `next build` and `next start` never load it), driven by a `vh_user` cookie; `shoot.ts` screenshots `routes.ts` at 1440 and 390, light and dark, into `test-results/visual/` and fails on any phone `scrollWidth > 390`.
@@ -70,6 +88,9 @@ Owner actions:
   - Set `NOTIFY_FROM_EMAIL`, `NOTIFY_ADMIN_EMAIL` and optionally `STRIPE_SECRET_KEY`. Never put `NOTIFY_FROM_EMAIL` in the local `.env` (integration tests would try real sends).
   - Copy `deploy/nginx/destinlmincy.com.conf` (6 MB body limit for note images) and reload Nginx.
   - After `npm run db:deploy`, check renamed templates (`SELECT id, name FROM contract_templates WHERE name LIKE '% (%)';`) and draft fee schedules left as text (query in the comment of migration `20261124120300`). Migration `20261124100100` keeps the newer of two differing project values; audit production rows first if both columns were edited.
+  - Add `https://destinlmincy.com/admin` to the DocuSign integration key's redirect URIs (the JWT consent link returns there).
+  - Optional: remove `invoice.paid` and `invoice.payment_failed` from the Stripe webhook endpoint; the app ignores them now.
+  - Before `npm run db:deploy` of `20261127120000`, check production for rows the new CHECK constraints and unique indexes would reject (duplicate envelope ids, two open invites for one email, `paidAt` on an unpaid gate).
 - SES production access: requested 2026-11-23, review pending. Until AWS approves, email reaches verified addresses only.
 
 - Clerk production instance (when created): repeat the development settings from 2026-11-25. SSO: Apple, Facebook and Google enabled for sign-up and sign-in. User & authentication: email sign-up with a verification code; phone sign-up and sign-in off; username sign-up and sign-in off; password sign-up off ("Add password to account" stays on).
