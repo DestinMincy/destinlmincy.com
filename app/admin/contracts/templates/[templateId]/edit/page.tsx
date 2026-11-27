@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { ContractTemplateEditor } from "@/components/admin/ContractTemplateEditor";
 import { requireAdminForPage } from "@/lib/auth/require-admin";
 import { saveContractTemplateDraftAction } from "@/lib/contracts/actions";
 import { getContractTemplateDraftSnapshot } from "@/lib/contracts/queries";
+import { parseTemplateSnapshot } from "@/lib/contracts/template-validation";
 import type { TemplateSnapshot } from "@/lib/contracts/types";
 
 import "@/app/styles/admin-c.css";
@@ -29,15 +31,32 @@ export default async function EditContractTemplatePage({
     notFound();
   }
 
-  const snapshot: TemplateSnapshot =
-    draft.draftVersion?.snapshot != null &&
-    typeof draft.draftVersion.snapshot === "object" &&
-    !Array.isArray(draft.draftVersion.snapshot)
-      ? (draft.draftVersion.snapshot as unknown as TemplateSnapshot)
-      : { blocks: [], variables: [] };
+  // The same reader the publish check uses, so the editor never receives a
+  // half-shaped snapshot (older drafts stored no variables list).
+  const parsed = draft.draftVersion ? parseTemplateSnapshot(draft.draftVersion.snapshot) : null;
 
   const templates = "/admin/contracts/templates";
   const version = draft.draftVersion?.versionNumber;
+
+  if (parsed && !parsed.ok) {
+    // Opening the editor on content it cannot read would save over it.
+    return (
+      <div className="ad-page">
+        <div className="ad-head">
+          <div>
+            <h1 className="disp ad-page-title">Edit {draft.template.name}</h1>
+            <p className="ad-page-sub">{parsed.error}</p>
+          </div>
+        </div>
+        <p className="ad-empty">
+          This draft can’t be opened in the editor.{" "}
+          <Link href={`${templates}/${templateId}`}>Back to the template</Link>
+        </p>
+      </div>
+    );
+  }
+
+  const snapshot: TemplateSnapshot = parsed?.ok ? parsed.snapshot : { blocks: [], variables: [] };
 
   return (
     <div className="ad-page">

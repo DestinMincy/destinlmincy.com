@@ -308,8 +308,11 @@ export function parseTemplateSnapshot(value: unknown): SnapshotParseResult {
   if (!Array.isArray(value.blocks)) {
     return { ok: false, error: "The template content blocks are missing." };
   }
-  if (!Array.isArray(value.variables)) {
-    return { ok: false, error: "The template variables are missing." };
+  // Drafts created before the template editor existed were stored as
+  // `{ note, blocks: [] }` with no variables list: that reads as none.
+  const rawVariables = value.variables === undefined ? [] : value.variables;
+  if (!Array.isArray(rawVariables)) {
+    return { ok: false, error: "The template variables could not be read." };
   }
 
   const blocks: TemplateBlock[] = [];
@@ -349,7 +352,7 @@ export function parseTemplateSnapshot(value: unknown): SnapshotParseResult {
 
   const variables: TemplateVariable[] = [];
   const seenKeys = new Set<string>();
-  for (const [index, raw] of value.variables.entries()) {
+  for (const [index, raw] of rawVariables.entries()) {
     const position = index + 1;
     if (!isRecord(raw)) {
       return { ok: false, error: `Variable ${position} could not be read.` };

@@ -365,3 +365,17 @@ test("existing stored blocks without a data field still parse", () => {
   assert.equal(result.snapshot.blocks.length, 2);
   assert.equal(result.snapshot.blocks[0]!.data, undefined);
 });
+
+test("reads a draft stored before the editor existed, with no variables list, as empty", () => {
+  // The Unit 06 shell stored `{ note, blocks: [] }`; the edit page crashed on it.
+  const result = parseTemplateSnapshot({ note: "Shell only.", blocks: [] });
+
+  assert.ok(result.ok);
+  assert.deepEqual(result.snapshot, { blocks: [], variables: [] });
+});
+
+test("still rejects a variables value that is present but not a list", () => {
+  const result = parseTemplateSnapshot({ blocks: [], variables: "projectName" });
+
+  assert.equal(result.ok, false);
+});
