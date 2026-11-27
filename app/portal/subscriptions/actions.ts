@@ -1,10 +1,9 @@
 "use server";
 
-import { auth, currentUser } from "@clerk/nextjs/server";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
-import { findClientMembershipByClerkUserId } from "@/lib/auth/client-membership";
+import { getCurrentUser } from "@/lib/auth/current-user";
 import { clientCancelRoute, errorMessage } from "@/lib/billing/subscription-state";
 import {
   cancelLegacySubscription,
@@ -15,7 +14,8 @@ import {
 import { prisma } from "@/lib/db/client";
 import { queueNotification } from "@/lib/notifications/dispatch";
 import { notifyAdminSubscriptionCanceled } from "@/lib/notifications/events";
-import { site } from "@/lib/site";
+import { getPortalMembership } from "@/lib/portal/membership";
+import { appUrl } from "@/lib/site";
 
 /**
  * Portal billing actions (Unit 18). The relationship always comes from the
@@ -26,14 +26,9 @@ import { site } from "@/lib/site";
 
 const PAGE = "/portal/subscriptions";
 
-function appUrl(): string {
-  return (process.env.NEXT_PUBLIC_APP_URL?.trim() || site.url).replace(/\/+$/, "");
-}
-
 async function clientMembership() {
-  const { userId } = await auth();
+  const { userId, membership } = await getPortalMembership();
   if (!userId) redirect(`/sign-in?redirect_url=${PAGE}`);
-  const membership = await findClientMembershipByClerkUserId(userId);
   if (!membership) redirect(PAGE);
   return membership;
 }
@@ -50,7 +45,7 @@ export async function startSubscriptionCheckoutAction(subscriptionId: string): P
     const result = await startSubscriptionCheckout(stripe, {
       clientRelationshipId: membership.clientRelationshipId,
       recordId: subscriptionId,
-      viewerEmail: async () => (await currentUser())?.primaryEmailAddress?.emailAddress ?? "",
+      viewerEmail: async () => (await getCurrentUser())?.primaryEmailAddress?.emailAddress ?? "",
       appUrl: appUrl(),
     });
     if (result.status === "redirect") url = result.url;

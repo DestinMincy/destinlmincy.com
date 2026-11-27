@@ -1,8 +1,7 @@
-import { auth } from "@clerk/nextjs/server";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
-import { findClientMembershipByClerkUserId } from "@/lib/auth/client-membership";
+import { getPortalMembership } from "@/lib/portal/membership";
 import { CancelSubscriptionButton } from "@/components/portal/billing/CancelSubscriptionButton";
 import {
   clientCancelRoute,
@@ -108,10 +107,8 @@ interface PortalSubscriptionsPageProps {
 export default async function PortalSubscriptionsPage({
   searchParams,
 }: PortalSubscriptionsPageProps) {
-  const { userId } = await auth();
+  const { userId, membership } = await getPortalMembership();
   if (!userId) redirect("/sign-in?redirect_url=/portal");
-
-  const membership = await findClientMembershipByClerkUserId(userId);
   if (!membership) return null;
 
   const params = await searchParams;
