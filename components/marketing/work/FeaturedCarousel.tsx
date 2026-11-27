@@ -1,7 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useRef, useState, type KeyboardEvent } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type FocusEvent,
+  type KeyboardEvent,
+} from "react";
 
 import { WorkPicture } from "@/components/marketing/work/WorkPicture";
 import type { WorkImages } from "@/lib/work";
@@ -16,10 +24,25 @@ export type FeaturedSlide = {
   images: Pick<WorkImages, "slide" | "slidePortrait">;
 };
 
+/** How long each slide shows before the next (owner decision, 2026-11-27). */
+const ADVANCE_MS = 5000;
+
+const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
+
+function subscribeReducedMotion(onChange: () => void) {
+  const list = window.matchMedia(REDUCED_MOTION_QUERY);
+  list.addEventListener("change", onChange);
+  return () => list.removeEventListener("change", onChange);
+}
+
 /**
  * Featured work carousel (M03, M01). Full-bleed slide art, one slide visible.
- * Changes slide only when asked: prev/next buttons, or the project tabs
- * (desktop) with arrow keys, Home and End. No autoplay.
+ * It moves to the next project every 5 seconds (owner decision). Rotation
+ * pauses while the pointer is over it or focus is inside it, stops for good
+ * with the Pause button (WCAG 2.2.2), and never starts for visitors who
+ * prefer reduced motion. Any manual change restarts the 5 seconds. Visitors
+ * can also step with the prev/next buttons, or the project tabs (desktop)
+ * with arrow keys, Home and End.
  */
 export function FeaturedCarousel({
   slides,
@@ -38,6 +61,33 @@ export function FeaturedCarousel({
 
   const wrap = (n: number) => (n + count) % count;
 
+  // Rotation: on unless the visitor paused it, is pointing at or working in
+  // the carousel, or prefers reduced motion. The server render never rotates.
+  const [paused, setPaused] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const reducedMotion = useSyncExternalStore(
+    subscribeReducedMotion,
+    () => window.matchMedia(REDUCED_MOTION_QUERY).matches,
+    () => true,
+  );
+  const canRotate = count > 1 && !reducedMotion;
+  const rotating = canRotate && !paused && !hovered && !focused;
+
+  useEffect(() => {
+    if (!rotating) return;
+    // Keyed on `index`, so a manual change restarts the 5 seconds.
+    const timer = window.setTimeout(() => {
+      // A background tab does not advance; the visitor sees each slide.
+      if (document.visibilityState === "visible") setIndex((i) => (i + 1) % count);
+    }, ADVANCE_MS);
+    return () => window.clearTimeout(timer);
+  }, [rotating, index, count]);
+
+  function onBlur(event: FocusEvent<HTMLElement>) {
+    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false);
+  }
+
   function onTabKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
     let next: number | null = null;
     if (event.key === "ArrowRight") next = wrap(index + 1);
@@ -53,8 +103,18 @@ export function FeaturedCarousel({
   if (count === 0) return null;
 
   return (
-    <section className="mw-car" aria-roledescription="carousel" aria-label={label}>
-      <div id={slidesId} className="mw-car__slides" aria-live="polite">
+    <section
+      className="mw-car"
+      aria-roledescription="carousel"
+      aria-label={label}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={onBlur}
+    >
+      {/* Announce slide changes only when the visitor makes them, not on
+          every automatic turn (WAI-ARIA carousel pattern). */}
+      <div id={slidesId} className="mw-car__slides" aria-live={rotating ? "off" : "polite"}>
         {slides.map((slide, i) => (
           <div
             key={slide.slug}
@@ -116,6 +176,18 @@ export function FeaturedCarousel({
           ))}
         </div>
         <span className="mw-car__spacer" />
+        {canRotate ? (
+          <button
+            type="button"
+            className="mw-car__arrow"
+            aria-label={paused ? "Play the slideshow" : "Pause the slideshow"}
+            aria-pressed={paused}
+            aria-controls={slidesId}
+            onClick={() => setPaused((value) => !value)}
+          >
+            <span aria-hidden="true">{paused ? "▶" : "❚❚"}</span>
+          </button>
+        ) : null}
         <p className="tab mw-car__count">
           {index + 1} of {count}
         </p>
