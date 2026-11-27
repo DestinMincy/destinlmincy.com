@@ -1,4 +1,3 @@
-import { auth } from "@clerk/nextjs/server";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -10,7 +9,7 @@ import {
   isMilestoneDone,
   siteTypeLabel,
 } from "@/components/portal/project/format";
-import { findClientMembershipByClerkUserId } from "@/lib/auth/client-membership";
+import { getPortalMembership } from "@/lib/portal/membership";
 import { listPortalProjectSummaries } from "@/lib/portal/queries";
 
 import "@/app/styles/portal-a.css";
@@ -29,10 +28,8 @@ const PROJECT_PILL: Record<string, { label: string; tone: string }> = {
 };
 
 export default async function PortalProjectsPage() {
-  const { userId } = await auth();
+  const { userId, membership } = await getPortalMembership();
   if (!userId) redirect("/sign-in?redirect_url=/portal");
-
-  const membership = await findClientMembershipByClerkUserId(userId);
   if (!membership) return null;
 
   const projects = await listPortalProjectSummaries(membership.clientRelationshipId);

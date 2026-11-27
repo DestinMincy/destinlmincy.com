@@ -1,13 +1,13 @@
-import { auth, currentUser } from "@clerk/nextjs/server";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
-import { findClientMembershipByClerkUserId } from "@/lib/auth/client-membership";
+import { getCurrentUser } from "@/lib/auth/current-user";
 import { formatCalendarDate, formatInstantDay } from "@/lib/dates/calendar";
 import {
   formatPaymentGateAmount,
   isPaymentGateOverdue,
 } from "@/lib/payment-gates/types";
+import { getPortalMembership } from "@/lib/portal/membership";
 import { listPortalPaymentRows, type PortalPaymentRow } from "@/lib/portal/queries";
 
 import "@/app/styles/portal-b.css";
@@ -71,15 +71,13 @@ function total(payments: PortalPaymentRow[], fallbackCurrency: string): string {
 }
 
 export default async function PortalPaymentsPage() {
-  const { userId } = await auth();
+  const { userId, membership } = await getPortalMembership();
   if (!userId) redirect("/sign-in?redirect_url=/portal");
-
-  const membership = await findClientMembershipByClerkUserId(userId);
   if (!membership) return null;
 
   const [payments, user] = await Promise.all([
     listPortalPaymentRows(membership.clientRelationshipId),
-    currentUser(),
+    getCurrentUser(),
   ]);
   const email = user?.primaryEmailAddress?.emailAddress ?? null;
   const now = new Date();

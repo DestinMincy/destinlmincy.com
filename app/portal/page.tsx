@@ -1,4 +1,3 @@
-import { auth, currentUser } from "@clerk/nextjs/server";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
@@ -21,7 +20,8 @@ import {
   milestoneInProgress,
   movesSummary,
 } from "@/components/portal/overview/model";
-import { findClientMembershipByClerkUserId } from "@/lib/auth/client-membership";
+import { getCurrentUser } from "@/lib/auth/current-user";
+import { getPortalMembership } from "@/lib/portal/membership";
 import { getPortalOverview, type PortalOverview } from "@/lib/portal/queries";
 import { site } from "@/lib/site";
 
@@ -32,13 +32,11 @@ export const metadata: Metadata = {
 };
 
 export default async function PortalPage() {
-  const { userId } = await auth();
+  const { userId, membership } = await getPortalMembership();
 
   if (!userId) {
     redirect("/sign-in?redirect_url=/portal");
   }
-
-  const membership = await findClientMembershipByClerkUserId(userId);
 
   if (!membership) {
     return null; // layout handles the no-membership state
@@ -47,7 +45,7 @@ export default async function PortalPage() {
   const { clientRelationshipId } = membership;
 
   const [user, overview] = await Promise.all([
-    currentUser().catch(() => null),
+    getCurrentUser().catch(() => null),
     getPortalOverview(clientRelationshipId).catch((error: unknown): PortalOverview | null => {
       // The error state (P02): the page still renders, with a way to retry.
       console.error("Failed to load the portal overview", error);
@@ -57,7 +55,7 @@ export default async function PortalPage() {
 
   const now = new Date();
   const firstName = user?.firstName?.trim();
-  const hello = firstName ? `${greeting(now.getHours())}, ${firstName}.` : `${greeting(now.getHours())}.`;
+  const hello = firstName ? `${greeting(now)}, ${firstName}.` : `${greeting(now)}.`;
 
   if (!overview) {
     return (

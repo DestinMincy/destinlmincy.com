@@ -1,14 +1,10 @@
 import { MilestoneStatusBadge } from "@/components/portal/MilestoneStatusBadge";
+import { formatInstantDay } from "@/lib/dates/calendar";
 import type { MilestoneStatus } from "@/lib/generated/prisma/enums";
 import type { PortalDeliverable, PortalMilestone } from "@/lib/portal/queries";
 
 import { HexMark } from "./HexMark";
-import { formatShortDate, milestoneHexTone } from "./format";
-
-/** Latest APPROVED decision on a milestone, if any. Approvals arrive newest first. */
-export function latestApprovalDate(milestone: PortalMilestone): Date | null {
-  return milestone.approvals.find((a) => a.action === "APPROVED")?.createdAt ?? null;
-}
+import { milestoneHexTone } from "./format";
 
 /** P04 milestones list: hex, title, client-facing update, status pill. */
 export function MilestonesPanel({ milestones }: { milestones: PortalMilestone[] }) {
@@ -37,7 +33,7 @@ export function MilestonesPanel({ milestones }: { milestones: PortalMilestone[] 
                   <MilestoneStatusBadge
                     status={m.status as MilestoneStatus}
                     approvalRequired={m.approvalRequired}
-                    approvedAt={latestApprovalDate(m)}
+                    approvedAt={m.approvedAt}
                   />
                 </div>
               </li>
@@ -85,7 +81,7 @@ export function DeliverablesPanel({ deliverables }: { deliverables: PortalDelive
                 <td data-label="Deliverable">{d.label}</td>
                 <td data-label="Type">{type.label}</td>
                 <td data-label="Added">
-                  <span className="tab">{formatShortDate(d.createdAt)}</span>
+                  <span className="tab">{formatInstantDay(d.createdAt)}</span>
                 </td>
                 <td data-label="">
                   {d.url ? (

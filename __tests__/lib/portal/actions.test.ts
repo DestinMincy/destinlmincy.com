@@ -41,18 +41,8 @@ mock.module("@/lib/notifications/dispatch", { namedExports: { queueNotification 
 
 type Actions = typeof import("@/lib/portal/actions");
 
-let approveMilestone: Actions["approveMilestone"];
-let requestMilestoneChanges: Actions["requestMilestoneChanges"];
 let approveMilestoneAction: Actions["approveMilestoneAction"];
 let requestMilestoneChangesAction: Actions["requestMilestoneChangesAction"];
-
-const IDLE = { status: "idle" as const, errors: {} };
-
-function noteForm(note?: string): FormData {
-  const data = new FormData();
-  if (note !== undefined) data.set("note", note);
-  return data;
-}
 
 /** Signed in, and a member of the relationship under test. */
 function signedInMember(relationshipId = "rel-1") {
@@ -66,13 +56,14 @@ function signedInMember(relationshipId = "rel-1") {
   }));
 }
 
+function recordedInput(call = 0): Record<string, unknown> {
+  return addMilestoneApproval.mock.calls[call].arguments[0];
+}
+
 before(async () => {
-  ({
-    approveMilestone,
-    requestMilestoneChanges,
-    approveMilestoneAction,
-    requestMilestoneChangesAction,
-  } = await import("@/lib/portal/actions"));
+  ({ approveMilestoneAction, requestMilestoneChangesAction } = await import(
+    "@/lib/portal/actions"
+  ));
 });
 
 beforeEach(() => {
@@ -98,168 +89,144 @@ beforeEach(() => {
   revalidatePath.mock.mockImplementation(() => undefined);
 });
 
-// ── approveMilestone ─────────────────────────────────────────────────────────
+// ── The module's public surface ──────────────────────────────────────────────
 
-test("approveMilestone requires authentication", async () => {
-  auth.mock.mockImplementation(async () => ({ userId: null }));
+test("only the two actions the portal calls are exported", async () => {
+  // Every export of a "use server" module is a public endpoint.
+  assert.deepEqual(Object.keys(await import("@/lib/portal/actions")).sort(), [
+    "approveMilestoneAction",
+    "requestMilestoneChangesAction",
+  ]);
+});
 
-  const result = await approveMilestone("ms-1", "rel-1");
+// ── approveMilestoneAction ───────────────────────────────────────────────────
 
-  assert.deepEqual(result, {
-    status: "error",
+test("approving requires authentication", async () => {
+  assert.deepEqual(await approveMilestoneAction("ms-1"), {
+    success: false,
     error: "You must be signed in.",
   });
   assert.equal(addMilestoneApproval.mock.callCount(), 0);
 });
 
-test("approveMilestone requires a client membership", async () => {
+test("approving requires a client membership", async () => {
   auth.mock.mockImplementation(async () => ({ userId: "user_abc" }));
-  findClientMembershipByClerkUserId.mock.mockImplementation(async () => null);
 
-  const result = await approveMilestone("ms-1", "rel-1");
-
-  assert.equal(result.status, "error");
-  assert.equal(result.error, "You do not have access to this relationship.");
+  assert.deepEqual(await approveMilestoneAction("ms-1"), {
+    success: false,
+    error: "You do not have access to this relationship.",
+  });
   assert.equal(addMilestoneApproval.mock.callCount(), 0);
 });
 
-test("approveMilestone rejects a member of a different relationship", async () => {
-  signedInMember("rel-other");
+test("an approval is recorded for the actor, in the membership's relationship", async () => {
+  signedInMember("rel-mine");
 
-  const result = await approveMilestone("ms-1", "rel-1");
+  assert.deepEqual(await approveMilestoneAction("ms-1"), { success: true });
 
-  assert.equal(result.status, "error");
-  assert.equal(result.error, "You do not have access to this relationship.");
-  assert.equal(addMilestoneApproval.mock.callCount(), 0);
-});
-
-test("approveMilestone records an APPROVED approval for the actor", async () => {
-  signedInMember();
-
-  const result = await approveMilestone("ms-1", "rel-1");
-
-  assert.deepEqual(result, { status: "success" });
   assert.equal(addMilestoneApproval.mock.callCount(), 1);
-
-  const [input] = addMilestoneApproval.mock.calls[0].arguments as [
-    Record<string, unknown>,
-  ];
-  assert.deepEqual(input, {
+  assert.deepEqual(recordedInput(), {
     milestoneId: "ms-1",
-    clientRelationshipId: "rel-1",
+    // From the signed-in membership: the browser sends no relationship id.
+    clientRelationshipId: "rel-mine",
     actorClerkUserId: "user_abc",
     actorName: "Dana Client",
     action: "APPROVED",
   });
-
-  assert.equal(revalidatePath.mock.callCount(), 1);
-  assert.deepEqual(revalidatePath.mock.calls[0].arguments, [
-    "/portal/projects",
-  ]);
+  assert.deepEqual(findClientMembershipByClerkUserId.mock.calls[0].arguments, ["user_abc"]);
+  assert.deepEqual(revalidatePath.mock.calls[0].arguments, ["/portal/projects"]);
 });
 
-test("approveMilestone falls back to a null actorName when Clerk has no name", async () => {
+test("a milestone id that is not a string is refused before any write", async () => {
   signedInMember();
-  currentUser.mock.mockImplementation(async () => ({
-    firstName: null,
-    lastName: null,
-  }));
 
-  await approveMilestone("ms-1", "rel-1");
-
-  const [input] = addMilestoneApproval.mock.calls[0].arguments as [
-    Record<string, unknown>,
-  ];
-  assert.equal(input.actorName, null);
+  for (const id of [{ in: ["ms-1"] }, ["ms-1"], 7, null, undefined]) {
+    const result = await approveMilestoneAction(id as unknown as string);
+    assert.equal(result.success, false);
+    const changes = await requestMilestoneChangesAction(id as unknown as string, "Fix it");
+    assert.equal(changes.success, false);
+  }
+  assert.equal(addMilestoneApproval.mock.callCount(), 0);
 });
 
-test("approveMilestone surfaces a generic error when the write fails", async () => {
+test("the actor name falls back to null when Clerk has no name", async () => {
+  signedInMember();
+  currentUser.mock.mockImplementation(async () => ({ firstName: null, lastName: null }));
+
+  await approveMilestoneAction("ms-1");
+
+  assert.equal(recordedInput().actorName, null);
+});
+
+test("a failed write surfaces a generic error", async () => {
   signedInMember();
   addMilestoneApproval.mock.mockImplementation(async () => {
     throw new Error("db down");
   });
   const errorLog = mock.method(console, "error", () => undefined);
 
-  const result = await approveMilestone("ms-1", "rel-1");
+  const result = await approveMilestoneAction("ms-1");
 
   errorLog.mock.restore();
   assert.deepEqual(result, {
-    status: "error",
+    success: false,
     error: "Something went wrong. Try again.",
   });
   assert.equal(revalidatePath.mock.callCount(), 0);
 });
 
-// ── requestMilestoneChanges ──────────────────────────────────────────────────
+// ── requestMilestoneChangesAction ────────────────────────────────────────────
 
-test("requestMilestoneChanges requires authentication", async () => {
-  auth.mock.mockImplementation(async () => ({ userId: null }));
-
-  const result = await requestMilestoneChanges(
-    "ms-1",
-    "rel-1",
-    IDLE,
-    noteForm("Please revise"),
-  );
-
-  assert.equal(result.status, "error");
-  assert.equal(result.formError, "You must be signed in.");
+test("requesting changes requires authentication", async () => {
+  assert.deepEqual(await requestMilestoneChangesAction("ms-1", "Please revise"), {
+    success: false,
+    error: "You must be signed in.",
+  });
   assert.equal(addMilestoneApproval.mock.callCount(), 0);
 });
 
-test("requestMilestoneChanges requires a note", async () => {
+test("requesting changes requires a note", async () => {
   signedInMember();
 
-  const result = await requestMilestoneChanges("ms-1", "rel-1", IDLE, noteForm(""));
-
-  assert.equal(result.status, "error");
-  assert.equal(
-    result.errors.note,
-    "A note explaining the requested changes is required.",
-  );
+  for (const note of ["", "   \n  ", undefined, { text: "x" }]) {
+    assert.deepEqual(
+      await requestMilestoneChangesAction("ms-1", note as unknown as string),
+      {
+        success: false,
+        error: "A note explaining the requested changes is required.",
+      },
+    );
+  }
   assert.equal(addMilestoneApproval.mock.callCount(), 0);
 });
 
-test("requestMilestoneChanges rejects a whitespace-only note", async () => {
+test("a note over 4,000 characters is refused", async () => {
   signedInMember();
 
-  const result = await requestMilestoneChanges(
-    "ms-1",
-    "rel-1",
-    IDLE,
-    noteForm("   \n  "),
-  );
-
-  assert.equal(result.status, "error");
-  assert.ok(result.errors.note);
+  assert.deepEqual(await requestMilestoneChangesAction("ms-1", "x".repeat(4001)), {
+    success: false,
+    error: "A note can be 4,000 characters at most.",
+  });
   assert.equal(addMilestoneApproval.mock.callCount(), 0);
 });
 
-test("requestMilestoneChanges requires a note field to be present at all", async () => {
+test("a note of exactly 4,000 characters is accepted", async () => {
   signedInMember();
 
-  const result = await requestMilestoneChanges("ms-1", "rel-1", IDLE, noteForm());
-
-  assert.equal(result.status, "error");
-  assert.ok(result.errors.note);
+  assert.deepEqual(await requestMilestoneChangesAction("ms-1", ` ${"x".repeat(4000)} `), {
+    success: true,
+  });
 });
 
-test("requestMilestoneChanges records CHANGES_REQUESTED with the trimmed note", async () => {
+test("a change request is recorded with the trimmed note", async () => {
   signedInMember();
 
-  const result = await requestMilestoneChanges(
-    "ms-1",
-    "rel-1",
-    IDLE,
-    noteForm("  The header spacing is off.  "),
+  assert.deepEqual(
+    await requestMilestoneChangesAction("ms-1", "  The header spacing is off.  "),
+    { success: true },
   );
 
-  assert.deepEqual(result, { status: "success", errors: {} });
-
-  const [input] = addMilestoneApproval.mock.calls[0].arguments as [
-    Record<string, unknown>,
-  ];
-  assert.deepEqual(input, {
+  assert.deepEqual(recordedInput(), {
     milestoneId: "ms-1",
     clientRelationshipId: "rel-1",
     actorClerkUserId: "user_abc",
@@ -270,67 +237,6 @@ test("requestMilestoneChanges records CHANGES_REQUESTED with the trimmed note", 
   assert.equal(revalidatePath.mock.callCount(), 1);
 });
 
-test("requestMilestoneChanges rejects a member of a different relationship", async () => {
-  signedInMember("rel-other");
-
-  const result = await requestMilestoneChanges(
-    "ms-1",
-    "rel-1",
-    IDLE,
-    noteForm("Please revise"),
-  );
-
-  assert.equal(result.status, "error");
-  assert.equal(result.formError, "You do not have access to this relationship.");
-  assert.equal(addMilestoneApproval.mock.callCount(), 0);
-});
-
-// ── Client-facing adapters ───────────────────────────────────────────────────
-
-test("approveMilestoneAction maps success to { success: true }", async () => {
-  signedInMember();
-
-  assert.deepEqual(await approveMilestoneAction("ms-1", "rel-1"), {
-    success: true,
-  });
-});
-
-test("approveMilestoneAction maps failure to { success: false, error }", async () => {
-  auth.mock.mockImplementation(async () => ({ userId: null }));
-
-  assert.deepEqual(await approveMilestoneAction("ms-1", "rel-1"), {
-    success: false,
-    error: "You must be signed in.",
-  });
-});
-
-test("requestMilestoneChangesAction surfaces the missing-note error", async () => {
-  signedInMember();
-
-  assert.deepEqual(
-    await requestMilestoneChangesAction("ms-1", "rel-1", ""),
-    {
-      success: false,
-      error: "A note explaining the requested changes is required.",
-    },
-  );
-});
-
-test("requestMilestoneChangesAction passes the note through on success", async () => {
-  signedInMember();
-
-  assert.deepEqual(
-    await requestMilestoneChangesAction("ms-1", "rel-1", "Fix the spacing"),
-    { success: true },
-  );
-
-  const [input] = addMilestoneApproval.mock.calls[0].arguments as [
-    Record<string, unknown>,
-  ];
-  assert.equal(input.note, "Fix the spacing");
-});
-
-
 // ── Approval eligibility is enforced by the query, surfaced here ─────────────
 
 test("an ineligible milestone is reported instead of looking successful", async () => {
@@ -339,9 +245,9 @@ test("an ineligible milestone is reported instead of looking successful", async 
     status: "approval-not-required",
   }));
 
-  const result = await approveMilestone("m1", "rel-1");
+  const result = await approveMilestoneAction("m1");
 
-  assert.equal(result.status, "error");
+  assert.equal(result.success, false);
   assert.match(result.error ?? "", /does not need your approval/);
   assert.equal(
     revalidatePath.mock.callCount(),
@@ -350,91 +256,46 @@ test("an ineligible milestone is reported instead of looking successful", async 
   );
 });
 
-test("a repeated approval says the milestone is already approved", async () => {
-  signedInMember();
-  addMilestoneApproval.mock.mockImplementation(async () => ({
-    status: "not-reviewable",
-    milestoneStatus: "APPROVED",
-  }));
+for (const [name, rejection, expected] of [
+  [
+    "a repeated approval says the milestone is already approved",
+    { status: "not-reviewable", milestoneStatus: "APPROVED" },
+    /already been approved/,
+  ],
+  [
+    "a stale approval on a milestone sent back for changes is explained",
+    { status: "not-reviewable", milestoneStatus: "IN_PROGRESS" },
+    /Changes were already requested/,
+  ],
+  [
+    "approving a milestone not yet up for review is refused",
+    { status: "not-reviewable", milestoneStatus: "PLANNED" },
+    /not up for review yet/,
+  ],
+  ["a vanished milestone is reported", { status: "milestone-missing" }, /no longer available/],
+] as const) {
+  test(name, async () => {
+    signedInMember();
+    addMilestoneApproval.mock.mockImplementation(async () => rejection);
 
-  const result = await approveMilestone("m1", "rel-1");
+    const result = await approveMilestoneAction("m1");
 
-  assert.equal(result.status, "error");
-  assert.match(result.error ?? "", /already been approved/);
-});
+    assert.equal(result.success, false);
+    assert.match(result.error ?? "", expected);
+  });
+}
 
-test("a stale approval on a milestone sent back for changes is explained", async () => {
-  signedInMember();
-  addMilestoneApproval.mock.mockImplementation(async () => ({
-    status: "not-reviewable",
-    milestoneStatus: "IN_PROGRESS",
-  }));
-
-  const result = await approveMilestone("m1", "rel-1");
-
-  assert.equal(result.status, "error");
-  assert.match(result.error ?? "", /Changes were already requested/);
-});
-
-test("approving a milestone not yet up for review is refused", async () => {
-  signedInMember();
-  addMilestoneApproval.mock.mockImplementation(async () => ({
-    status: "not-reviewable",
-    milestoneStatus: "PLANNED",
-  }));
-
-  const result = await approveMilestone("m1", "rel-1");
-
-  assert.equal(result.status, "error");
-  assert.match(result.error ?? "", /not up for review yet/);
-});
-
-test("a vanished milestone is reported", async () => {
-  signedInMember();
-  addMilestoneApproval.mock.mockImplementation(async () => ({
-    status: "milestone-missing",
-  }));
-
-  const result = await approveMilestone("m1", "rel-1");
-
-  assert.equal(result.status, "error");
-  assert.match(result.error ?? "", /no longer available/);
-});
-
-test("an ineligible change request reports a form error, not success", async () => {
+test("an ineligible change request reports an error, not success", async () => {
   signedInMember();
   addMilestoneApproval.mock.mockImplementation(async () => ({
     status: "not-reviewable",
     milestoneStatus: "COMPLETE",
   }));
 
-  const result = await requestMilestoneChanges(
-    "m1",
-    "rel-1",
-    IDLE,
-    noteForm("Please adjust the copy"),
-  );
+  const result = await requestMilestoneChangesAction("m1", "Please adjust the copy");
 
-  assert.equal(result.status, "error");
-  assert.match(result.formError ?? "", /already complete/);
-});
-
-test("a recorded change request succeeds and revalidates", async () => {
-  signedInMember();
-  addMilestoneApproval.mock.mockImplementation(async () => ({
-    status: "recorded",
-    milestoneStatus: "IN_PROGRESS",
-  }));
-
-  const result = await requestMilestoneChanges(
-    "m1",
-    "rel-1",
-    IDLE,
-    noteForm("Please adjust the copy"),
-  );
-
-  assert.equal(result.status, "success");
-  assert.ok(revalidatePath.mock.callCount() > 0);
+  assert.equal(result.success, false);
+  assert.match(result.error ?? "", /already complete/);
 });
 
 // ── Admin notifications (Unit 17 R9) ─────────────────────────────────────────
@@ -447,9 +308,8 @@ test("a recorded approval queues the admin email once, after the write", async (
     void task();
   });
 
-  const result = await approveMilestone("ms-1", "rel-1");
+  assert.deepEqual(await approveMilestoneAction("ms-1"), { success: true });
 
-  assert.deepEqual(result, { status: "success" });
   assert.equal(recordedBeforeQueue, true);
   assert.equal(notifyAdminOfMilestoneDecision.mock.callCount(), 1);
   assert.deepEqual(notifyAdminOfMilestoneDecision.mock.calls[0]?.arguments, [
@@ -466,7 +326,7 @@ test("a recorded change request emails the admin with the client's note", async 
     milestoneStatus: "IN_PROGRESS",
   }));
 
-  await requestMilestoneChanges("m1", "rel-1", IDLE, noteForm("  Bigger logo, please  "));
+  await requestMilestoneChangesAction("m1", "  Bigger logo, please  ");
 
   assert.equal(notifyAdminOfMilestoneDecision.mock.callCount(), 1);
   assert.deepEqual(notifyAdminOfMilestoneDecision.mock.calls[0]?.arguments, [
@@ -476,15 +336,15 @@ test("a recorded change request emails the admin with the client's note", async 
   ]);
 });
 
-test("an approval that was not recorded emails nobody", async () => {
+test("a decision that was not recorded emails nobody", async () => {
   signedInMember();
   addMilestoneApproval.mock.mockImplementation(async () => ({
     status: "not-reviewable",
     milestoneStatus: "APPROVED",
   }));
 
-  await approveMilestone("ms-1", "rel-1");
-  await requestMilestoneChanges("ms-1", "rel-1", IDLE, noteForm("Change it"));
+  await approveMilestoneAction("ms-1");
+  await requestMilestoneChangesAction("ms-1", "Change it");
 
   assert.equal(queueNotification.mock.callCount(), 0);
   assert.equal(notifyAdminOfMilestoneDecision.mock.callCount(), 0);

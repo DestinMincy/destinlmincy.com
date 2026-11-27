@@ -3,129 +3,6 @@ import { prisma } from "@/lib/db/client";
 import type { Prisma } from "@/lib/generated/prisma/client";
 import type { SubscriptionInterval } from "@/lib/generated/prisma/enums";
 
-// ------------------------------------------------------------------
-// Contracts
-// ------------------------------------------------------------------
-
-export interface PortalContract {
-  id: string;
-  /** The contract's own title (`Contract.title`). */
-  title: string;
-  status: string;
-  createdAt: Date;
-  /** Whether a generated PDF is stored, so the portal can offer a download. */
-  hasGeneratedPdf: boolean;
-  /** Whether the archived signed PDF is stored. */
-  hasSignedPdf: boolean;
-}
-
-export async function listPortalContracts(
-  clientRelationshipId: string,
-): Promise<PortalContract[]> {
-  const rows = await prisma.contract.findMany({
-    // Unsent contracts are never shown to a client.
-    where: {
-      clientRelationshipId,
-      status: { in: [...CLIENT_VISIBLE_CONTRACT_STATUSES] },
-    },
-    orderBy: { createdAt: "desc" },
-    select: {
-      id: true,
-      title: true,
-      status: true,
-      createdAt: true,
-      s3Key: true,
-      signedS3Key: true,
-    },
-  });
-  // Only whether a document exists is exposed, never the S3 key itself: the
-  // download route resolves the key server-side.
-  return rows.map((r) => ({
-    id: r.id,
-    title: r.title,
-    status: r.status,
-    createdAt: r.createdAt,
-    hasGeneratedPdf: r.s3Key !== null,
-    hasSignedPdf: r.signedS3Key !== null,
-  }));
-}
-
-// ------------------------------------------------------------------
-// Payment Gates
-// ------------------------------------------------------------------
-
-export interface PortalPaymentGate {
-  id: string;
-  label: string;
-  status: string;
-  paymentType: string;
-  amount: string | null;
-  currency: string;
-  dueDate: Date | null;
-  requiredBeforeWork: boolean;
-  /** Stripe invoice or payment link URL. Only present while payment is open. */
-  payUrl: string | null;
-  projectName: string | null;
-  createdAt: Date;
-}
-
-export async function listPortalPaymentGates(
-  clientRelationshipId: string,
-): Promise<PortalPaymentGate[]> {
-  const rows = await prisma.paymentGate.findMany({
-    where: { clientRelationshipId },
-    orderBy: { createdAt: "asc" },
-    select: {
-      id: true,
-      label: true,
-      status: true,
-      paymentType: true,
-      amount: true,
-      currency: true,
-      dueDate: true,
-      requiredBeforeWork: true,
-      stripeUrl: true,
-      createdAt: true,
-      project: { select: { name: true } },
-    },
-  });
-  return rows.map((r) => ({
-    id: r.id,
-    label: r.label,
-    status: r.status,
-    paymentType: r.paymentType,
-    amount: r.amount === null ? null : r.amount.toString(),
-    currency: r.currency,
-    dueDate: r.dueDate,
-    requiredBeforeWork: r.requiredBeforeWork,
-    // A paid or waived gate keeps its URL in the admin record, but the client
-    // should not be handed a link to pay something already settled.
-    payUrl:
-      r.status === "PAID" || r.status === "WAIVED" ? null : r.stripeUrl,
-    projectName: r.project?.name ?? null,
-    createdAt: r.createdAt,
-  }));
-}
-
-// ------------------------------------------------------------------
-// Subscriptions
-// ------------------------------------------------------------------
-
-export interface PortalSubscription {
-  id: string;
-  serviceType: string;
-  status: string;
-  currentPeriodEndsAt: Date | null;
-  /** Unit 18 Stripe billing; amount null on a legacy record. */
-  description: string | null;
-  amountCents: number | null;
-  currency: string;
-  billingInterval: SubscriptionInterval | null;
-  cancelAtPeriodEnd: boolean;
-  /** Server-side only: decides whether cancelling goes through Stripe. */
-  stripeSubscriptionId: string | null;
-}
-
 const PORTAL_SUBSCRIPTION_SELECT = {
   id: true,
   serviceType: true,
@@ -137,62 +14,11 @@ const PORTAL_SUBSCRIPTION_SELECT = {
   billingInterval: true,
   cancelAtPeriodEnd: true,
   stripeSubscriptionId: true,
-} as const;
-
-export async function listPortalSubscriptions(
-  clientRelationshipId: string,
-): Promise<PortalSubscription[]> {
-  const rows = await prisma.subscriptionReference.findMany({
-    where: { clientRelationshipId },
-    orderBy: { createdAt: "asc" },
-    select: PORTAL_SUBSCRIPTION_SELECT,
-  });
-  return rows;
-}
-
-// ------------------------------------------------------------------
-// Projects (client-visible, not archived)
-// ------------------------------------------------------------------
-
-export interface PortalProject {
-  id: string;
-  name: string;
-  status: string;
-  targetDate: Date | null;
-  clientFacingDescription: string | null;
-}
-
-export async function listPortalProjects(
-  clientRelationshipId: string,
-): Promise<PortalProject[]> {
-  const rows = await prisma.project.findMany({
-    where: {
-      clientRelationshipId,
-      status: { not: "ARCHIVED" },
-    },
-    orderBy: { createdAt: "asc" },
-    select: {
-      id: true,
-      name: true,
-      status: true,
-      targetDate: true,
-      clientFacingDescription: true,
-    },
-  });
-  return rows;
-}
+} as const satisfies Prisma.SubscriptionReferenceSelect;
 
 // ------------------------------------------------------------------
 // Single project with milestones + deliverables
 // ------------------------------------------------------------------
-
-export interface PortalApproval {
-  id: string;
-  actorName: string | null;
-  action: string;
-  note: string | null;
-  createdAt: Date;
-}
 
 export interface PortalMilestone {
   id: string;
@@ -205,7 +31,8 @@ export interface PortalMilestone {
   clientFacingUpdate: string | null;
   /** Last change to the milestone (stands in for "ready since"). */
   updatedAt: Date;
-  approvals: PortalApproval[];
+  /** When the latest APPROVED decision was recorded, if any. */
+  approvedAt: Date | null;
   deliverables: PortalDeliverable[];
 }
 
@@ -218,7 +45,12 @@ export interface PortalDeliverable {
   createdAt: Date;
 }
 
-export interface PortalProjectDetail extends PortalProject {
+export interface PortalProjectDetail {
+  id: string;
+  name: string;
+  status: string;
+  targetDate: Date | null;
+  clientFacingDescription: string | null;
   startDate: Date | null;
   /** ApplicationSiteType of the linked application or site, if any. */
   siteType: string | null;
@@ -269,14 +101,10 @@ export async function getPortalProjectDetail(
           clientFacingUpdate: true,
           updatedAt: true,
           approvals: {
+            where: { action: "APPROVED" },
             orderBy: { createdAt: "desc" },
-            select: {
-              id: true,
-              actorName: true,
-              action: true,
-              note: true,
-              createdAt: true,
-            },
+            take: 1,
+            select: { createdAt: true },
           },
           deliverables: {
             where: { visibility: "CLIENT" },
@@ -293,10 +121,14 @@ export async function getPortalProjectDetail(
 
   if (!project) return null;
 
-  const { applicationSite, ...rest } = project;
+  const { applicationSite, milestones, ...rest } = project;
   return {
     ...rest,
     siteType: applicationSite?.type ?? null,
+    milestones: milestones.map(({ approvals, ...m }) => ({
+      ...m,
+      approvedAt: approvals[0]?.createdAt ?? null,
+    })),
   };
 }
 
@@ -436,7 +268,12 @@ export async function getPortalOverview(
       },
     }),
     prisma.milestoneApproval.findMany({
-      where: { clientRelationshipId, action: "APPROVED" },
+      // An archived project is hidden from the portal, and so is its activity.
+      where: {
+        clientRelationshipId,
+        action: "APPROVED",
+        milestone: { project: { status: { not: "ARCHIVED" } } },
+      },
       orderBy: { createdAt: "desc" },
       take: 10,
       select: {
@@ -476,14 +313,6 @@ export async function getPortalOverview(
   };
 }
 
-// ------------------------------------------------------------------
-// Overview action items (pending items the client should act on)
-// ------------------------------------------------------------------
-
-export interface PortalActionItems {
-  pendingPayments: number;
-}
-
 /**
  * Invoices the client can pay right now: a gate with a Stripe link attached
  * and not yet paid or waived. Drives the gold count on the Payments tab.
@@ -494,15 +323,6 @@ export async function countPortalPaymentsDue(
   return prisma.paymentGate.count({
     where: { clientRelationshipId, status: "ATTACHED" },
   });
-}
-
-export async function getPortalActionItems(
-  clientRelationshipId: string,
-): Promise<PortalActionItems> {
-  const pendingPayments = await prisma.paymentGate.count({
-    where: { clientRelationshipId, status: "PENDING" },
-  });
-  return { pendingPayments };
 }
 
 // ------------------------------------------------------------------
@@ -550,7 +370,8 @@ export async function listPortalContractRows(
       templateVersion: { select: { versionNumber: true } },
     },
   });
-  // As in listPortalContracts: only whether a document exists is exposed.
+  // Only whether a document exists is exposed, never the S3 key itself: the
+  // download route resolves the key server-side.
   return rows.map((r) => ({
     id: r.id,
     title: r.title,
@@ -638,7 +459,19 @@ export async function listPortalPaymentRows(
   }));
 }
 
-export interface PortalSubscriptionRow extends PortalSubscription {
+export interface PortalSubscriptionRow {
+  id: string;
+  serviceType: string;
+  status: string;
+  currentPeriodEndsAt: Date | null;
+  /** Unit 18 Stripe billing; amount null on a legacy record. */
+  description: string | null;
+  amountCents: number | null;
+  currency: string;
+  billingInterval: SubscriptionInterval | null;
+  cancelAtPeriodEnd: boolean;
+  /** Server-side only: decides whether cancelling goes through Stripe. */
+  stripeSubscriptionId: string | null;
   /** What the service covers: the application/site name, else the project. */
   coversName: string | null;
 }

@@ -9,7 +9,7 @@ import { argsOf, prismaModel, prismaOp, resetModels } from "@/__tests__/helpers/
  * user only through one of that user's VERIFIED emails, and only when no
  * active membership already exists.
  */
-const clientUser = prismaModel("findFirst", "findMany", "count", "updateMany", "update");
+const clientUser = prismaModel("findFirst", "findMany", "count", "updateMany");
 const $transaction = prismaOp();
 
 const getUser = mock.fn(async (_id: string) => ({
@@ -105,26 +105,43 @@ test("a matching invitation becomes an active membership for that user", async (
   });
 });
 
+const REMOVED_BEFORE_INVITE = { id: "old-1", status: "REMOVED", updatedAt: BEFORE_INVITE };
+
+/** Runs the interactive transaction against the mocked model, as Prisma would. */
+function runTransactions() {
+  $transaction.mock.mockImplementation(async (run?: unknown) =>
+    (run as (tx: { clientUser: typeof clientUser }) => Promise<unknown>)({ clientUser }),
+  );
+}
+
 test("a row removed before the invitation was sent is reactivated instead of duplicated", async () => {
   clientUser.count.mock.mockImplementation(async () => 1);
   clientUser.findMany.mock.mockImplementation(async () => [INVITE]);
-  clientUser.findFirst.mock.mockImplementation(async () => ({
-    id: "old-1",
-    status: "REMOVED",
-    updatedAt: BEFORE_INVITE,
-  }));
+  clientUser.findFirst.mock.mockImplementation(async () => REMOVED_BEFORE_INVITE);
+  clientUser.updateMany.mock.mockImplementation(async () => ({ count: 1 }));
+  runTransactions();
 
   assert.equal(await claimInvitedMemberships("user_1"), 1);
   assert.equal($transaction.mock.callCount(), 1);
-  assert.deepEqual(argsOf(clientUser.update, 0), {
-    where: { id: "old-1" },
+  // Each write only applies while the row is still in the state that was read.
+  assert.deepEqual(argsOf(clientUser.updateMany, 0), RETIRE_INVITE);
+  assert.deepEqual(argsOf(clientUser.updateMany, 1), {
+    where: { id: "old-1", status: "REMOVED" },
     data: { status: "ACTIVE" },
   });
-  assert.deepEqual(argsOf(clientUser.update, 1), {
-    where: { id: "inv-1" },
-    data: { status: "REMOVED" },
-  });
-  assert.equal(clientUser.updateMany.mock.callCount(), 0);
+});
+
+test("an invite withdrawn mid-claim does not reactivate the removed row", async () => {
+  clientUser.count.mock.mockImplementation(async () => 1);
+  clientUser.findMany.mock.mockImplementation(async () => [INVITE]);
+  clientUser.findFirst.mock.mockImplementation(async () => REMOVED_BEFORE_INVITE);
+  // The admin's removal of the invite committed first: nothing left to retire.
+  clientUser.updateMany.mock.mockImplementation(async () => ({ count: 0 }));
+  runTransactions();
+
+  assert.equal(await claimInvitedMemberships("user_1"), 0);
+  assert.equal(clientUser.updateMany.mock.callCount(), 1);
+  assert.deepEqual(argsOf(clientUser.updateMany), RETIRE_INVITE);
 });
 
 test("an invitation older than the removal never reactivates the removed row", async () => {
@@ -138,7 +155,6 @@ test("an invitation older than the removal never reactivates the removed row", a
 
   assert.equal(await claimInvitedMemberships("user_1"), 0);
   assert.equal($transaction.mock.callCount(), 0);
-  assert.equal(clientUser.update.mock.callCount(), 0);
   // The leftover invite is retired so it is not looked at again.
   assert.equal(clientUser.updateMany.mock.callCount(), 1);
   assert.deepEqual(argsOf(clientUser.updateMany), RETIRE_INVITE);

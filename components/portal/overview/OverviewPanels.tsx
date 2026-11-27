@@ -2,12 +2,9 @@ import Link from "next/link";
 
 import { HexMark } from "@/components/portal/project/HexMark";
 import { MilestoneTrack } from "@/components/portal/project/MilestoneTrack";
-import {
-  countApproved,
-  formatMoney,
-  formatShortDate,
-} from "@/components/portal/project/format";
+import { countApproved } from "@/components/portal/project/format";
 import { formatCalendarDate, formatInstantDay } from "@/lib/dates/calendar";
+import { formatPaymentGateAmount } from "@/lib/payment-gates/types";
 import type { PortalOverviewGate, PortalProjectSummary } from "@/lib/portal/queries";
 
 import type { ActivityItem, Move } from "./model";
@@ -30,7 +27,7 @@ export function YourMovePanel({ moves }: { moves: Move[] }) {
                 <p className="po-move__what">Review “{move.title}”</p>
                 <p className="po-move__why">
                   {move.projectName}, milestone {move.number}. Ready since{" "}
-                  {formatShortDate(move.readySince)}. Approve it or tell Destin what to change.
+                  {formatInstantDay(move.readySince)}. Approve it or tell Destin what to change.
                 </p>
               </div>
               <div className="po-move__actions">
@@ -200,7 +197,7 @@ export function PaymentsSummaryPanel({ gates }: { gates: PortalOverviewGate[] })
           {gates.map((gate) => {
             const pill = gatePill(gate);
             const due = gate.status === "ATTACHED";
-            const amount = formatMoney(gate.amount, gate.currency);
+            const amount = formatPaymentGateAmount(gate.amount, gate.currency);
             return (
               <tr key={gate.id}>
                 <td data-label="Item">{due ? <strong>{gate.label}</strong> : gate.label}</td>
@@ -233,7 +230,7 @@ export function ActivityPanel({ items }: { items: ActivityItem[] }) {
           {items.map((item) => (
             <li key={item.id} className="po-activity__item">
               <p className="lbl tab">
-                <time dateTime={item.at.toISOString()}>{formatShortDate(item.at)}</time>
+                <time dateTime={item.at.toISOString()}>{formatInstantDay(item.at)}</time>
               </p>
               <p>{item.text}</p>
             </li>

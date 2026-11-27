@@ -1,11 +1,10 @@
-import { auth } from "@clerk/nextjs/server";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
 import { SigningRefresh } from "@/components/portal/contracts/SigningRefresh";
-import { findClientMembershipByClerkUserId } from "@/lib/auth/client-membership";
 import { formatInstantDay } from "@/lib/dates/calendar";
 import type { ContractStatus } from "@/lib/generated/prisma/enums";
+import { getPortalMembership } from "@/lib/portal/membership";
 import { listPortalContractRows } from "@/lib/portal/queries";
 
 import "@/app/styles/portal-b.css";
@@ -49,10 +48,8 @@ export default async function PortalContractsPage({
 }: {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
-  const { userId } = await auth();
+  const { userId, membership } = await getPortalMembership();
   if (!userId) redirect("/sign-in?redirect_url=/portal");
-
-  const membership = await findClientMembershipByClerkUserId(userId);
   if (!membership) return null;
 
   const [contracts, params] = await Promise.all([

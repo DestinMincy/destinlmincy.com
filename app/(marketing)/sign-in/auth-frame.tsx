@@ -21,18 +21,26 @@ export function AuthFrame({
   return (
     <div className="mau-page">
       <div className="mau-aside">
-        <img
-          className="mau-aside__img mau-aside__img--day"
-          src="/media/hero/hero-landscape-poster.jpg"
-          alt=""
-          aria-hidden="true"
-        />
-        <img
-          className="mau-aside__img mau-aside__img--dusk"
-          src="/media/hero/hero-dusk-landscape-poster.jpg"
-          alt=""
-          aria-hidden="true"
-        />
+        <picture>
+          <source srcSet="/media/hero/hero-landscape-poster.avif" type="image/avif" />
+          <img
+            className="mau-aside__img mau-aside__img--day"
+            src="/media/hero/hero-landscape-poster.jpg"
+            alt=""
+            aria-hidden="true"
+          />
+        </picture>
+        {/* Hidden unless the theme is dark; lazy, so a light visit never fetches it. */}
+        <picture>
+          <source srcSet="/media/hero/hero-dusk-landscape-poster.avif" type="image/avif" />
+          <img
+            className="mau-aside__img mau-aside__img--dusk"
+            src="/media/hero/hero-dusk-landscape-poster.jpg"
+            alt=""
+            aria-hidden="true"
+            loading="lazy"
+          />
+        </picture>
         <div className="mau-aside__inner">
           <Link href="/" className="mau-brand">
             <img src="/img/brand/dlm-logo--hex-112.png" alt="" width="30" height="30" />
