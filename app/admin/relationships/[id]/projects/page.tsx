@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 
 import { ProjectStatusBadge } from "@/components/admin/ClientWorkStatusBadge";
 import { RelationshipHeader } from "@/components/admin/RelationshipHeader";
-import { formatShortDay } from "@/components/admin/work/format";
+import { formatCalendarDate } from "@/lib/dates/calendar";
 import {
   getMilestoneProgressByProject,
   getRelationshipHeader,
@@ -24,7 +24,7 @@ interface ProjectsPageProps {
 
 function DayCell({ date }: { date: Date | null }) {
   if (!date) return <span className="aw-none">Not set</span>;
-  return <span className="tab">{formatShortDay(date)}</span>;
+  return <span className="tab">{formatCalendarDate(date)}</span>;
 }
 
 export default async function ProjectsPage({ params }: ProjectsPageProps) {

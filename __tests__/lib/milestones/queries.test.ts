@@ -29,7 +29,6 @@ let deleteMilestone: Queries["deleteMilestone"];
 let listMilestones: Queries["listMilestones"];
 let addMilestoneApproval: Queries["addMilestoneApproval"];
 let listDeliverables: Queries["listDeliverables"];
-let createDeliverable: Queries["createDeliverable"];
 
 before(async () => {
   ({
@@ -39,7 +38,6 @@ before(async () => {
     listMilestones,
     addMilestoneApproval,
     listDeliverables,
-    createDeliverable,
   } = await import("@/lib/milestones/queries"));
 });
 
@@ -496,29 +494,4 @@ test("listDeliverables omits the visibility clause when unfiltered", async () =>
   const { where } = argsOf(deliverable.findMany);
   assert.deepEqual(where, { clientRelationshipId: "rel-1" });
   assert.ok(!("visibility" in where));
-});
-
-test("createDeliverable defaults visibility to CLIENT and type to LINK", async () => {
-  deliverable.create.mock.mockImplementation(async () => ({ id: "del-1" }));
-
-  await createDeliverable({
-    clientRelationshipId: "rel-1",
-    label: "Staging link",
-  });
-
-  const { data } = argsOf(deliverable.create);
-  assert.equal(data.visibility, "CLIENT");
-  assert.equal(data.type, "LINK");
-});
-
-test("createDeliverable keeps an explicit ADMIN_ONLY visibility", async () => {
-  deliverable.create.mock.mockImplementation(async () => ({ id: "del-2" }));
-
-  await createDeliverable({
-    clientRelationshipId: "rel-1",
-    label: "Internal audit notes",
-    visibility: "ADMIN_ONLY",
-  });
-
-  assert.equal(argsOf(deliverable.create).data.visibility, "ADMIN_ONLY");
 });

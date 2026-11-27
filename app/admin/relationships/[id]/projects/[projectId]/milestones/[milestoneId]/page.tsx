@@ -7,7 +7,6 @@ import { WorkPageHead } from "@/components/admin/work/Crumbs";
 import {
   firstName,
   formatLongDay,
-  formatShortDay,
   gateWithAmount,
 } from "@/components/admin/work/format";
 import {
@@ -20,7 +19,8 @@ import { shortDate } from "@/lib/admin/format";
 import { WAIT_LATE_AFTER_DAYS, elapsedDays } from "@/lib/admin/steps";
 import { requireAdminForPage } from "@/lib/auth/require-admin";
 import { getProject } from "@/lib/client-work/queries";
-import { getMilestone, listMilestones } from "@/lib/milestones/queries";
+import { formatInstantDay } from "@/lib/dates/calendar";
+import { getMilestone, getMilestoneNumbering } from "@/lib/milestones/queries";
 import { getPaymentGate } from "@/lib/payment-gates/queries";
 import { formatPaymentGateAmount } from "@/lib/payment-gates/types";
 import { reminderCoolingDown, reminderLine } from "@/lib/reminders";
@@ -41,21 +41,14 @@ export default async function MilestoneDetailPage({
   await requireAdminForPage();
 
   const { id, projectId, milestoneId } = await params;
-  const [relationship, project] = await Promise.all([
+  const [relationship, project, milestone, numbering] = await Promise.all([
     getRelationshipHeader(id),
     getProject(id, projectId),
-  ]);
-
-  if (!relationship || !project) {
-    notFound();
-  }
-
-  const [milestone, projectMilestones] = await Promise.all([
     getMilestone(milestoneId, id),
-    listMilestones(id, { projectId }),
+    getMilestoneNumbering(id, projectId),
   ]);
 
-  if (!milestone || milestone.project.id !== projectId) {
+  if (!relationship || !project || !milestone || milestone.project.id !== projectId) {
     notFound();
   }
 
@@ -69,11 +62,10 @@ export default async function MilestoneDetailPage({
   // "Milestone 3 of 4" (A13) uses the stored number. A deleted milestone
   // leaves a gap, and "5 of 4" would read wrong, so the count is shown only
   // while the project's numbers run 1 to the count with none missing.
-  const total = projectMilestones.length;
-  const unbroken = projectMilestones.every((m) => m.number <= total);
-  const numberLabel = unbroken
-    ? `Milestone ${milestone.number} of ${total}`
-    : `Milestone ${milestone.number}`;
+  const numberLabel =
+    numbering.highest <= numbering.total
+      ? `Milestone ${milestone.number} of ${numbering.total}`
+      : `Milestone ${milestone.number}`;
   const client = firstName(relationship.primaryContactName) ?? relationship.name;
   const waitingOnClient =
     milestone.approvalRequired && milestone.status === "READY_FOR_REVIEW";
@@ -188,7 +180,7 @@ export default async function MilestoneDetailPage({
                       </td>
                       <td data-label="Added">
                         <span className="tab">
-                          {formatShortDay(deliverable.createdAt)}
+                          {formatInstantDay(deliverable.createdAt)}
                         </span>
                       </td>
                     </tr>
@@ -215,7 +207,7 @@ export default async function MilestoneDetailPage({
                       approval.action === "APPROVED" ? "approved" : "requested changes";
                     return (
                       <li key={approval.id}>
-                        <p className="lbl tab">{formatShortDay(approval.createdAt)}</p>
+                        <p className="lbl tab">{formatInstantDay(approval.createdAt)}</p>
                         <p>
                           <strong>
                             {actor} {verb}

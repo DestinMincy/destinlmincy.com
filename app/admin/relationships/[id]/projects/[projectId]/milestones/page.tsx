@@ -23,19 +23,17 @@ export default async function MilestonesPage({ params }: MilestonesPageProps) {
   await requireAdminForPage();
 
   const { id, projectId } = await params;
-  const [relationship, project] = await Promise.all([
+  const [relationship, project, milestones, paymentGates] = await Promise.all([
     getRelationshipIdentity(id),
     getProject(id, projectId),
+    listMilestones(id, { projectId }),
+    listPaymentGates(id),
   ]);
 
   if (!relationship || !project) {
     notFound();
   }
 
-  const [milestones, paymentGates] = await Promise.all([
-    listMilestones(id, { projectId }),
-    listPaymentGates(id),
-  ]);
   const gates = new Map<string, GateSummary>(
     paymentGates.map((gate) => [gate.id, { label: gate.label, status: gate.status }]),
   );

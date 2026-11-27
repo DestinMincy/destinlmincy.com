@@ -3,11 +3,6 @@ import { formatPaymentGateAmount } from "@/lib/payment-gates/types";
 
 /** Display helpers for the work pages (A06 to A14). Dates are stored as UTC days. */
 
-/** "Oct 2" (tables). */
-export function formatShortDay(date: Date): string {
-  return formatCalendarDate(date);
-}
-
 /** "Sep 22, 2026" (detail panels). */
 export function formatLongDay(date: Date): string {
   return formatCalendarDate(date, "long");

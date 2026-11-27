@@ -6,7 +6,6 @@ import { after, test } from "node:test";
 import { prisma } from "@/lib/db/client";
 import {
   getApplicationSite,
-  getClientVisibleWork,
   getProject,
   getRelationshipIdentity,
 } from "./queries";
@@ -85,19 +84,10 @@ test("client work stays relationship-scoped and hides archived records", async (
   );
   assert.equal(await getProject(relationshipB.id, activeProject.id), null);
 
-  const summary = await getRelationshipIdentity(relationshipA.id);
-  assert.equal(summary?._count.applications, 1);
-  assert.equal(summary?._count.projects, 1);
-
-  const visible = await getClientVisibleWork(relationshipA.id);
-  assert.deepEqual(
-    visible.applications.map((application) => application.name),
-    ["Active site"],
-  );
-  assert.deepEqual(
-    visible.projects.map((project) => project.name),
-    ["Active project"],
-  );
+  assert.deepEqual(await getRelationshipIdentity(relationshipA.id), {
+    id: relationshipA.id,
+    name: "Unit 05 A",
+  });
 
   const invalidProjectName = "Contradictory asset project";
   const invalidResult = await createProjectForRelationship(relationshipA.id, {

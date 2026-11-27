@@ -4,17 +4,22 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { getAdminUser } from "@/lib/auth/require-admin";
+import { isPrismaError } from "@/lib/client-work/prisma-errors";
 import {
   createProjectForRelationship,
   updateProjectForRelationship,
+  type ProjectWriteInput,
 } from "@/lib/client-work/project-writes";
 import { dateInputToDate, parseApplicationSiteForm, parseProjectForm } from "@/lib/client-work/validation";
 import { prisma } from "@/lib/db/client";
 import type {
   ApplicationSiteFormState,
+  ApplicationSiteFormValues,
   ArchiveActionState,
   ProjectFormState,
+  ProjectFormValues,
 } from "@/lib/client-work/types";
+import type { Prisma } from "@/lib/generated/prisma/client";
 
 const NOT_AUTHORIZED = "You are not authorized to do that.";
 const SAVE_ERROR = "Something went wrong while saving. Try again.";
@@ -38,11 +43,28 @@ function revalidateClientWork(clientRelationshipId: string) {
   revalidatePath("/portal");
 }
 
-async function relationshipExists(clientRelationshipId: string) {
-  return prisma.clientRelationship.findUnique({
-    where: { id: clientRelationshipId },
-    select: { id: true },
-  });
+function applicationSiteData(values: ApplicationSiteFormValues) {
+  return {
+    name: values.name,
+    type: values.type,
+    productionUrl: values.productionUrl || null,
+    stagingUrl: values.stagingUrl || null,
+    repositoryUrl: values.repositoryUrl || null,
+    notes: values.notes || null,
+  } satisfies Prisma.ApplicationSiteUncheckedUpdateManyInput;
+}
+
+function projectWriteInput(values: ProjectFormValues): ProjectWriteInput {
+  return {
+    applicationSiteId: values.applicationSiteId,
+    name: values.name,
+    status: values.status,
+    summary: values.summary || null,
+    clientFacingDescription: values.clientFacingDescription || null,
+    createsNewAsset: values.createsNewAsset,
+    startDate: dateInputToDate(values.startDate),
+    targetDate: dateInputToDate(values.targetDate),
+  };
 }
 
 export async function createApplicationSiteAction(
@@ -62,7 +84,13 @@ export async function createApplicationSiteAction(
   }
 
   try {
-    if (!(await relationshipExists(clientRelationshipId))) {
+    await prisma.applicationSite.create({
+      data: { clientRelationshipId, ...applicationSiteData(values) },
+      select: { id: true },
+    });
+  } catch (error: unknown) {
+    // The relationship foreign key is what proves the relationship exists.
+    if (isPrismaError(error, "P2003")) {
       return {
         status: "error",
         values,
@@ -70,20 +98,6 @@ export async function createApplicationSiteAction(
         formError: "That relationship no longer exists.",
       };
     }
-
-    await prisma.applicationSite.create({
-      data: {
-        clientRelationshipId,
-        name: values.name,
-        type: values.type,
-        productionUrl: values.productionUrl || null,
-        stagingUrl: values.stagingUrl || null,
-        repositoryUrl: values.repositoryUrl || null,
-        notes: values.notes || null,
-      },
-      select: { id: true },
-    });
-  } catch (error: unknown) {
     console.error("Failed to create application/site", error);
     return { status: "error", values, errors: {}, formError: SAVE_ERROR };
   }
@@ -112,14 +126,7 @@ export async function updateApplicationSiteAction(
   try {
     const result = await prisma.applicationSite.updateMany({
       where: { id: applicationSiteId, clientRelationshipId },
-      data: {
-        name: values.name,
-        type: values.type,
-        productionUrl: values.productionUrl || null,
-        stagingUrl: values.stagingUrl || null,
-        repositoryUrl: values.repositoryUrl || null,
-        notes: values.notes || null,
-      },
+      data: applicationSiteData(values),
     });
 
     if (result.count === 0) {
@@ -191,16 +198,10 @@ export async function createProjectAction(
   }
 
   try {
-    const result = await createProjectForRelationship(clientRelationshipId, {
-      applicationSiteId: values.applicationSiteId,
-      name: values.name,
-      status: values.status,
-      summary: values.summary || null,
-      clientFacingDescription: values.clientFacingDescription || null,
-      createsNewAsset: values.createsNewAsset,
-      startDate: dateInputToDate(values.startDate),
-      targetDate: dateInputToDate(values.targetDate),
-    });
+    const result = await createProjectForRelationship(
+      clientRelationshipId,
+      projectWriteInput(values),
+    );
 
     if (result === "relationship-missing") {
       return {
@@ -266,16 +267,7 @@ export async function updateProjectAction(
     const result = await updateProjectForRelationship(
       clientRelationshipId,
       projectId,
-      {
-        applicationSiteId: values.applicationSiteId,
-        name: values.name,
-        status: values.status,
-        summary: values.summary || null,
-        clientFacingDescription: values.clientFacingDescription || null,
-        createsNewAsset: values.createsNewAsset,
-        startDate: dateInputToDate(values.startDate),
-        targetDate: dateInputToDate(values.targetDate),
-      },
+      projectWriteInput(values),
     );
 
     if (result === "project-missing") {

@@ -145,7 +145,46 @@ test("a slug that keeps colliding ends as a save error after three attempts", as
   assert.equal(clientRelationship.create.mock.callCount(), 3);
 });
 
-test("an attach that loses to a concurrent attach says the person is already attached", async () => {
+test("the slug is picked from one lookup over every candidate", async () => {
+  clientRelationship.findMany.mock.mockImplementation(async () => [
+    { slug: "acme-co" },
+    { slug: "acme-co-2" },
+  ]);
+  clientRelationship.create.mock.mockImplementation(async () => ({ id: "rel-3" }));
+
+  await assert.rejects(
+    createRelationshipAction(
+      { status: "idle", values: EMPTY_RELATIONSHIP_FORM_VALUES, errors: {} },
+      form({ name: "Acme Co", lifecycle: "LEAD" }),
+    ),
+    /REDIRECT/,
+  );
+
+  assert.equal(clientRelationship.findMany.mock.callCount(), 1);
+  const candidates = (argsOf(clientRelationship.findMany).where.slug as { in: string[] }).in;
+  assert.equal(candidates.length, 100);
+  assert.deepEqual(candidates.slice(0, 3), ["acme-co", "acme-co-2", "acme-co-3"]);
+  assert.equal(argsOf(clientRelationship.create).data.slug, "acme-co-3");
+});
+
+test("a suffixed slug candidate never exceeds the slug length limit", async () => {
+  clientRelationship.create.mock.mockImplementation(async () => ({ id: "rel-4" }));
+
+  await assert.rejects(
+    createRelationshipAction(
+      { status: "idle", values: EMPTY_RELATIONSHIP_FORM_VALUES, errors: {} },
+      form({ name: "a".repeat(100), lifecycle: "LEAD" }),
+    ),
+    /REDIRECT/,
+  );
+
+  const candidates = (argsOf(clientRelationship.findMany).where.slug as { in: string[] }).in;
+  assert.ok(candidates.every((candidate) => candidate.length <= 64));
+  assert.equal(candidates[99], `${"a".repeat(60)}-100`);
+});
+
+/** Clerk knows this email as a verified account. */
+function existingClerkUser() {
   getUserList.mock.mockImplementation(async () => ({
     data: [
       {
@@ -158,7 +197,68 @@ test("an attach that loses to a concurrent attach says the person is already att
       },
     ],
   }));
-  clientRelationship.findUnique.mock.mockImplementation(async () => ({ id: "rel-1" }));
+}
+
+test("attaching to a relationship that no longer exists says so", async () => {
+  existingClerkUser();
+  $transaction.mock.mockImplementation(async () => {
+    throw new Prisma.PrismaClientKnownRequestError(
+      "Foreign key constraint violated on the constraint: `client_users_clientRelationshipId_fkey`",
+      {
+        code: "P2003",
+        clientVersion: "7.10.0",
+        meta: {
+          modelName: "ClientUser",
+          driverAdapterError: {
+            name: "DriverAdapterError",
+            cause: {
+              kind: "ForeignKeyConstraintViolation",
+              constraint: { index: "client_users_clientRelationshipId_fkey" },
+            },
+          },
+        },
+      },
+    );
+  });
+
+  const state = await attachClientUserAction(
+    "rel-gone",
+    ATTACH_IDLE,
+    form({ email: "sam@example.com" }),
+  );
+
+  assert.equal(state.formError, "That relationship no longer exists.");
+  assert.equal(clientRelationship.findUnique.mock.callCount(), 0);
+});
+
+test("nobody is invited to a relationship that no longer exists", async () => {
+  const state = await attachClientUserAction(
+    "rel-gone",
+    ATTACH_IDLE,
+    form({ email: "new@example.com" }),
+  );
+
+  assert.equal(state.formError, "That relationship no longer exists.");
+  assert.equal(createInvitation.mock.callCount(), 0);
+});
+
+test("an email that already has an open invitation is not invited again", async () => {
+  clientRelationship.findUnique.mock.mockImplementation(async () => ({
+    users: [{ id: "cu-1" }],
+  }));
+
+  const state = await attachClientUserAction(
+    "rel-1",
+    ATTACH_IDLE,
+    form({ email: "new@example.com" }),
+  );
+
+  assert.equal(state.errors.email, "That email already has an invitation.");
+  assert.equal(createInvitation.mock.callCount(), 0);
+});
+
+test("an attach that loses to a concurrent attach says the person is already attached", async () => {
+  existingClerkUser();
   $transaction.mock.mockImplementation(async () => {
     throw uniqueViolation("client_users_clientRelationshipId_clerkUserId_key");
   });
@@ -177,7 +277,7 @@ test("an attach that loses to a concurrent attach says the person is already att
 });
 
 test("an invitation whose row cannot be saved is revoked", async () => {
-  clientRelationship.findUnique.mock.mockImplementation(async () => ({ id: "rel-1" }));
+  clientRelationship.findUnique.mock.mockImplementation(async () => ({ users: [] }));
   clientUser.create.mock.mockImplementation(async () => {
     throw new Error("connection lost");
   });
@@ -194,7 +294,7 @@ test("an invitation whose row cannot be saved is revoked", async () => {
 });
 
 test("a failed revoke still reports the save error", async () => {
-  clientRelationship.findUnique.mock.mockImplementation(async () => ({ id: "rel-1" }));
+  clientRelationship.findUnique.mock.mockImplementation(async () => ({ users: [] }));
   clientUser.create.mock.mockImplementation(async () => {
     throw new Error("connection lost");
   });
@@ -213,7 +313,7 @@ test("a failed revoke still reports the save error", async () => {
 });
 
 test("a saved invitation is not revoked", async () => {
-  clientRelationship.findUnique.mock.mockImplementation(async () => ({ id: "rel-1" }));
+  clientRelationship.findUnique.mock.mockImplementation(async () => ({ users: [] }));
   clientUser.create.mock.mockImplementation(async () => ({ id: "cu-1" }));
 
   const state = await attachClientUserAction(

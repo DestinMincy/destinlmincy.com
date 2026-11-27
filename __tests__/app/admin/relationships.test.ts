@@ -40,12 +40,13 @@ const notFound = mock.fn((): never => {
 });
 
 const listClientRelationships = mock.fn(async () => [] as unknown[]);
+const countClientRelationships = mock.fn(async () => ({ total: 0, unarchived: 0 }));
 
 neutraliseServerOnly();
 mockPackage("@clerk/nextjs/server", { auth, currentUser });
 mockPackage("next/navigation", { redirect, notFound });
 mock.module("@/lib/relationships/queries", {
-  namedExports: { listClientRelationships },
+  namedExports: { listClientRelationships, countClientRelationships },
 });
 // Node cannot load stylesheets; the page imports its own for Next to bundle.
 mock.module("@/app/styles/admin-a.css", { namedExports: {} });

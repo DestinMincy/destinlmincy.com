@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { ProjectStatusBadge } from "@/components/admin/ClientWorkStatusBadge";
-import { formatShortDay } from "@/components/admin/work/format";
+import { formatCalendarDate } from "@/lib/dates/calendar";
 import { listAllProjects } from "@/lib/admin/lists";
 import { requireAdminForPage } from "@/lib/auth/require-admin";
 
@@ -71,7 +71,7 @@ export default async function AllProjectsPage() {
                   </td>
                   <td data-label="Target">
                     {project.targetDate ? (
-                      <span className="tab">{formatShortDay(project.targetDate)}</span>
+                      <span className="tab">{formatCalendarDate(project.targetDate)}</span>
                     ) : (
                       <span className="al-none">Not set</span>
                     )}

@@ -31,19 +31,15 @@ export default async function EditProjectPage({
 }: EditProjectPageProps) {
   await requireAdminForPage();
   const { id, projectId } = await params;
-  const [relationship, project] = await Promise.all([
+  const [relationship, project, applicationSites] = await Promise.all([
     getRelationshipIdentity(id),
     getProject(id, projectId),
+    listApplicationSiteOptions(id, projectId),
   ]);
 
   if (!relationship || !project) {
     notFound();
   }
-
-  const applicationSites = await listApplicationSiteOptions(
-    id,
-    project.applicationSiteId,
-  );
 
   const base = `/admin/relationships/${id}`;
   const projectHref = `${base}/projects/${project.id}`;

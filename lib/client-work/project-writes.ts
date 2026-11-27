@@ -1,3 +1,4 @@
+import type { Prisma } from "@/lib/generated/prisma/client";
 import type { ProjectStatus } from "@/lib/generated/prisma/enums";
 import { retryWriteConflict } from "@/lib/client-work/retry";
 import { projectStatusStartsWork } from "@/lib/client-work/types";
@@ -13,6 +14,14 @@ export interface ProjectWriteInput {
   createsNewAsset: boolean;
   startDate: Date | null;
   targetDate: Date | null;
+}
+
+/** The project columns a create and an update both write. */
+function projectData(input: ProjectWriteInput) {
+  return {
+    ...input,
+    applicationSiteId: input.applicationSiteId || null,
+  } satisfies Pick<Prisma.ProjectUncheckedUpdateManyInput, keyof ProjectWriteInput>;
 }
 
 export type ProjectWriteResult =
@@ -117,17 +126,7 @@ export async function createProjectForRelationship(
       }
 
       await transaction.project.create({
-        data: {
-          clientRelationshipId,
-          applicationSiteId: input.applicationSiteId || null,
-          name: input.name,
-          status: input.status,
-          summary: input.summary,
-          clientFacingDescription: input.clientFacingDescription,
-          createsNewAsset: input.createsNewAsset,
-          startDate: input.startDate,
-          targetDate: input.targetDate,
-        },
+        data: { clientRelationshipId, ...projectData(input) },
         select: { id: true },
       });
 
@@ -178,16 +177,7 @@ export async function updateProjectForRelationship(
 
       const result = await transaction.project.updateMany({
         where: { id: projectId, clientRelationshipId },
-        data: {
-          applicationSiteId: input.applicationSiteId || null,
-          name: input.name,
-          status: input.status,
-          summary: input.summary,
-          clientFacingDescription: input.clientFacingDescription,
-          createsNewAsset: input.createsNewAsset,
-          startDate: input.startDate,
-          targetDate: input.targetDate,
-        },
+        data: projectData(input),
       });
 
       return result.count === 0 ? "project-missing" : "saved";

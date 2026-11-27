@@ -22,11 +22,6 @@ export const LIFECYCLE_LABELS: Record<ClientRelationshipLifecycle, string> = {
   ARCHIVED: "Archived",
 };
 
-/**
- * Semantic status-dot tone per lifecycle state. Maps to CSS custom
- * properties only (no hardcoded colors), matching the token system.
- */
-
 export interface RelationshipFormValues {
   name: string;
   legalName: string;
@@ -56,12 +51,6 @@ export interface RelationshipFormState {
   formError?: string;
 }
 
-export const IDLE_RELATIONSHIP_FORM_STATE: RelationshipFormState = {
-  status: "idle",
-  values: EMPTY_RELATIONSHIP_FORM_VALUES,
-  errors: {},
-} as const;
-
 export interface AttachClientUserFormState {
   status: "idle" | "error";
   email: string;
@@ -71,19 +60,9 @@ export interface AttachClientUserFormState {
   formError?: string;
 }
 
-export const IDLE_ATTACH_CLIENT_USER_STATE: AttachClientUserFormState = {
-  status: "idle",
-  email: "",
-  errors: {},
-} as const;
-
 /** Minimal state for single-purpose actions (lifecycle update, removal). */
 export interface SimpleActionState {
   status: "idle" | "error";
   lifecycle?: ClientRelationshipLifecycle;
   error?: string;
 }
-
-export const IDLE_SIMPLE_ACTION_STATE: SimpleActionState = {
-  status: "idle",
-} as const;
