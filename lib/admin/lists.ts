@@ -1,6 +1,7 @@
-import { sumAmounts } from "@/lib/admin/steps";
-import { businessMonthStart } from "@/lib/dates/calendar";
+import { DAY_MS } from "@/lib/admin/steps";
+import { businessMonthStart, businessToday } from "@/lib/dates/calendar";
 import { prisma } from "@/lib/db/client";
+import type { Prisma } from "@/lib/generated/prisma/client";
 import type {
   ContractStatus,
   MilestoneStatus,
@@ -9,7 +10,7 @@ import type {
   SubscriptionReferenceStatus,
   SubscriptionInterval,
 } from "@/lib/generated/prisma/enums";
-import { isPaymentGateOverdue } from "@/lib/payment-gates/types";
+import { formatPaymentGateAmount, isPaymentGateOverdue } from "@/lib/payment-gates/types";
 
 /**
  * Cross-client lists (Unit 17 R7, boards A24 to A27): read-only views over the
@@ -196,37 +197,64 @@ function paymentRank(row: PaymentListRow): number {
   }
 }
 
+/**
+ * Payment gate amounts summed per currency by the database (exact decimals,
+ * no float sums), as "$1,500.00" or "$1,500.00 + €200.00". Null when nothing
+ * with an amount matches. Today and A26 share it.
+ */
+export async function gateTotal(where: Prisma.PaymentGateWhereInput): Promise<string | null> {
+  const groups = await prisma.paymentGate.groupBy({
+    by: ["currency"],
+    where,
+    _sum: { amount: true },
+    orderBy: { currency: "asc" },
+  });
+  const parts = groups.flatMap((g) => formatPaymentGateAmount(g._sum.amount, g.currency) ?? []);
+  return parts.length > 0 ? parts.join(" + ") : null;
+}
+
+/** A26 lists paid and waived payments for this long after their last change. */
+export const SETTLED_PAYMENT_LIST_DAYS = 90;
+
+/**
+ * A26: every unpaid payment, plus the paid and waived ones last changed in
+ * the past `SETTLED_PAYMENT_LIST_DAYS` days (older ones stay on the client's
+ * own Payments page). The totals come from the database over every gate.
+ */
 export async function listAllPayments(
   now: Date = new Date(),
 ): Promise<{ rows: PaymentListRow[]; totals: PaymentTotals }> {
-  const monthStart = businessMonthStart(now);
-  const gates = await prisma.paymentGate.findMany({
-    select: {
-      id: true,
-      label: true,
-      status: true,
-      amount: true,
-      currency: true,
-      dueDate: true,
-      stripeUrl: true,
-      lastReminderAt: true,
-      paidAt: true,
-      clientRelationship: { select: { id: true, name: true } },
-    },
-  });
+  const [gates, outstanding, overdue, paidThisMonth] = await Promise.all([
+    prisma.paymentGate.findMany({
+      where: {
+        OR: [
+          { status: { in: ["PENDING", "ATTACHED"] } },
+          { updatedAt: { gte: new Date(now.getTime() - SETTLED_PAYMENT_LIST_DAYS * DAY_MS) } },
+        ],
+      },
+      select: {
+        id: true,
+        label: true,
+        status: true,
+        amount: true,
+        currency: true,
+        dueDate: true,
+        stripeUrl: true,
+        lastReminderAt: true,
+        clientRelationship: { select: { id: true, name: true } },
+      },
+    }),
+    gateTotal({ status: "ATTACHED" }),
+    // The overdue rule (isPaymentGateOverdue) as a query: unpaid, due day ended in New York.
+    gateTotal({ status: { in: ["PENDING", "ATTACHED"] }, dueDate: { lt: businessToday(now) } }),
+    gateTotal({ status: "PAID", paidAt: { gte: businessMonthStart(now) } }),
+  ]);
 
   const rows: PaymentListRow[] = gates
-    .map((g) => ({
-      id: g.id,
-      label: g.label,
-      status: g.status,
-      amount: g.amount,
-      currency: g.currency,
-      dueDate: g.dueDate,
+    .map(({ clientRelationship, ...g }) => ({
+      ...g,
       overdue: isPaymentGateOverdue(g, now),
-      stripeUrl: g.stripeUrl,
-      lastReminderAt: g.lastReminderAt,
-      relationship: g.clientRelationship,
+      relationship: clientRelationship,
     }))
     .sort(
       (a, b) =>
@@ -235,18 +263,7 @@ export async function listAllPayments(
         a.label.localeCompare(b.label),
     );
 
-  return {
-    rows,
-    totals: {
-      outstanding: sumAmounts(gates.filter((g) => g.status === "ATTACHED")),
-      overdue: sumAmounts(rows.filter((r) => r.overdue)),
-      paidThisMonth: sumAmounts(
-        gates.filter(
-          (g) => g.status === "PAID" && g.paidAt !== null && g.paidAt >= monthStart,
-        ),
-      ),
-    },
-  };
+  return { rows, totals: { outstanding, overdue, paidThisMonth } };
 }
 
 // ── A27 Subscriptions ───────────────────────────────────────────────────
@@ -289,17 +306,7 @@ export async function listAllSubscriptions(): Promise<SubscriptionListRow[]> {
   });
 
   return subscriptions
-    .map((s) => ({
-      id: s.id,
-      serviceType: s.serviceType,
-      status: s.status,
-      currentPeriodEndsAt: s.currentPeriodEndsAt,
-      amountCents: s.amountCents,
-      currency: s.currency,
-      billingInterval: s.billingInterval,
-      cancelAtPeriodEnd: s.cancelAtPeriodEnd,
-      relationship: s.clientRelationship,
-    }))
+    .map(({ clientRelationship, ...s }) => ({ ...s, relationship: clientRelationship }))
     .sort(
       (a, b) =>
         SUBSCRIPTION_RANK[a.status] - SUBSCRIPTION_RANK[b.status] ||

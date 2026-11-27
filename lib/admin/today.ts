@@ -1,4 +1,5 @@
-import { STEP_SOURCE_SELECT, deriveSteps, sumAmounts } from "@/lib/admin/steps";
+import { gateTotal } from "@/lib/admin/lists";
+import { DAY_MS, STEP_SOURCE_SELECT, deriveSteps } from "@/lib/admin/steps";
 import type { ClientStep, YourStep } from "@/lib/admin/steps";
 import { getStripeConnection } from "@/lib/billing/stripe-status";
 import type { StripeConnection } from "@/lib/billing/stripe-status";
@@ -19,8 +20,6 @@ export const PIPELINE_STAGES: ClientRelationshipLifecycle[] = [
   "PAUSED",
   "COMPLETED",
 ];
-
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 export interface TodayData {
   waitingOnYou: YourStep[];
@@ -54,21 +53,15 @@ export async function getTodayData(now: Date = new Date()): Promise<TodayData> {
   // Seven days starting today: the end is exclusive.
   const weekEnd = new Date(today.getTime() + 7 * DAY_MS);
 
-  const [relationships, lifecycleGroups, attached, paid, pastDue, due, signals, stripe] =
+  const [relationships, lifecycleGroups, outstanding, paidThisMonth, pastDue, due, signals, stripe] =
     await Promise.all([
       prisma.clientRelationship.findMany({
         where: { lifecycle: { not: "ARCHIVED" } },
         select: STEP_SOURCE_SELECT,
       }),
       prisma.clientRelationship.groupBy({ by: ["lifecycle"], _count: { _all: true } }),
-      prisma.paymentGate.findMany({
-        where: { status: "ATTACHED" },
-        select: { amount: true, currency: true },
-      }),
-      prisma.paymentGate.findMany({
-        where: { status: "PAID", paidAt: { gte: monthStart } },
-        select: { amount: true, currency: true },
-      }),
+      gateTotal({ status: "ATTACHED" }),
+      gateTotal({ status: "PAID", paidAt: { gte: monthStart } }),
       prisma.subscriptionReference.findMany({
         where: { status: "PAST_DUE" },
         select: { clientRelationshipId: true },
@@ -107,8 +100,8 @@ export async function getTodayData(now: Date = new Date()): Promise<TodayData> {
     waitingOnClients,
     pipeline: PIPELINE_STAGES.map((lifecycle) => ({ lifecycle, count: counts.get(lifecycle) ?? 0 })),
     money: {
-      outstanding: sumAmounts(attached),
-      paidThisMonth: sumAmounts(paid),
+      outstanding,
+      paidThisMonth,
       pastDueSubscriptions: pastDue.length,
       pastDueRelationshipId: pastDueRelationships.size === 1 ? [...pastDueRelationships][0] : null,
     },

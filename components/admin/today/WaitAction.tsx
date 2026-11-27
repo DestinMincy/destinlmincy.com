@@ -1,6 +1,6 @@
 import { ReminderButton } from "@/components/admin/ReminderButton";
-import { ResendContractButton } from "@/components/admin/ResendContractButton";
-import { stepResentRecently } from "@/lib/admin/steps";
+import type { ReminderButtonProps } from "@/components/admin/ReminderButton";
+import { stepItemId, stepResentRecently } from "@/lib/admin/steps";
 import type { ClientStep } from "@/lib/admin/steps";
 
 interface WaitActionProps {
@@ -10,6 +10,12 @@ interface WaitActionProps {
   className?: string;
 }
 
+const BUTTON: Record<ClientStep["kind"], Pick<ReminderButtonProps, "kind" | "label" | "variant">> = {
+  "contract-signing": { kind: "contract", label: "Resend" },
+  "gate-unpaid": { kind: "payment", label: "Send reminder" },
+  "milestone-review": { kind: "milestone", label: "Nudge", variant: "quiet" },
+};
+
 /**
  * The action cell of a "waiting on the client" row (A01, A04): contract
  * Resend (DocuSign), payment "Send reminder" and milestone "Nudge" (email,
@@ -17,39 +23,13 @@ interface WaitActionProps {
  * reminder; the server actions enforce the same window.
  */
 export function WaitAction({ step, now, className }: WaitActionProps) {
-  const resentRecently = stepResentRecently(step, now);
-  switch (step.kind) {
-    case "contract-signing":
-      return (
-        <ResendContractButton
-          clientRelationshipId={step.relationshipId}
-          contractId={step.contractId}
-          resentRecently={resentRecently}
-          className={className}
-        />
-      );
-    case "gate-unpaid":
-      return (
-        <ReminderButton
-          kind="payment"
-          clientRelationshipId={step.relationshipId}
-          itemId={step.gateId}
-          label="Send reminder"
-          resentRecently={resentRecently}
-          className={className}
-        />
-      );
-    case "milestone-review":
-      return (
-        <ReminderButton
-          kind="milestone"
-          clientRelationshipId={step.relationshipId}
-          itemId={step.milestoneId}
-          label="Nudge"
-          variant="quiet"
-          resentRecently={resentRecently}
-          className={className}
-        />
-      );
-  }
+  return (
+    <ReminderButton
+      {...BUTTON[step.kind]}
+      clientRelationshipId={step.relationshipId}
+      itemId={stepItemId(step)}
+      resentRecently={stepResentRecently(step, now)}
+      className={className}
+    />
+  );
 }

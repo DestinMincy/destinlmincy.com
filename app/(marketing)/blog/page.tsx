@@ -2,10 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import "@/app/styles/marketing-c.css";
-import { getAllPosts } from "@/lib/blog";
+import { getAllPostsWithMinutes } from "@/lib/blog";
 import { site } from "@/lib/site";
 
-import { formatPostDate, readingMinutes } from "./post-meta";
+import { formatPostDate } from "./post-meta";
 
 export const metadata: Metadata = {
   title: "Notes",
@@ -25,7 +25,7 @@ export const dynamic = "force-dynamic";
 
 /** M08 Notes. Published notes from the database, newest first. */
 export default async function BlogIndexPage() {
-  const posts = await getAllPosts();
+  const posts = await getAllPostsWithMinutes();
 
   return (
     <>
@@ -58,7 +58,7 @@ export default async function BlogIndexPage() {
                     <h2 className="disp mn-row__title">{post.title}</h2>
                     <p className="mn-row__desc">{post.description}</p>
                   </div>
-                  <p className="lbl mn-row__time">{readingMinutes(post)} min read</p>
+                  <p className="lbl mn-row__time">{post.minutes} min read</p>
                 </Link>
               </li>
             ))}

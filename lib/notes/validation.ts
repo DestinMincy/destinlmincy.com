@@ -12,7 +12,7 @@ export const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 export type NoteFieldName = "title" | "slug" | "summary" | "body" | "tags" | "publishAt";
 
-/** The raw form values, echoed back so a failed save keeps what was typed. */
+/** The editor's field values (its `initialValues`). */
 export interface NoteFormValues {
   title: string;
   slug: string;
@@ -48,7 +48,6 @@ export interface NoteInput {
 export type NoteFieldErrors = Partial<Record<NoteFieldName, string>>;
 
 export interface ParsedNoteForm {
-  values: NoteFormValues;
   input: NoteInput;
   errors: NoteFieldErrors;
   formError?: string;
@@ -151,7 +150,6 @@ export function parseNoteForm(formData: FormData): ParsedNoteForm {
   }
 
   return {
-    values: { title, slug, summary, body, tags: tagsRaw, when, publishAt },
     input: {
       title,
       slug,

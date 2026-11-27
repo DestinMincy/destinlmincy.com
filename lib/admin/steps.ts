@@ -25,9 +25,13 @@ import { reminderCoolingDown, reminderLine } from "@/lib/reminders";
 /** The wait reads red once it is older than this many days. */
 export const WAIT_LATE_AFTER_DAYS = 14;
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+export const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** Prisma `select` for one relationship's step inputs. Plain object on purpose. */
+/**
+ * Prisma `select` for one relationship's step inputs. Plain object on purpose.
+ * Its `where` clauses do the filtering (no voided contracts, ATTACHED gates
+ * only, no approved or complete milestones); `deriveSteps` relies on that.
+ */
 export const STEP_SOURCE_SELECT = {
   id: true,
   name: true,
@@ -173,12 +177,7 @@ export function deriveSteps(rel: StepSource, now: Date = new Date()): Step[] {
 
   for (const m of rel.milestones) {
     const latest = m.approvals[0];
-    if (
-      latest?.action === "CHANGES_REQUESTED" &&
-      m.status !== "READY_FOR_REVIEW" &&
-      m.status !== "APPROVED" &&
-      m.status !== "COMPLETE"
-    ) {
+    if (latest?.action === "CHANGES_REQUESTED" && m.status !== "READY_FOR_REVIEW") {
       yours.push({
         ...base,
         on: "you",
@@ -204,15 +203,14 @@ export function deriveSteps(rel: StepSource, now: Date = new Date()): Step[] {
     }
   }
 
-  const liveContracts = rel.contracts.filter((c) => c.status !== "VOIDED");
-  if (rel.lifecycle === "CONTRACTED" && liveContracts.length === 0) {
+  if (rel.lifecycle === "CONTRACTED" && rel.contracts.length === 0) {
     yours.push({ ...base, on: "you", kind: "generate-contract" });
   }
   if (rel.lifecycle === "PROPOSAL") {
     yours.push({ ...base, on: "you", kind: "send-proposal" });
   }
 
-  for (const c of liveContracts) {
+  for (const c of rel.contracts) {
     if (c.status === "SENT_FOR_SIGNING") {
       theirs.push({
         ...base,
@@ -226,7 +224,6 @@ export function deriveSteps(rel: StepSource, now: Date = new Date()): Step[] {
   }
 
   for (const g of rel.paymentGates) {
-    if (g.status !== "ATTACHED") continue;
     theirs.push({
       ...base,
       on: "client",
@@ -248,10 +245,10 @@ export function deriveSteps(rel: StepSource, now: Date = new Date()): Step[] {
 
 /** Open balance: the ATTACHED gate amounts, summed per currency. */
 export function openBalance(rel: Pick<StepSource, "paymentGates">): string | null {
-  return sumAmounts(rel.paymentGates.filter((g) => g.status === "ATTACHED"));
+  return sumAmounts(rel.paymentGates);
 }
 
-export function sumAmounts(
+function sumAmounts(
   rows: { amount: { toString(): string } | null; currency: string }[],
 ): string | null {
   const totals = new Map<string, number>();
@@ -286,21 +283,29 @@ export function stepTitle(step: Step): string {
   }
 }
 
-/** A02 "Next step" column. */
+/** A02 "Next step" column: your own steps read as their title. */
 export function stepShort(step: Step): string {
   switch (step.kind) {
-    case "send-proposal":
-      return "Send proposal";
-    case "generate-contract":
-      return "Generate contract";
-    case "changes-requested":
-      return `Changes requested on “${step.title}”`;
     case "contract-signing":
       return "Sign contract";
     case "gate-unpaid":
       return step.isDeposit ? "Pay deposit" : `Pay ${step.label}`;
     case "milestone-review":
       return `Approve milestone ${step.number}`;
+    default:
+      return stepTitle(step);
+  }
+}
+
+/** The id of the contract, payment gate or milestone a client step waits on. */
+export function stepItemId(step: ClientStep): string {
+  switch (step.kind) {
+    case "contract-signing":
+      return step.contractId;
+    case "gate-unpaid":
+      return step.gateId;
+    case "milestone-review":
+      return step.milestoneId;
   }
 }
 

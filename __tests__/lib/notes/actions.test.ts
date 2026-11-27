@@ -171,11 +171,10 @@ test("a duplicate slug is a slug error, not a crash", async () => {
   assert.match(result.errors.slug ?? "", /already uses/);
 });
 
-test("validation errors come back with the typed values", async () => {
+test("validation errors come back without saving", async () => {
   const result = await saveNoteAction(null, IDLE, form({ ...VALID, summary: "", intent: "draft" }));
   assert.equal(result.status, "error");
   assert.ok(result.errors.summary);
-  assert.equal(result.values?.title, VALID.title);
   assert.equal(note.create.mock.calls.length, 0);
 });
 

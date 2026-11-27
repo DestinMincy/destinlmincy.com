@@ -36,7 +36,7 @@ export function relativeAge(date: Date, now: Date = new Date()): string {
 }
 
 /** First word of a contact name, for "Waiting on Sam". */
-export function firstName(name: string | null): string | null {
+export function firstName(name: string | null | undefined): string | null {
   const first = name?.trim().split(/\s+/)[0];
   return first ? first : null;
 }

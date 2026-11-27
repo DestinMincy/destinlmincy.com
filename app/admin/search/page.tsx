@@ -1,25 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { GATE_STATUS_LABEL, contractStatusPill } from "@/components/admin/contracts/format";
 import { LifecyclePill } from "@/components/admin/RelationshipHeader";
 import { SEARCH_MAX_LENGTH, searchAdmin } from "@/lib/admin/search";
 import { requireAdminForPage } from "@/lib/auth/require-admin";
-import type { ContractStatus } from "@/lib/generated/prisma/enums";
-import { PAYMENT_GATE_STATUS_LABELS } from "@/lib/payment-gates/types";
 
 import "@/app/styles/admin-a.css";
 
 export const metadata: Metadata = {
   title: "Search",
-};
-
-const CONTRACT_STATUS_LABELS: Record<ContractStatus, string> = {
-  DRAFT: "Draft",
-  GENERATED: "Generated",
-  SENT_FOR_SIGNING: "Out for signature",
-  CLIENT_SIGNED: "Client signed",
-  COMPLETE: "Signed",
-  VOIDED: "Voided",
 };
 
 export default async function AdminSearchPage({
@@ -130,7 +120,7 @@ export default async function AdminSearchPage({
                         </Link>
                       </td>
                       <td data-label="Client">{c.relationshipName}</td>
-                      <td data-label="Status">{CONTRACT_STATUS_LABELS[c.status]}</td>
+                      <td data-label="Status">{contractStatusPill(c.status, c.hasGeneratedPdf).label}</td>
                       <td data-label="Signer">{c.signerEmail || "None"}</td>
                     </tr>
                   ))}
@@ -166,7 +156,7 @@ export default async function AdminSearchPage({
                         </Link>
                       </td>
                       <td data-label="Client">{g.relationshipName}</td>
-                      <td data-label="Status">{PAYMENT_GATE_STATUS_LABELS[g.status]}</td>
+                      <td data-label="Status">{GATE_STATUS_LABEL[g.status]}</td>
                       <td data-label="Amount" className="num">
                         {g.amount ?? "None"}
                       </td>
