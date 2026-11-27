@@ -36,6 +36,7 @@ export async function searchAdmin(rawQuery: string) {
         id: true,
         title: true,
         status: true,
+        s3Key: true,
         signerEmail: true,
         clientRelationshipId: true,
         clientRelationship: { select: { name: true } },
@@ -65,6 +66,7 @@ export async function searchAdmin(rawQuery: string) {
     contracts: contracts.map((c) => ({
       id: c.id,
       status: c.status,
+      hasGeneratedPdf: c.s3Key != null,
       signerEmail: c.signerEmail,
       relationshipId: c.clientRelationshipId,
       relationshipName: c.clientRelationship.name,

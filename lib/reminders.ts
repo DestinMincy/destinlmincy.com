@@ -1,3 +1,5 @@
+import { businessDayKey, formatInstantDay } from "@/lib/dates/calendar";
+
 /**
  * The reminder rule behind admin Today's "Waiting on clients" (Unit 17 R6):
  * one Resend, Send reminder or Nudge per 24 hours, and the second line that
@@ -26,15 +28,10 @@ export interface ReminderState {
   lastReminderAt: Date | null;
 }
 
-const monthDay = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
-
-function sameDay(a: Date, b: Date): boolean {
-  return a.toDateString() === b.toDateString();
-}
-
 /**
  * "Resent today", or "Resent 2 times, last on Nov 15". Deposits and payment
  * gates read "Reminded ..." instead. Null when no reminder was ever sent.
+ * "Today" and the date are New York days, whatever zone the host runs in.
  */
 export function reminderLine(
   verb: "Resent" | "Reminded",
@@ -42,7 +39,7 @@ export function reminderLine(
   now: Date = new Date(),
 ): string | null {
   if (state.reminderCount < 1 || !state.lastReminderAt) return null;
-  if (sameDay(state.lastReminderAt, now)) return `${verb} today`;
+  if (businessDayKey(state.lastReminderAt) === businessDayKey(now)) return `${verb} today`;
   const times = state.reminderCount === 1 ? "1 time" : `${state.reminderCount} times`;
-  return `${verb} ${times}, last on ${monthDay.format(state.lastReminderAt)}`;
+  return `${verb} ${times}, last on ${formatInstantDay(state.lastReminderAt)}`;
 }

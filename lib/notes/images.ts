@@ -101,12 +101,14 @@ export function noteImageKeyFromName(name: string): string | null {
   return NAME_PATTERN.test(name) ? `${NOTE_IMAGE_KEY_PREFIX}${name}` : null;
 }
 
+const CONTENT_TYPE_BY_EXTENSION: Record<string, string> = Object.fromEntries(
+  Object.values(NOTE_IMAGE_TYPES).map((type) => [type.extension, type.contentType]),
+);
+
 /** The response content type for a name, from its extension. */
 export function noteImageContentType(name: string): string | null {
-  if (!NAME_PATTERN.test(name)) return null;
-  const extension = name.slice(name.lastIndexOf(".") + 1);
-  const match = Object.values(NOTE_IMAGE_TYPES).find((type) => type.extension === extension);
-  return match?.contentType ?? null;
+  const extension = NAME_PATTERN.exec(name)?.[1];
+  return extension ? CONTENT_TYPE_BY_EXTENSION[extension] : null;
 }
 
 export function noteImageUrl(name: string): string {

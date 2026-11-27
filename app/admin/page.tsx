@@ -9,6 +9,7 @@ import {
   formatDays,
   isWaitLate,
   stepHref,
+  stepItemId,
   stepReminderLine,
   stepTitle,
 } from "@/lib/admin/steps";
@@ -120,9 +121,8 @@ export default async function AdminTodayPage() {
                 const days = elapsedDays(step.since, now);
                 const late = isWaitLate(step, now);
                 const reminded = stepReminderLine(step, now);
-                const who = step.kind === "milestone-review" ? step.milestoneId : step.kind === "gate-unpaid" ? step.gateId : step.contractId;
                 return (
-                  <li key={`${step.kind}-${who}`} className="at-row at-row--wait">
+                  <li key={`${step.kind}-${stepItemId(step)}`} className="at-row at-row--wait">
                     <div className="at-row__text">
                       <p className="at-row__title">
                         <Link href={stepHref(step)}>{stepTitle(step)}</Link>

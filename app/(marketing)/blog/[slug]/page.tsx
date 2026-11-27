@@ -6,7 +6,7 @@ import "@/app/styles/marketing-c.css";
 import { getAllPosts, getPostBySlug } from "@/lib/blog";
 import { site } from "@/lib/site";
 
-import { formatPostDate, readingMinutes, shortTitle } from "../post-meta";
+import { formatPostDate, shortTitle } from "../post-meta";
 
 interface BlogPostPageProps {
   params: Promise<{ slug: string }>;
@@ -52,7 +52,7 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
     notFound();
   }
 
-  // Posts are newest first: "Previous" is the next-older post.
+  // Summaries only (no bodies). Posts are newest first: "Previous" is the next-older post.
   const posts = await getAllPosts();
   const index = posts.findIndex((p) => p.slug === post.slug);
   const older = index >= 0 ? posts[index + 1] : undefined;
@@ -86,14 +86,14 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
             <p className="mn-byline__name">Destin L Mincy</p>
             <p className="lbl tab">
               <time dateTime={post.date}>{formatPostDate(post.date)}</time>,{" "}
-              {readingMinutes(post)} min read
+              {post.minutes} min read
             </p>
           </div>
         </div>
 
         <div
           className="mn-prose"
-          dangerouslySetInnerHTML={{ __html: post.contentHtml ?? "" }}
+          dangerouslySetInnerHTML={{ __html: post.contentHtml }}
         />
 
         <div className="mn-art__foot">

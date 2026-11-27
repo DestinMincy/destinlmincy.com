@@ -2,16 +2,26 @@
 
 import { useActionState } from "react";
 
+import { resendContractAction } from "@/lib/contracts/actions";
 import type { ReminderState } from "@/lib/notifications/reminders";
 import { nudgeMilestoneAction, sendPaymentReminderAction } from "@/lib/notifications/reminders";
 
-interface ReminderButtonProps {
-  /** "payment": Send reminder on an unpaid invoice. "milestone": Nudge on a review. */
-  kind: "payment" | "milestone";
+const ACTIONS = {
+  contract: resendContractAction,
+  payment: sendPaymentReminderAction,
+  milestone: nudgeMilestoneAction,
+};
+
+export interface ReminderButtonProps {
+  /**
+   * "contract": Resend the DocuSign envelope. "payment": Send reminder on an
+   * unpaid invoice. "milestone": Nudge on a review.
+   */
+  kind: keyof typeof ACTIONS;
   clientRelationshipId: string;
-  /** The payment gate id or the milestone id. */
+  /** The contract id, the payment gate id or the milestone id. */
   itemId: string;
-  /** Button text from the board: "Send reminder", "Nudge", "Send a nudge". */
+  /** Button text from the board: "Resend", "Send reminder", "Nudge", "Send a nudge". */
   label: string;
   /** A reminder went out less than 24 hours ago (the server enforces it too). */
   resentRecently: boolean;
@@ -21,9 +31,9 @@ interface ReminderButtonProps {
 }
 
 /**
- * Payment "Send reminder" and milestone "Nudge" (Unit 17 R9): emails the
- * client users, then reads as a disabled "Resent" for 24 hours, the same as
- * the contract Resend.
+ * Contract "Resend" (the DocuSign envelope again), payment "Send reminder"
+ * and milestone "Nudge" (Unit 17 R9, an email to the client users). Each then
+ * reads as a disabled "Resent" for 24 hours.
  */
 export function ReminderButton({
   kind,
@@ -34,9 +44,8 @@ export function ReminderButton({
   variant = "secondary",
   className,
 }: ReminderButtonProps) {
-  const action = kind === "payment" ? sendPaymentReminderAction : nudgeMilestoneAction;
   const [state, formAction, isPending] = useActionState<ReminderState, FormData>(
-    action.bind(null, clientRelationshipId, itemId),
+    ACTIONS[kind].bind(null, clientRelationshipId, itemId),
     { status: "idle" },
   );
 

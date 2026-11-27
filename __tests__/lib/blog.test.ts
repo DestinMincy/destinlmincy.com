@@ -11,6 +11,7 @@ mock.module("@/lib/db/client", { namedExports: { prisma: { note } } });
 
 type Blog = typeof import("@/lib/blog");
 let getAllPosts: Blog["getAllPosts"];
+let getAllPostsWithMinutes: Blog["getAllPostsWithMinutes"];
 let getPostBySlug: Blog["getPostBySlug"];
 let renderMarkdown: Blog["renderMarkdown"];
 
@@ -24,7 +25,7 @@ const ROW = {
 };
 
 before(async () => {
-  ({ getAllPosts, getPostBySlug, renderMarkdown } = await import("@/lib/blog"));
+  ({ getAllPosts, getAllPostsWithMinutes, getPostBySlug, renderMarkdown } = await import("@/lib/blog"));
 });
 
 beforeEach(() => {
@@ -57,9 +58,11 @@ test("getPostBySlug reads only a published note whose publishedAt has passed", a
   assert.equal(post.title, ROW.title);
   assert.equal(post.description, ROW.summary);
   assert.equal(post.date, "2026-06-15");
+  assert.equal(post.publishedAt, ROW.publishedAt);
+  assert.equal(post.minutes, 1);
   assert.deepEqual(post.tags, ["ai-agents", "business"]);
-  assert.match(post.contentHtml ?? "", /<h2>What a chatbot is not<\/h2>/);
-  assert.match(post.contentHtml ?? "", /<p>Intro paragraph\.<\/p>/);
+  assert.match(post.contentHtml, /<h2>What a chatbot is not<\/h2>/);
+  assert.match(post.contentHtml, /<p>Intro paragraph\.<\/p>/);
 });
 
 test("getPostBySlug returns null when no public note matches", async () => {
@@ -68,16 +71,17 @@ test("getPostBySlug returns null when no public note matches", async () => {
 });
 
 test("getPostBySlug refuses unsafe slugs without querying", async () => {
-  for (const slug of ["../../README", "../README", "/etc/passwd", "", "a b", "a--"]) {
+  for (const slug of ["../../README", "../README", "/etc/passwd", "", "a b", "a--", "A_b"]) {
     assert.equal(await getPostBySlug(slug), null, `${JSON.stringify(slug)} should be refused`);
   }
   assert.equal(note.findFirst.mock.calls.length, 0);
 });
 
-test("getAllPosts lists public notes newest first", async () => {
+test("getAllPosts lists public notes newest first, without reading or rendering a body", async () => {
+  const { body: _body, ...SUMMARY } = ROW;
   note.findMany.mock.mockImplementation(async () => [
-    ROW,
-    { ...ROW, slug: "introducing-elatum", publishedAt: new Date("2026-05-01T12:00:00Z"), tags: [] },
+    SUMMARY,
+    { ...SUMMARY, slug: "introducing-elatum", publishedAt: new Date("2026-05-01T12:00:00Z"), tags: [] },
   ]);
   const start = Date.now();
   const posts = await getAllPosts();
@@ -89,6 +93,14 @@ test("getAllPosts lists public notes newest first", async () => {
     publishedAt: "<now>",
   });
   assert.deepEqual(args.orderBy, [{ publishedAt: "desc" }, { slug: "asc" }]);
+  assert.deepEqual(args.select, {
+    slug: true,
+    title: true,
+    summary: true,
+    tags: true,
+    publishedAt: true,
+  });
+  assert.ok(!("contentHtml" in posts[0]));
 
   assert.deepEqual(
     posts.map((p) => [p.slug, p.date]),
@@ -98,6 +110,16 @@ test("getAllPosts lists public notes newest first", async () => {
     ],
   );
   assert.equal(posts[1].tags, undefined, "an empty tag list reads as no tags");
+});
+
+test("getAllPostsWithMinutes reads the body only to count words", async () => {
+  note.findMany.mock.mockImplementation(async () => [
+    { ...ROW, body: Array.from({ length: 660 }, () => "word").join(" ") },
+  ]);
+  const posts = await getAllPostsWithMinutes();
+  assert.equal(argsOf(note.findMany).select.body, true);
+  assert.equal(posts[0].minutes, 3);
+  assert.ok(!("body" in posts[0]) && !("contentHtml" in posts[0]));
 });
 
 test("dates are the publish day in the Notes time zone, not UTC", async () => {

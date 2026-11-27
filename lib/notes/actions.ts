@@ -9,7 +9,7 @@ import { prisma } from "@/lib/db/client";
 import type { Prisma } from "@/lib/generated/prisma/client";
 import type { NoteStatus } from "@/lib/generated/prisma/enums";
 import { resolvePublishedAt, slugChangeError } from "@/lib/notes/rules";
-import type { NoteFieldErrors, NoteFormValues } from "@/lib/notes/validation";
+import type { NoteFieldErrors } from "@/lib/notes/validation";
 import { parseNoteForm } from "@/lib/notes/validation";
 
 /** Notes server actions (A30, A31). Every action checks the admin first. */
@@ -21,7 +21,6 @@ const NOT_FOUND = "That note no longer exists.";
 
 export interface NoteFormState {
   status: "idle" | "error";
-  values?: NoteFormValues;
   errors: NoteFieldErrors;
   formError?: string;
 }
@@ -65,9 +64,9 @@ export async function saveNoteAction(
     return { status: "error", errors: {}, formError: NOT_AUTHORIZED };
   }
 
-  const { values, input, errors, formError } = parseNoteForm(formData);
+  const { input, errors, formError } = parseNoteForm(formData);
   if (formError || Object.keys(errors).length > 0) {
-    return { status: "error", values, errors, formError };
+    return { status: "error", errors, formError };
   }
 
   const now = new Date();
@@ -93,12 +92,12 @@ export async function saveNoteAction(
         select: { id: true, slug: true, status: true },
       });
       if (!existing) {
-        return { status: "error", values, errors: {}, formError: NOT_FOUND };
+        return { status: "error", errors: {}, formError: NOT_FOUND };
       }
 
       const lockError = slugChangeError(existing, input.slug);
       if (lockError) {
-        return { status: "error", values, errors: { slug: lockError } };
+        return { status: "error", errors: { slug: lockError } };
       }
 
       wasPublished = existing.status === "PUBLISHED";
@@ -116,7 +115,6 @@ export async function saveNoteAction(
       if (result.count === 0) {
         return {
           status: "error",
-          values,
           errors: {},
           formError: "This note changed while you were editing. Reload and try again.",
         };
@@ -128,10 +126,10 @@ export async function saveNoteAction(
     }
   } catch (error: unknown) {
     if (isUniqueViolation(error)) {
-      return { status: "error", values, errors: { slug: SLUG_TAKEN } };
+      return { status: "error", errors: { slug: SLUG_TAKEN } };
     }
     console.error("Failed to save note", error);
-    return { status: "error", values, errors: {}, formError: SAVE_ERROR };
+    return { status: "error", errors: {}, formError: SAVE_ERROR };
   }
 
   // Publish, unpublish and saves of a published note all change public pages.

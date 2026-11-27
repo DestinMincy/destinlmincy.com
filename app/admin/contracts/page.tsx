@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import { ResendContractButton } from "@/components/admin/ResendContractButton";
+import { ReminderButton } from "@/components/admin/ReminderButton";
 import { contractStatusPill } from "@/components/admin/contracts/format";
 import { listAllContracts } from "@/lib/admin/lists";
 import { WAIT_LATE_AFTER_DAYS, elapsedDays, formatDays } from "@/lib/admin/steps";
@@ -88,9 +88,11 @@ export default async function AllContractsPage() {
                     </td>
                     <td data-label="">
                       {contract.status === "SENT_FOR_SIGNING" ? (
-                        <ResendContractButton
+                        <ReminderButton
+                          kind="contract"
                           clientRelationshipId={contract.relationship.id}
-                          contractId={contract.id}
+                          itemId={contract.id}
+                          label="Resend"
                           resentRecently={reminderCoolingDown(contract.lastReminderAt, now)}
                           className="al-resend"
                         />

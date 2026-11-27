@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { getAdminUser } from "@/lib/auth/require-admin";
 import { isSameOriginPost, uploadNoteImage } from "@/lib/notes/image-upload";
 import { NOTE_IMAGE_ERRORS, NOTE_IMAGE_MAX_BYTES } from "@/lib/notes/images";
 
@@ -8,8 +9,8 @@ import { NOTE_IMAGE_ERRORS, NOTE_IMAGE_MAX_BYTES } from "@/lib/notes/images";
  * image upload. A route handler rather than a server action because server
  * actions cap the request body at 1 MB by default.
  *
- * `/admin` already requires a session (proxy.ts); `uploadNoteImage` checks
- * the admin allowlist itself.
+ * `/admin` already requires a session (proxy.ts). The origin, the declared
+ * size and the admin allowlist are all checked before the body is read.
  */
 
 /** Room for the multipart boundaries and the alt text field. */
@@ -20,8 +21,8 @@ function json(status: number, body: Record<string, string>) {
 }
 
 export async function POST(request: Request) {
-  const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host");
-  if (!isSameOriginPost(request.headers.get("origin"), host)) {
+  // Host only: nginx forwards it, and a client-sent X-Forwarded-Host is not trusted.
+  if (!isSameOriginPost(request.headers.get("origin"), request.headers.get("host"))) {
     return json(403, { error: NOTE_IMAGE_ERRORS.notAuthorized });
   }
 
@@ -30,6 +31,8 @@ export async function POST(request: Request) {
   if (Number.isFinite(declared) && declared > NOTE_IMAGE_MAX_BYTES + BODY_SLACK_BYTES) {
     return json(413, { error: NOTE_IMAGE_ERRORS.tooLarge });
   }
+
+  if (!(await getAdminUser())) return json(403, { error: NOTE_IMAGE_ERRORS.notAuthorized });
 
   let formData: FormData;
   try {
