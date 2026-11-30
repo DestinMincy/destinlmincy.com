@@ -101,7 +101,11 @@ Owner actions:
   - Stripe webhook endpoint: it must send `customer.subscription.created`, `.updated`, `.deleted`, `.paused`, `.resumed` and `checkout.session.completed`; renewals and failed payments now sync only through those. `invoice.paid` and `invoice.payment_failed` can be removed (the app ignores them).
   - Watch Integrations for failed Stripe events reading "no longer exists": a paid subscription with no record, to cancel in Stripe.
   - Before `npm run db:deploy` of `20261127120000`, check production for rows the new CHECK constraints and unique indexes would reject (duplicate envelope ids, two open invites for one email, `paidAt` on an unpaid gate).
-- SES production access: requested 2026-11-23, review pending. Until AWS approves, email reaches verified addresses only.
+- SES production access: granted (checked 2026-11-29: production access on, 50,000 emails a day). Email now reaches any address, so staging emails reach real inboxes too.
+
+Staging (2026-11-29): `https://staging.destinlmincy.com` runs this branch on its own EC2 server, about $17.50 a month. Details are in `docs/staging.md`.
+
+Notes start empty (2026-11-30): at the owner's request, migration `20261130120000_remove_imported_notes` deletes the two posts that `20261122140000_add_notes` imported (by their fixed ids, so admin-written notes are untouched). `/blog` shows its empty state. Applied on staging; the local database drops them on the next `npm run db:deploy`. `tests/visual/seed.ts` still replays the original INSERTs, so the M08/M09 screenshots are unchanged.
 
 - Clerk production instance (when created): repeat the development settings from 2026-11-25. SSO: Apple, Facebook and Google enabled for sign-up and sign-in. User & authentication: email sign-up with a verification code; phone sign-up and sign-in off; username sign-up and sign-in off; password sign-up off ("Add password to account" stays on).
 
