@@ -81,20 +81,22 @@ export default function CopperInkPage() {
         </CaseProse>
       </CaseSplit>
 
+      {/* Real captures of theolympiasalon.com above the fold: 1440x900 and
+          390x844 viewports, matching the frames' aspect ratios. */}
       <section className="wrap cs-shots" aria-label="Screenshots">
         <WorkPicture
-          base={project.images.slide}
-          alt="Copper & Ink home page on desktop"
+          base="/media/work/copper-ink-home-desktop"
+          alt="The Olympia Salon home page on desktop"
           className="cs-shots__desk"
-          width={2400}
-          height={1000}
+          width={1920}
+          height={1200}
         />
         <WorkPicture
-          base={project.images.slidePortrait}
-          alt="Copper & Ink home page on a phone"
+          base="/media/work/copper-ink-home-phone"
+          alt="The Olympia Salon home page on a phone"
           className="cs-shots__phone"
-          width={1080}
-          height={1350}
+          width={780}
+          height={1688}
         />
       </section>
 

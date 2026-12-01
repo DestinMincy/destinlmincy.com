@@ -107,6 +107,8 @@ Staging (2026-11-29): `https://staging.destinlmincy.com` runs this branch on its
 
 Notes start empty (2026-11-30): at the owner's request, migration `20261130120000_remove_imported_notes` deletes the two posts that `20261122140000_add_notes` imported (by their fixed ids, so admin-written notes are untouched). `/blog` shows its empty state. Applied on staging; the local database drops them on the next `npm run db:deploy`. `tests/visual/seed.ts` still replays the original INSERTs, so the M08/M09 screenshots are unchanged.
 
+Copper & Ink screenshots (2026-12-01): at the owner's request, the M04 screenshot pair no longer reuses the carousel art (which replaces the earlier "keep the Olympia stand-in art" decision for this section). `public/media/work/copper-ink-home-desktop` (1920x1200) and `copper-ink-home-phone` (780x1688), as AVIF and JPEG, are captures of the live theolympiasalon.com home page above the fold at 1440x900 and 390x844. They match the `.cs-shots__desk` (1.6) and `.cs-shots__phone` (0.462) frames. The carousel and grid still use the slide and thumb art.
+
 - Clerk production instance (when created): repeat the development settings from 2026-11-25. SSO: Apple, Facebook and Google enabled for sign-up and sign-in. User & authentication: email sign-up with a verification code; phone sign-up and sign-in off; username sign-up and sign-in off; password sign-up off ("Add password to account" stays on).
 
 Defaults taken in the follow-up pass (confirm or change):
