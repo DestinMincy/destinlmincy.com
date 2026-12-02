@@ -4,11 +4,13 @@ import type { ReactNode } from "react";
 import "@/app/styles/tokens.css";
 import "@/app/styles/components.css";
 import "@/app/styles/shells.css";
-import { site } from "@/lib/site";
+import { appUrl, site } from "@/lib/site";
 import { THEME_BOOTSTRAP_SCRIPT } from "@/lib/theme";
 
 export const metadata: Metadata = {
-  metadataBase: new URL(site.url),
+  // This deployment's own origin, so the share image resolves on the host
+  // that serves it (staging serves it; the old production site does not).
+  metadataBase: new URL(appUrl()),
   title: {
     default: site.title,
     template: `%s | ${site.name}`,

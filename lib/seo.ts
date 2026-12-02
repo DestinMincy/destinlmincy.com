@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import { site } from "@/lib/site";
+import { appUrl, site } from "@/lib/site";
 
 /**
  * Search and share metadata for the public pages, and the schema.org data
@@ -8,7 +8,8 @@ import { site } from "@/lib/site";
  *
  * The share image itself is app/opengraph-image.jpg (rendered by
  * scripts/og-image.cjs). Next only adds its tags to routes that inherit the
- * root openGraph, so pageMetadata names it again for every page.
+ * root openGraph, so pageMetadata names it again for every page. Its relative
+ * URL resolves against metadataBase, this deployment's origin (app/layout.tsx).
  */
 
 /** Absolute URL on the production site. Canonicals and structured data always
@@ -44,11 +45,14 @@ type PageMetadataInput = {
  */
 export function pageMetadata({ title, description, path, publishedTime }: PageMetadataInput): Metadata {
   const shareTitle = title ? `${title} | ${site.name}` : site.title;
-  const url = absolute(path);
+  // The canonical always names production. og:url names this deployment:
+  // Facebook re-scrapes og:url, so on staging a production og:url would show
+  // production's card instead of this one.
+  const url = appUrl(path === "/" ? "" : path);
   return {
     ...(title ? { title } : {}),
     description,
-    alternates: { canonical: url },
+    alternates: { canonical: absolute(path) },
     openGraph: publishedTime
       ? {
           type: "article",
