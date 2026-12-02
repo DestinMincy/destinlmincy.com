@@ -109,6 +109,8 @@ Notes start empty (2026-11-30): at the owner's request, migration `2026113012000
 
 Copper & Ink screenshots (2026-12-01): at the owner's request, the M04 screenshot pair no longer reuses the carousel art (which replaces the earlier "keep the Olympia stand-in art" decision for this section). `public/media/work/copper-ink-home-desktop` (1920x1200) and `copper-ink-home-phone` (780x1688), as AVIF and JPEG, are captures of the live theolympiasalon.com home page above the fold at 1440x900 and 390x844. They match the `.cs-shots__desk` (1.6) and `.cs-shots__phone` (0.462) frames. The carousel and grid still use the slide and thumb art.
 
+Featured carousel (2026-12-02): at the owner's request, it is taller so the art is barely cropped. On desktop the height is `clamp(620px, 100vw / 2.4 + 88px, 860px)`; on phones it is `100vw * 1.25 + 88px`, which fits the 4:5 portrait art. The controls sit centred in an 88px band under the art (`--car-band`), and the old divider line and bottom shade are removed. Slides change with a 700ms cross-fade: the incoming slide fades in over the outgoing one, the art settles from a 1.04 zoom, and the text rises in after it. Inactive slides use `inert` instead of `hidden` so they can animate. With reduced motion, none of this animates.
+
 - Clerk production instance (when created): repeat the development settings from 2026-11-25. SSO: Apple, Facebook and Google enabled for sign-up and sign-in. User & authentication: email sign-up with a verification code; phone sign-up and sign-in off; username sign-up and sign-in off; password sign-up off ("Add password to account" stays on).
 
 Defaults taken in the follow-up pass (confirm or change):

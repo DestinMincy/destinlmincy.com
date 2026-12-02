@@ -123,7 +123,10 @@ export function FeaturedCarousel({ slides }: { slides: FeaturedSlide[] }) {
             role="group"
             aria-roledescription="slide"
             aria-label={`${i + 1} of ${count}`}
-            hidden={i !== index}
+            // Not `hidden`: the slides stay rendered so CSS can cross-fade
+            // them. `inert` keeps the off-screen slides out of the tab order
+            // and the accessibility tree, as `hidden` did.
+            inert={i !== index}
           >
             <div className="mw-car__art" aria-hidden="true">
               <WorkPicture

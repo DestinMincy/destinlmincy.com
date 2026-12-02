@@ -26,8 +26,13 @@
 /* ── Work: featured carousel (dark in both themes) ────────────────────── */
 
 .mw-car {
+  /* The band under the art that holds the controls, centred in it. */
+  --car-band: 88px;
+  --car-fade: 700ms;
   position: relative;
-  height: 540px;
+  /* Tall enough to show the 2400x1000 art nearly uncropped (100vw / 2.4),
+     within sensible limits on narrow and very wide screens. */
+  height: clamp(620px, calc(100vw / 2.4 + var(--car-band)), 860px);
   overflow: hidden;
   background: var(--inverse-ground);
   color: var(--d-ink);
@@ -43,8 +48,61 @@
   inset: 0;
 }
 
-.mw-car__slide[hidden] {
-  display: none;
+/* Cross-fade: the incoming slide fades in on top; the outgoing one stays
+   opaque underneath until it is covered, so the art never dims mid-change. */
+.mw-car__slide {
+  z-index: 1;
+  opacity: 1;
+  visibility: visible;
+  transition: opacity var(--car-fade) ease-in-out;
+}
+
+.mw-car__slide[inert] {
+  z-index: 0;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0s linear var(--car-fade),
+    visibility 0s linear var(--car-fade);
+}
+
+/* The art settles from a slight zoom; the text rises in after it. */
+.mw-car__img {
+  transform: scale(1);
+  transition: transform 1200ms var(--ease-out);
+}
+
+.mw-car__slide[inert] .mw-car__img {
+  transform: scale(1.04);
+}
+
+.mw-car__text {
+  transition:
+    opacity 500ms var(--ease-out) 200ms,
+    transform 500ms var(--ease-out) 200ms;
+}
+
+.mw-car__slide[inert] .mw-car__text {
+  opacity: 0;
+  transform: translateY(12px);
+  transition:
+    opacity 150ms linear,
+    transform 0s linear var(--car-fade);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mw-car__slide,
+  .mw-car__slide[inert],
+  .mw-car__img,
+  .mw-car__text,
+  .mw-car__slide[inert] .mw-car__text {
+    transition: none;
+  }
+
+  .mw-car__slide[inert] .mw-car__img,
+  .mw-car__slide[inert] .mw-car__text {
+    transform: none;
+  }
 }
 
 .mw-car__art,
@@ -53,9 +111,10 @@
   inset: 0;
 }
 
-/* Ends at the control bar (20px + 44px from the bottom). */
-.mw-car__art {
-  bottom: 64px;
+/* Ends at the control band. */
+.mw-car__art,
+.mw-car__shade {
+  bottom: var(--car-band);
 }
 
 .mw-car__art picture {
@@ -71,15 +130,9 @@
 }
 
 .mw-car__shade {
-  /* Left: text legibility. Bottom: keeps the controls readable when wide
-     screens crop the art down onto them. */
-  background:
-    linear-gradient(
-      0deg,
-      color-mix(in srgb, var(--inverse-ground) 70%, transparent) 0,
-      transparent 120px
-    ),
-    linear-gradient(
+  /* Text legibility on the left. The controls sit in their own band below
+     the art, so the bottom needs no shade. */
+  background: linear-gradient(
     90deg,
     color-mix(in srgb, var(--inverse-ground) 80%, transparent) 0%,
     color-mix(in srgb, var(--inverse-ground) 45%, transparent) 40%,
@@ -131,16 +184,17 @@
   border-color: var(--d-ink);
 }
 
+/* Centred in the band between the art and the bottom of the section. */
 .mw-car__ctrl {
   position: absolute;
+  z-index: 2;
   left: 40px;
   right: 40px;
-  bottom: 20px;
+  bottom: calc((var(--car-band) - 44px) / 2);
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
   gap: 24px;
-  border-top: 1px solid color-mix(in srgb, var(--d-ink) 25%, transparent);
 }
 
 .mw-car__tabs {
@@ -516,6 +570,11 @@
   }
 
   /* Carousel: portrait art, text pinned above the controls, no project tabs. */
+  .mw-car {
+    /* Fits the 1080x1350 portrait art (4:5) across the width. */
+    height: calc(100vw * 1.25 + var(--car-band));
+  }
+
   .mw-car__img {
     object-position: center top;
   }
@@ -533,7 +592,7 @@
     position: absolute;
     left: 20px;
     right: 20px;
-    bottom: 84px;
+    bottom: calc(var(--car-band) + 20px);
     max-width: none;
     padding: 0;
     gap: 10px;
