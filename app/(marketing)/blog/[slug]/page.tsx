@@ -3,8 +3,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import "@/app/styles/marketing-c.css";
+import { JsonLd } from "@/components/JsonLd";
 import { getAllPosts, getPostBySlug } from "@/lib/blog";
-import { site } from "@/lib/site";
+import { articleData, pageMetadata } from "@/lib/seo";
 
 import { formatPostDate, shortTitle } from "../post-meta";
 
@@ -25,22 +26,12 @@ export async function generateMetadata({
   const post = await getPostBySlug(slug);
   if (!post) return {};
 
-  return {
+  return pageMetadata({
     title: post.title,
     description: post.description,
-    openGraph: {
-      title: post.title,
-      description: post.description,
-      url: `${site.url}/blog/${slug}`,
-      type: "article",
-      publishedTime: post.date,
-    },
-    twitter: {
-      card: "summary",
-      title: post.title,
-      description: post.description,
-    },
-  };
+    path: `/blog/${post.slug}`,
+    publishedTime: post.publishedAt.toISOString(),
+  });
 }
 
 /** M09 Notes article. Body is the note's Markdown rendered by lib/blog. */
@@ -65,6 +56,7 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
 
   return (
     <article className="mn-art">
+      <JsonLd data={articleData(post)} />
       <div className="mn-art__inner">
         <nav aria-label="Breadcrumb" className="mn-art__crumb">
           <ol className="crumb">

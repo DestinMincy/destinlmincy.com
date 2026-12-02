@@ -3,6 +3,7 @@ import Image from "next/image";
 
 import "@/app/styles/marketing-a.css";
 import { QuickContact } from "@/components/marketing/home/QuickContact";
+import { pageMetadata } from "@/lib/seo";
 
 const workingRules = [
   "You talk to the person building the thing.",
@@ -11,11 +12,12 @@ const workingRules = [
   "Bad fits get called early.",
 ];
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "About",
   description:
     "Destin L Mincy builds websites, web apps, automations and AI agents for small businesses in Maryville, Tennessee and the Smokies.",
-};
+  path: "/about",
+});
 
 export default function AboutPage() {
   return (

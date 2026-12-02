@@ -14,19 +14,17 @@ export const metadata: Metadata = {
     template: `%s | ${site.name}`,
   },
   description: site.description,
+  applicationName: site.name,
+  authors: [{ name: site.name, url: `${site.url}/about` }],
+  creator: site.name,
+  // Defaults for routes that set no share tags of their own. No `url`: it would
+  // name the home page as the canonical of every such route. Public pages set
+  // theirs through pageMetadata() (lib/seo.ts). The image is
+  // app/opengraph-image.jpg (file convention).
   openGraph: {
     title: site.title,
     description: site.description,
-    url: site.url,
     siteName: site.name,
-    images: [
-      {
-        url: "/img/og-home.png",
-        width: 1200,
-        height: 630,
-        alt: "Destin L Mincy Software and AI Agency",
-      },
-    ],
     locale: "en_US",
     type: "website",
   },
@@ -34,7 +32,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: site.title,
     description: site.description,
-    images: ["/img/og-home.png"],
+    creator: "@dlmincy",
   },
   icons: {
     icon: "/img/brand/dlm-icon-48.png",

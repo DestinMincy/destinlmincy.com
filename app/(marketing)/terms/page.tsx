@@ -1,14 +1,15 @@
 import type { Metadata } from "next";
 
+import { pageMetadata } from "@/lib/seo";
 import { site } from "@/lib/site";
 
 import { LegalPage } from "./legal-page";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "Terms of service",
   description: `Terms of service for ${site.name}. Draft pending attorney review.`,
-  alternates: { canonical: "/terms" },
-};
+  path: "/terms",
+});
 
 /** M10 Terms. Placeholder text from the board, marked as a draft. */
 export default function TermsPage() {

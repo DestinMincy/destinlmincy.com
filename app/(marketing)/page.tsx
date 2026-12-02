@@ -1,6 +1,10 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 
+import { JsonLd } from "@/components/JsonLd";
 import { Icon } from "@/components/ui/Icon";
+import { businessGraph, pageMetadata } from "@/lib/seo";
+import { site } from "@/lib/site";
 
 import "@/app/styles/marketing-a.css";
 import { HeroVideo } from "@/components/marketing/HeroVideo";
@@ -40,9 +44,12 @@ const portalRows = [
   { item: "Milestone 2", detail: "$2,400.00", status: "Invoice sent", tone: "gold" },
 ] as const;
 
+export const metadata: Metadata = pageMetadata({ description: site.description, path: "/" });
+
 export default function HomePage() {
   return (
     <>
+      <JsonLd data={businessGraph()} />
       <section className="mh-hero" aria-labelledby="mh-hero-title">
         <HeroVideo />
         <div className="wrap mh-hero__body">

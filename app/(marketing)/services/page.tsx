@@ -6,6 +6,7 @@ import { HexIcon } from "@/components/marketing/home/HexIcon";
 import { QuickContact } from "@/components/marketing/home/QuickContact";
 import { WhenNo } from "@/components/marketing/home/WhenNo";
 import type { TopicValue } from "@/lib/site";
+import { pageMetadata } from "@/lib/seo";
 
 const services: Array<{
   id: string;
@@ -66,11 +67,12 @@ const steps = [
   { title: "Launch", body: "You get the keys, the docs, and a care plan if you want one.", yours: false },
 ];
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "Services",
   description:
     "AI agents, websites and web apps, standard automation, and tool setup for small businesses around the Smokies. Every project is priced on its own.",
-};
+  path: "/services",
+});
 
 export default function ServicesPage() {
   return (

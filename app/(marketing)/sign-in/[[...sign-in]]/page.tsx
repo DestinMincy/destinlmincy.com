@@ -7,6 +7,8 @@ import { AuthFrame } from "../auth-frame";
 
 export const metadata: Metadata = {
   title: "Sign In",
+  // Account screens: keep them out of search results.
+  robots: { index: false },
 };
 
 /**

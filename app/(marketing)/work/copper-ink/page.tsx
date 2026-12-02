@@ -15,12 +15,14 @@ import {
 } from "@/components/marketing/work/CaseStudy";
 import { WorkPicture } from "@/components/marketing/work/WorkPicture";
 import { getNextWorkProject, getWorkProject } from "@/lib/work";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "Copper & Ink",
   description:
     "A custom WordPress theme and online store for The Olympia Salon, a hair and nail salon in Maryville, Tennessee.",
-};
+  path: "/work/copper-ink",
+});
 
 /** M04 case study: Copper & Ink for The Olympia Salon. */
 export default function CopperInkPage() {

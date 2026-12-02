@@ -4,11 +4,13 @@ import "@/app/styles/marketing-b.css";
 import { FeaturedCarousel } from "@/components/marketing/work/FeaturedCarousel";
 import { WorkGrid } from "@/components/marketing/work/WorkGrid";
 import { featuredSlides, workProjects } from "@/lib/work";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "Work",
   description: "Client builds and my own products, newest first.",
-};
+  path: "/work",
+});
 
 /** M03 Work: featured carousel, then the filterable list of every project. */
 export default function WorkPage() {

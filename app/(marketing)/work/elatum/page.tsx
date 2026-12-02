@@ -15,12 +15,14 @@ import {
 } from "@/components/marketing/work/CaseStudy";
 import { WorkPicture } from "@/components/marketing/work/WorkPicture";
 import { getNextWorkProject, getWorkProject } from "@/lib/work";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "ELATUM",
   description:
     "AI guest support for short-term rental operators. It answers routine guest questions from property-specific knowledge and hands the hard ones to a human.",
-};
+  path: "/work/elatum",
+});
 
 /** M05 case study: ELATUM, my own product. */
 export default function ElatumPage() {

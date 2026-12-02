@@ -4,6 +4,7 @@ import Link from "next/link";
 import "@/app/styles/marketing-a.css";
 import { FormspreeForm } from "@/components/marketing/home/FormspreeForm";
 import { site, topicOptions, type TopicValue } from "@/lib/site";
+import { pageMetadata } from "@/lib/seo";
 
 type ContactPageProps = {
   searchParams?: Promise<{
@@ -11,11 +12,12 @@ type ContactPageProps = {
   }>;
 };
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "Contact",
   description:
     "Tell me the task: an AI agent, a website or web app, an automation, or tool setup. I reply within two business days.",
-};
+  path: "/contact",
+});
 
 function getSelectedTopic(topic: string | string[] | undefined): "" | TopicValue {
   const value = Array.isArray(topic) ? topic[0] : topic;

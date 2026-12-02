@@ -3,19 +3,21 @@ import Link from "next/link";
 
 import "@/app/styles/marketing-c.css";
 import { getAllPostsWithMinutes } from "@/lib/blog";
+import { pageMetadata } from "@/lib/seo";
 import { site } from "@/lib/site";
 
 import { formatPostDate } from "./post-meta";
 
-export const metadata: Metadata = {
+const page = pageMetadata({
   title: "Notes",
   description: `Writing from ${site.name} on AI agents, software, and building for small business.`,
-  openGraph: {
-    title: `Notes | ${site.name}`,
-    description: `Writing from ${site.name} on AI agents, software, and building for small business.`,
-    url: `${site.url}/blog`,
-  },
+  path: "/blog",
+});
+
+export const metadata: Metadata = {
+  ...page,
   alternates: {
+    ...page.alternates,
     types: { "application/rss+xml": "/blog/feed.xml" },
   },
 };
