@@ -66,42 +66,19 @@
     visibility 0s linear var(--car-fade);
 }
 
-/* The art settles from a slight zoom; the text rises in after it. */
-.mw-car__img {
-  transform: scale(1);
-  transition: transform 1200ms var(--ease-out);
-}
-
-.mw-car__slide[inert] .mw-car__img {
-  transform: scale(1.04);
-}
-
-.mw-car__text {
-  transition:
-    opacity 500ms var(--ease-out) 200ms,
-    transform 500ms var(--ease-out) 200ms;
-}
-
+/* A plain fade, no zoom or slide: transforming the art pushed it past the
+   art box into the control band mid-change. The outgoing text fades out
+   quickly so the two titles never overlap. */
 .mw-car__slide[inert] .mw-car__text {
   opacity: 0;
-  transform: translateY(12px);
-  transition:
-    opacity 150ms linear,
-    transform 0s linear var(--car-fade);
+  transition: opacity 150ms linear;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .mw-car__slide,
   .mw-car__slide[inert],
-  .mw-car__img,
-  .mw-car__text,
   .mw-car__slide[inert] .mw-car__text {
     transition: none;
-  }
-
-  .mw-car__slide[inert] .mw-car__img,
-  .mw-car__slide[inert] .mw-car__text {
-    transform: none;
   }
 }
 
@@ -115,6 +92,11 @@
 .mw-car__art,
 .mw-car__shade {
   bottom: var(--car-band);
+}
+
+/* Nothing in the art may spill into the control band. */
+.mw-car__art {
+  overflow: hidden;
 }
 
 .mw-car__art picture {
